@@ -13,7 +13,8 @@ data class StagedItem(
     val name: String,
     val byteSize: Long,
     val mimeType: String,
-    val typeLabel: String
+    val typeLabel: String,
+    val contentUri: String? = null
 )
 
 sealed class SendTransferStatus {
@@ -37,18 +38,28 @@ class SendViewModel(
     private val _uiState = MutableStateFlow(SendUiState())
     val uiState: StateFlow<SendUiState> = _uiState.asStateFlow()
 
-    fun addPhoto(name: String, byteSize: Long) {
-        val item = StagedItem(UUID.randomUUID().toString(), name, byteSize, "image/jpeg", "Photo")
+    fun addPhoto(
+        name: String,
+        byteSize: Long,
+        mimeType: String = "image/jpeg",
+        contentUri: String? = null
+    ) {
+        val item = StagedItem(UUID.randomUUID().toString(), name, byteSize, mimeType, "Photo", contentUri)
         updateItemsWithNewAttachment(item)
     }
 
-    fun addCameraCapture(name: String, byteSize: Long) {
-        val item = StagedItem(UUID.randomUUID().toString(), name, byteSize, "image/jpeg", "Camera")
+    fun addCameraCapture(name: String, byteSize: Long, contentUri: String? = null) {
+        val item = StagedItem(UUID.randomUUID().toString(), name, byteSize, "image/jpeg", "Camera", contentUri)
         updateItemsWithNewAttachment(item)
     }
 
-    fun addFile(name: String, byteSize: Long, mimeType: String) {
-        val item = StagedItem(UUID.randomUUID().toString(), name, byteSize, mimeType, "File")
+    fun addFile(
+        name: String,
+        byteSize: Long,
+        mimeType: String,
+        contentUri: String? = null
+    ) {
+        val item = StagedItem(UUID.randomUUID().toString(), name, byteSize, mimeType, "File", contentUri)
         updateItemsWithNewAttachment(item)
     }
 
