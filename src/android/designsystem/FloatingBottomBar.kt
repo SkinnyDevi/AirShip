@@ -111,6 +111,46 @@ internal fun resolveNavigationTab(
     return availableTabs.getOrNull(targetIndex)
 }
 
+private fun <T> bouncySpringSpec() = spring<T>(
+    dampingRatio = Spring.DampingRatioLowBouncy,
+    stiffness = Spring.StiffnessMediumLow
+)
+
+private fun Modifier.glassCapsuleSurface(): Modifier = this
+    .shadow(
+        elevation = FloatingBottomBarMetrics.GlassShadowElevation,
+        shape = CircleShape,
+        ambientColor = Color.Black.copy(alpha = 0.25f),
+        spotColor = Color.Black.copy(alpha = 0.35f)
+    )
+    .clip(CircleShape)
+    .background(FloatingBottomBarMetrics.GlassBaseTint)
+    .background(FloatingBottomBarMetrics.GlassSurfaceSheen)
+    .border(
+        width = FloatingBottomBarMetrics.GlassBorderWidth,
+        brush = FloatingBottomBarMetrics.GlassSpecularBorder,
+        shape = CircleShape
+    )
+
+private fun Modifier.tabScrubGesture(
+    barWidthProvider: () -> Float,
+    onScrubbingChanged: (Boolean) -> Unit,
+    onTabResolved: (AppNavigationTab) -> Unit
+): Modifier = pointerInput(Unit) {
+    detectHorizontalDragGestures(
+        onDragStart = { startOffset ->
+            onScrubbingChanged(true)
+            resolveNavigationTab(startOffset.x, barWidthProvider())?.let(onTabResolved)
+        },
+        onHorizontalDrag = { change, _ ->
+            change.consume()
+            resolveNavigationTab(change.position.x, barWidthProvider())?.let(onTabResolved)
+        },
+        onDragEnd = { onScrubbingChanged(false) },
+        onDragCancel = { onScrubbingChanged(false) }
+    )
+}
+
 @Composable
 private fun ActiveSelectionPill(
     slotWidth: Dp,
@@ -118,22 +158,15 @@ private fun ActiveSelectionPill(
     isScrubbingTabs: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val bouncyDpSpec = spring<Dp>(
-        dampingRatio = Spring.DampingRatioLowBouncy,
-        stiffness = Spring.StiffnessMediumLow
-    )
-    val bouncyFloatSpec = spring<Float>(
-        dampingRatio = Spring.DampingRatioLowBouncy,
-        stiffness = Spring.StiffnessMediumLow
-    )
     val indicatorOffset by animateDpAsState(
         targetValue = slotWidth * selectedIndex,
-        animationSpec = bouncyDpSpec,
+        animationSpec = bouncySpringSpec(),
         label = "activeTabIndicatorOffset"
     )
+    val targetScale = if (isScrubbingTabs) FloatingBottomBarMetrics.ActivePillScaleWhileDragging else 1f
     val indicatorScale by animateFloatAsState(
-        targetValue = if (isScrubbingTabs) FloatingBottomBarMetrics.ActivePillScaleWhileDragging else 1f,
-        animationSpec = bouncyFloatSpec,
+        targetValue = targetScale,
+        animationSpec = bouncySpringSpec(),
         label = "activeTabIndicatorScale"
     )
 
@@ -165,20 +198,14 @@ private fun NavigationTabItem(
     onSelect: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val contentColor by animateColorAsAirShipColorsState(
-        targetValue = if (isSelected) AirShipColors.TextPrimary else AirShipColors.TextSecondary,
-        label = "navigationTabContentColor"
-    )
+    val targetColor = if (isSelected) AirShipColors.TextPrimary else AirShipColors.TextSecondary
+    val contentColor by animateColorAsState(targetValue = targetColor, label = "tabContentColor")
     val interactionSource = remember { MutableInteractionSource() }
 
     Column(
         modifier = modifier
             .clip(CircleShape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onSelect
-            )
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onSelect)
             .padding(vertical = FloatingBottomBarMetrics.TabVerticalPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(FloatingBottomBarMetrics.IconLabelSpacing)
@@ -198,21 +225,37 @@ private fun NavigationTabItem(
     }
 }
 
-private fun Modifier.glassCapsuleSurface(): Modifier = this
-    .shadow(
-        elevation = FloatingBottomBarMetrics.GlassShadowElevation,
-        shape = CircleShape,
-        ambientColor = Color.Black.copy(alpha = 0.25f),
-        spotColor = Color.Black.copy(alpha = 0.35f)
-    )
-    .clip(CircleShape)
-    .background(FloatingBottomBarMetrics.GlassBaseTint)
-    .background(FloatingBottomBarMetrics.GlassSurfaceSheen)
-    .border(
-        width = FloatingBottomBarMetrics.GlassBorderWidth,
-        brush = FloatingBottomBarMetrics.GlassSpecularBorder,
-        shape = CircleShape
-    )
+@Composable
+private fun FloatingBottomBarTrack(
+    currentTab: AppNavigationTab,
+    isScrubbingTabs: Boolean,
+    onTabSelected: (AppNavigationTab) -> Unit
+) {
+    val density = LocalDensity.current
+    var innerWidthPx by remember { mutableIntStateOf(0) }
+
+    Box(modifier = Modifier.fillMaxWidth().onSizeChanged { innerWidthPx = it.width }) {
+        if (innerWidthPx > 0) {
+            val slotWidth = with(density) { (innerWidthPx / AppNavigationTab.entries.size).toDp() }
+            ActiveSelectionPill(
+                slotWidth = slotWidth,
+                selectedIndex = currentTab.ordinal,
+                isScrubbingTabs = isScrubbingTabs,
+                modifier = Modifier.matchParentSize()
+            )
+        }
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            AppNavigationTab.entries.forEach { tab ->
+                NavigationTabItem(
+                    tab = tab,
+                    isSelected = currentTab == tab,
+                    onSelect = { onTabSelected(tab) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
 
 @Composable
 fun FloatingBottomBar(
@@ -220,12 +263,10 @@ fun FloatingBottomBar(
     onTabSelected: (AppNavigationTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val density = LocalDensity.current
     val hapticFeedback = LocalHapticFeedback.current
     val latestCurrentTab by rememberUpdatedState(currentTab)
     val latestOnTabSelected by rememberUpdatedState(onTabSelected)
     var barWidthPx by remember { mutableFloatStateOf(0f) }
-    var innerWidthPx by remember { mutableIntStateOf(0) }
     var isScrubbingTabs by remember { mutableStateOf(false) }
 
     val selectTabIfChanged: (AppNavigationTab) -> Unit = { targetTab ->
@@ -241,49 +282,17 @@ fun FloatingBottomBar(
             .fillMaxWidth()
             .glassCapsuleSurface()
             .onSizeChanged { barWidthPx = it.width.toFloat() }
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragStart = { startOffset ->
-                        isScrubbingTabs = true
-                        resolveNavigationTab(startOffset.x, barWidthPx)?.let(selectTabIfChanged)
-                    },
-                    onHorizontalDrag = { change, _ ->
-                        change.consume()
-                        resolveNavigationTab(change.position.x, barWidthPx)?.let(selectTabIfChanged)
-                    },
-                    onDragEnd = { isScrubbingTabs = false },
-                    onDragCancel = { isScrubbingTabs = false }
-                )
-            }
+            .tabScrubGesture(
+                barWidthProvider = { barWidthPx },
+                onScrubbingChanged = { isScrubbingTabs = it },
+                onTabResolved = selectTabIfChanged
+            )
             .padding(FloatingBottomBarMetrics.BarInnerPadding)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .onSizeChanged { innerWidthPx = it.width }
-        ) {
-            if (innerWidthPx > 0) {
-                val slotWidth = with(density) { (innerWidthPx / AppNavigationTab.entries.size).toDp() }
-                ActiveSelectionPill(
-                    slotWidth = slotWidth,
-                    selectedIndex = currentTab.ordinal,
-                    isScrubbingTabs = isScrubbingTabs,
-                    modifier = Modifier.matchParentSize()
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AppNavigationTab.entries.forEach { tab ->
-                    NavigationTabItem(
-                        tab = tab,
-                        isSelected = currentTab == tab,
-                        onSelect = { selectTabIfChanged(tab) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
+        FloatingBottomBarTrack(
+            currentTab = currentTab,
+            isScrubbingTabs = isScrubbingTabs,
+            onTabSelected = selectTabIfChanged
+        )
     }
 }

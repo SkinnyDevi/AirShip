@@ -88,6 +88,28 @@ private fun ActiveTabContent(
 }
 
 @Composable
+private fun TransferModeSyncEffects(
+    homeViewModel: HomeViewModel,
+    sendViewModel: SendViewModel,
+    receiveViewModel: ReceiveViewModel
+) {
+    val sendUiState by sendViewModel.uiState.collectAsState()
+    val receiveUiState by receiveViewModel.uiState.collectAsState()
+
+    LaunchedEffect(sendUiState.selectedMode) {
+        if (sendUiState.selectedMode != TransferModeOption.Receive) return@LaunchedEffect
+        homeViewModel.updateSelectedMode(TransferModeOption.Receive)
+        sendViewModel.updateSelectedMode(TransferModeOption.Send)
+    }
+
+    LaunchedEffect(receiveUiState.selectedMode) {
+        if (receiveUiState.selectedMode != TransferModeOption.Send) return@LaunchedEffect
+        homeViewModel.updateSelectedMode(TransferModeOption.Send)
+        receiveViewModel.updateSelectedMode(TransferModeOption.Receive)
+    }
+}
+
+@Composable
 private fun AirShipRootContent(
     homeViewModel: HomeViewModel,
     sendViewModel: SendViewModel,
@@ -97,22 +119,8 @@ private fun AirShipRootContent(
 ) {
     var activeTab by remember { mutableStateOf(AppNavigationTab.Transfer) }
     val homeUiState by homeViewModel.uiState.collectAsState()
-    val sendUiState by sendViewModel.uiState.collectAsState()
-    val receiveUiState by receiveViewModel.uiState.collectAsState()
 
-    LaunchedEffect(sendUiState.selectedMode) {
-        if (sendUiState.selectedMode == TransferModeOption.Receive) {
-            homeViewModel.updateSelectedMode(TransferModeOption.Receive)
-            sendViewModel.updateSelectedMode(TransferModeOption.Send)
-        }
-    }
-
-    LaunchedEffect(receiveUiState.selectedMode) {
-        if (receiveUiState.selectedMode == TransferModeOption.Send) {
-            homeViewModel.updateSelectedMode(TransferModeOption.Send)
-            receiveViewModel.updateSelectedMode(TransferModeOption.Receive)
-        }
-    }
+    TransferModeSyncEffects(homeViewModel, sendViewModel, receiveViewModel)
 
     Box(
         modifier = Modifier
