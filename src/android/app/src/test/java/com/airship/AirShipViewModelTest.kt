@@ -2,6 +2,8 @@ package com.airship
 
 import com.airship.corebridge.MockCoreBridge
 import com.airship.corebridge.PeerBridgeModel
+import com.airship.designsystem.AppNavigationTab
+import com.airship.designsystem.resolveNavigationTab
 import com.airship.features.receive.ReceiveScreenStatus
 import com.airship.features.receive.ReceiveViewModel
 import com.airship.features.receive.ReceivedItem
@@ -118,5 +120,19 @@ class AirShipViewModelTest {
 
         viewModel.updateSearchQuery("Unknown")
         assertEquals(0, viewModel.uiState.value.filteredPeers.size)
+    }
+
+    // -------------------------------------------------------------------------
+    // FloatingBottomBar: Tab Scrubbing Offset Resolution
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun testResolveNavigationTabForHorizontalOffsets() {
+        assertEquals(null, resolveNavigationTab(horizontalOffsetPx = 10f, totalBarWidthPx = 0f))
+        assertEquals(AppNavigationTab.Transfer, resolveNavigationTab(horizontalOffsetPx = -20f, totalBarWidthPx = 300f))
+        assertEquals(AppNavigationTab.Transfer, resolveNavigationTab(horizontalOffsetPx = 50f, totalBarWidthPx = 300f))
+        assertEquals(AppNavigationTab.TrustList, resolveNavigationTab(horizontalOffsetPx = 150f, totalBarWidthPx = 300f))
+        assertEquals(AppNavigationTab.Settings, resolveNavigationTab(horizontalOffsetPx = 250f, totalBarWidthPx = 300f))
+        assertEquals(AppNavigationTab.Settings, resolveNavigationTab(horizontalOffsetPx = 450f, totalBarWidthPx = 300f))
     }
 }
