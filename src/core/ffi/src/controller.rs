@@ -29,7 +29,7 @@ use airship_storage::{
     store::{TrustReadStore, TrustWriteStore},
 };
 
-use crate::data_models::{FfiOutgoingItem, FfiPeerInfo, FfiReceivedPackage};
+use crate::data_models::{FfiError, FfiOutgoingItem, FfiPeerInfo, FfiReceivedPackage};
 
 fn parse_socket_address(host: &str, port: u16) -> Result<SocketAddr, AirShipError> {
     let ip_address = host
@@ -60,6 +60,7 @@ fn build_single_item_manifest(
     )
 }
 
+#[derive(uniffi::Object)]
 pub struct AirShipCoreController {
     local_identity: IdentityKeypair,
     storage_engine: Arc<InMemoryStorageEngine>,
@@ -248,5 +249,84 @@ impl AirShipCoreController {
             build_single_item_manifest(self.local_identity.derived_peer_id().clone(), outgoing_item)?;
         let tcp_sender = TcpPackageSender::new(socket_address);
         tcp_sender.send_package_to_address(socket_address, &manifest, &payload_buffer)
+    }
+}
+
+#[uniffi::export]
+impl AirShipCoreController {
+    #[uniffi::constructor]
+    pub fn create(local_alias: String) -> Result<Self, FfiError> {
+        Self::new(&local_alias).map_err(FfiError::from)
+    }
+
+    pub fn local_user_name_id(&self) -> String {
+        self.get_local_user_name_id()
+    }
+
+    pub fn local_fingerprint(&self) -> String {
+        self.get_local_fingerprint()
+    }
+
+    pub fn start_broadcasting(&self) -> Result<(), FfiError> {
+        self.start_broadcasting_presence().map_err(FfiError::from)
+    }
+
+    pub fn stop_broadcasting(&self) -> Result<(), FfiError> {
+        self.stop_broadcasting_presence().map_err(FfiError::from)
+    }
+
+    pub fn is_broadcasting_active(&self) -> bool {
+        self.is_broadcasting()
+    }
+
+    pub fn peers_snapshot(&self) -> Result<Vec<FfiPeerInfo>, FfiError> {
+        self.list_all_peers().map_err(FfiError::from)
+    }
+
+    pub fn update_peer_trust(&self, peer_identifier: String, is_trusted: bool) -> Result<(), FfiError> {
+        self.set_peer_trust_status(&peer_identifier, is_trusted)
+            .map_err(FfiError::from)
+    }
+
+    pub fn register_peer(
+        &self,
+        peer_identifier: String,
+        display_alias: String,
+        fingerprint_hex: String,
+        is_trusted: bool,
+    ) -> Result<(), FfiError> {
+        self.add_peer(&peer_identifier, &display_alias, &fingerprint_hex, is_trusted)
+            .map_err(FfiError::from)
+    }
+
+    pub fn delete_peer(&self, peer_identifier: String) -> Result<bool, FfiError> {
+        self.remove_peer(&peer_identifier).map_err(FfiError::from)
+    }
+
+    pub fn start_tcp_server(&self, bind_host: String, port: u16) -> Result<u16, FfiError> {
+        self.start_tcp_listener(&bind_host, port)
+            .map_err(FfiError::from)
+    }
+
+    pub fn stop_tcp_server(&self) -> Result<(), FfiError> {
+        self.stop_tcp_listener().map_err(FfiError::from)
+    }
+
+    pub fn active_tcp_port(&self) -> Result<Option<u16>, FfiError> {
+        self.bound_tcp_port().map_err(FfiError::from)
+    }
+
+    pub fn poll_received_tcp_packages(&self) -> Result<Vec<FfiReceivedPackage>, FfiError> {
+        self.drain_received_tcp_packages().map_err(FfiError::from)
+    }
+
+    pub fn send_tcp_item(
+        &self,
+        target_host: String,
+        target_port: u16,
+        outgoing_item: FfiOutgoingItem,
+    ) -> Result<u16, FfiError> {
+        self.send_tcp_payload(&target_host, target_port, &outgoing_item)
+            .map_err(FfiError::from)
     }
 }

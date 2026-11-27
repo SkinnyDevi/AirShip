@@ -21,3 +21,4 @@ airship-domain = { path = "src/core/domain" }
 airship-crypto = { path = "src/core/crypto" }
 airship-storage = { path = "src/core/storage" }
 airship-network = { path = "src/core/network" }
+uniffi = { version = "0.28", features = ["cli"] }

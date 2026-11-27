@@ -1,5 +1,7 @@
 //! Thin UniFFI boundary exposing thread-safe controllers and callbacks to Swift and Kotlin.
 
+uniffi::setup_scaffolding!();
+
 pub mod controller;
 pub mod data_models;
 
