@@ -1,5 +1,12 @@
 package com.airship.features.send
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +17,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -27,6 +37,8 @@ private object SendScreenMetrics {
     val BottomPadding = 16.dp
     val SectionSpacing = 20.dp
     val HeaderFontSize = 22.sp
+    const val SendButtonTransitionScale = 0.92f
+    const val DefaultTargetPeerId = "NEARBY_PEER"
 }
 
 private data class SendAttachmentActions(
@@ -37,7 +49,10 @@ private data class SendAttachmentActions(
 )
 
 @Composable
-private fun rememberSendAttachmentActions(viewModel: SendViewModel): SendAttachmentActions {
+private fun rememberSendAttachmentActions(
+    viewModel: SendViewModel,
+    onOpenTextEditor: () -> Unit
+): SendAttachmentActions {
     val launchPhotoPicker = rememberDocumentPickerAction(
         mimeFilter = SendDocumentDefaults.PhotoMimeFilter,
         fallbackName = SendDocumentDefaults.FallbackPhotoName,
@@ -62,7 +77,7 @@ private fun rememberSendAttachmentActions(viewModel: SendViewModel): SendAttachm
         onPickPhotos = onPickPhotos,
         onCaptureCamera = onCaptureCamera,
         onPickFiles = onPickFiles,
-        onAddText = { }
+        onAddText = onOpenTextEditor
     )
 }
 
@@ -73,9 +88,13 @@ private fun SendScreenContent(
     actions: SendAttachmentActions,
     onModeSelected: (TransferModeOption) -> Unit,
     onRemoveItem: (String) -> Unit,
+    onSendPackage: () -> Unit,
     onTabSelected: (AppNavigationTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val hasStagedItems = uiState.stagedItems.isNotEmpty()
+    val canSendPackage = hasStagedItems && uiState.transferStatus != SendTransferStatus.Sending
+
     Box(modifier = modifier.fillMaxSize().background(AirShipColors.PrimaryDarkBackground)) {
         Column(
             modifier = Modifier
@@ -107,6 +126,17 @@ private fun SendScreenContent(
                 onRemoveItem = onRemoveItem,
                 modifier = Modifier.weight(1f)
             )
+            AnimatedVisibility(
+                visible = hasStagedItems,
+                enter = fadeIn() + slideInVertically { it / 2 } + scaleIn(initialScale = SendScreenMetrics.SendButtonTransitionScale),
+                exit = fadeOut() + slideOutVertically { it / 2 } + scaleOut(targetScale = SendScreenMetrics.SendButtonTransitionScale)
+            ) {
+                SendPackageActionButton(
+                    itemCount = uiState.stagedItems.size,
+                    enabled = canSendPackage,
+                    onSendPackage = onSendPackage
+                )
+            }
             FloatingBottomBar(
                 currentTab = activeTab,
                 onTabSelected = onTabSelected
@@ -123,7 +153,11 @@ fun SendScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val attachmentActions = rememberSendAttachmentActions(viewModel)
+    var isTextSheetVisible by remember { mutableStateOf(false) }
+    val attachmentActions = rememberSendAttachmentActions(
+        viewModel = viewModel,
+        onOpenTextEditor = { isTextSheetVisible = true }
+    )
 
     SendScreenContent(
         uiState = uiState,
@@ -131,7 +165,18 @@ fun SendScreen(
         actions = attachmentActions,
         onModeSelected = viewModel::updateSelectedMode,
         onRemoveItem = viewModel::removeItem,
+        onSendPackage = { viewModel.dispatchPackage(SendScreenMetrics.DefaultTargetPeerId) },
         onTabSelected = onTabSelected,
         modifier = modifier
     )
+
+    if (isTextSheetVisible) {
+        SendTextAttachmentSheet(
+            onDismiss = { isTextSheetVisible = false },
+            onSubmitText = { submittedText ->
+                viewModel.addTextSnippet(submittedText)
+                isTextSheetVisible = false
+            }
+        )
+    }
 }

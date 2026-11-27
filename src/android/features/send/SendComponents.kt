@@ -1,5 +1,6 @@
 package com.airship.features.send
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cancel
@@ -21,11 +23,14 @@ import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Photo
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,9 +55,16 @@ private object SendComponentMetrics {
     val StagedItemIconSize = 22.dp
     val StagingContainerMaxHeight = 640.dp
     val StagingContainerPadding = 16.dp
+    val SendButtonVerticalPadding = 14.dp
+    val SendButtonIconSpacing = 8.dp
+    val SendButtonIconSize = 18.dp
+    const val DisabledButtonAlpha = 0.5f
     const val BytesPerKilobyte = 1024L
     const val BytesPerMegabyte = 1024L * 1024L
 }
+
+internal fun formatSendActionTitle(itemCount: Int): String =
+    if (itemCount == 1) "Send 1 Item" else "Send $itemCount Items"
 
 internal fun formatStagedByteSize(byteSize: Long): String {
     val safeSize = byteSize.coerceAtLeast(0L)
@@ -208,5 +220,41 @@ internal fun StagingContainer(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun SendPackageActionButton(
+    itemCount: Int,
+    enabled: Boolean,
+    onSendPackage: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else SendComponentMetrics.DisabledButtonAlpha)
+            .clip(CircleShape)
+            .background(AirShipColors.AccentCyan)
+            .clickable(enabled = enabled, onClick = onSendPackage)
+            .padding(vertical = SendComponentMetrics.SendButtonVerticalPadding),
+        horizontalArrangement = Arrangement.spacedBy(
+            SendComponentMetrics.SendButtonIconSpacing,
+            Alignment.CenterHorizontally
+        ),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Send,
+            contentDescription = "Send Package",
+            tint = AirShipColors.PrimaryDarkBackground,
+            modifier = Modifier.size(SendComponentMetrics.SendButtonIconSize)
+        )
+        Text(
+            text = formatSendActionTitle(itemCount),
+            color = AirShipColors.PrimaryDarkBackground,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold
+        )
     }
 }

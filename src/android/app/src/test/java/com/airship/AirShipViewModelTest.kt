@@ -9,6 +9,7 @@ import com.airship.features.receive.ReceiveViewModel
 import com.airship.features.receive.ReceivedItem
 import com.airship.features.send.SendTransferStatus
 import com.airship.features.send.SendViewModel
+import com.airship.features.send.formatSendActionTitle
 import com.airship.features.send.formatStagedByteSize
 import com.airship.features.trustlist.TrustListViewModel
 import kotlinx.coroutines.Dispatchers
@@ -147,5 +148,7 @@ class AirShipViewModelTest {
         assertEquals("512 B", formatStagedByteSize(512L))
         assertEquals("2 KB", formatStagedByteSize(2048L))
         assertEquals("2.5 MB", formatStagedByteSize(2_621_440L))
+        assertEquals("Send 1 Item", formatSendActionTitle(1))
+        assertEquals("Send 3 Items", formatSendActionTitle(3))
     }
 }
