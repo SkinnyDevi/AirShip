@@ -10,8 +10,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 
 internal object SendDocumentDefaults {
-    val PhotoMimeFilter = arrayOf("image/*")
-    val AnyFileMimeFilter = arrayOf("*/*")
+    val PhotoMimeFilter = arrayOf("image/*", "video/*")
+    val DocumentMimeFilter = arrayOf(
+        "application/pdf",
+        "text/*",
+        "application/msword",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.ms-excel",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.ms-powerpoint",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "application/zip",
+        "application/json",
+        "application/octet-stream"
+    )
     const val FallbackPhotoName = "Selected Photo"
     const val FallbackPhotoMimeType = "image/jpeg"
     const val FallbackFileName = "Selected File"

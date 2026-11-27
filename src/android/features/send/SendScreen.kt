@@ -38,20 +38,22 @@ private data class SendAttachmentActions(
 
 @Composable
 private fun rememberSendAttachmentActions(viewModel: SendViewModel): SendAttachmentActions {
-    val onPickPhotos = rememberDocumentPickerAction(
+    val launchPhotoPicker = rememberDocumentPickerAction(
         mimeFilter = SendDocumentDefaults.PhotoMimeFilter,
         fallbackName = SendDocumentDefaults.FallbackPhotoName,
         fallbackMimeType = SendDocumentDefaults.FallbackPhotoMimeType
     ) { metadata, documentUri ->
         viewModel.addPhoto(metadata.displayName, metadata.byteSize, metadata.mimeType, documentUri.toString())
     }
-    val onPickFiles = rememberDocumentPickerAction(
-        mimeFilter = SendDocumentDefaults.AnyFileMimeFilter,
+    val launchFilePicker = rememberDocumentPickerAction(
+        mimeFilter = SendDocumentDefaults.DocumentMimeFilter,
         fallbackName = SendDocumentDefaults.FallbackFileName,
         fallbackMimeType = SendDocumentDefaults.FallbackFileMimeType
     ) { metadata, documentUri ->
         viewModel.addFile(metadata.displayName, metadata.byteSize, metadata.mimeType, documentUri.toString())
     }
+    val onPickPhotos = rememberMediaPermissionGatedAction(launchPhotoPicker)
+    val onPickFiles = rememberMediaPermissionGatedAction(launchFilePicker)
     val onCaptureCamera = rememberPermissionGatedCameraAction { name, byteSize, contentUri ->
         viewModel.addCameraCapture(name, byteSize, contentUri)
     }

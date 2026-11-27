@@ -2,7 +2,6 @@ package com.airship.features.send
 
 import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -12,7 +11,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import java.io.File
 
@@ -28,9 +26,11 @@ private data class PendingCameraCapture(
     val contentUri: Uri
 )
 
-private fun hasCameraPermission(context: Context): Boolean =
-    ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-        PackageManager.PERMISSION_GRANTED
+private fun hasCameraAndMediaPermissions(context: Context): Boolean =
+    isPermissionGranted(context, Manifest.permission.CAMERA) && hasMediaReadPermission(context)
+
+private fun requiredCameraAndMediaPermissions(): Array<String> =
+    arrayOf(Manifest.permission.CAMERA) + requiredMediaPermissions()
 
 private fun createPendingCameraCapture(context: Context): PendingCameraCapture? = runCatching {
     val captureDirectory = File(context.cacheDir, CameraCaptureConfig.CacheSubdirectory)
@@ -78,16 +78,16 @@ internal fun rememberPermissionGatedCameraAction(
     val context = LocalContext.current
     val launchCameraCapture = rememberCameraCaptureAction(onPhotoCaptured)
     val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        if (isGranted) launchCameraCapture()
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        if (hasCameraAndMediaPermissions(context)) launchCameraCapture()
     }
 
     return {
-        if (hasCameraPermission(context)) {
+        if (hasCameraAndMediaPermissions(context)) {
             launchCameraCapture()
         } else {
-            permissionLauncher.launch(Manifest.permission.CAMERA)
+            permissionLauncher.launch(requiredCameraAndMediaPermissions())
         }
     }
 }
