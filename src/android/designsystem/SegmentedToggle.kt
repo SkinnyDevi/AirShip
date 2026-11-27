@@ -2,6 +2,7 @@ package com.airship.designsystem
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +22,13 @@ enum class TransferModeOption {
     Receive
 }
 
+private object SegmentedToggleMetrics {
+    val BarInnerPadding = 6.dp
+    val ButtonRowSpacing = 6.dp
+    val ButtonHorizontalPadding = 16.dp
+    val ButtonVerticalPadding = 12.dp
+}
+
 @Composable
 fun SegmentedToggle(
     selectedOption: TransferModeOption,
@@ -32,7 +40,8 @@ fun SegmentedToggle(
             .fillMaxWidth()
             .clip(RoundedCornerShape(AirShipDimens.PillCornerRadius))
             .background(AirShipColors.SecondaryCardBackground)
-            .padding(4.dp)
+            .padding(SegmentedToggleMetrics.BarInnerPadding),
+        horizontalArrangement = Arrangement.spacedBy(SegmentedToggleMetrics.ButtonRowSpacing)
     ) {
         TransferModeOption.entries.forEach { option ->
             val isSelected = selectedOption == option
@@ -45,7 +54,10 @@ fun SegmentedToggle(
                     .clip(RoundedCornerShape(AirShipDimens.PillCornerRadius))
                     .background(backgroundColor)
                     .clickable { onOptionSelected(option) }
-                    .padding(vertical = 12.dp),
+                    .padding(
+                        horizontal = SegmentedToggleMetrics.ButtonHorizontalPadding,
+                        vertical = SegmentedToggleMetrics.ButtonVerticalPadding
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
