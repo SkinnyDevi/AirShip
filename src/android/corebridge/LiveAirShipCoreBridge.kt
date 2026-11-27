@@ -1,9 +1,11 @@
 package com.airship.corebridge
 
+import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.MediaStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -61,12 +63,41 @@ private fun loadOrCreateLocalIdentity(context: Context): Triple<String, String, 
     return Triple(newId, alias, newFingerprint)
 }
 
+private const val RECEIVED_FOLDER_NAME = "AirShip"
+
 private fun sanitizeReceivedFileName(rawName: String): String =
     rawName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "airship_file" }
 
-private fun resolveReceivedDownloadsDirectory(context: Context): File {
-    val baseDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
-    return File(baseDir, "AirShip/Received").apply { mkdirs() }
+private fun persistFileToPublicAirShipFolder(
+    context: Context,
+    rawFileName: String,
+    mimeType: String,
+    payloadBytes: ByteArray
+): String {
+    val safeName = sanitizeReceivedFileName(rawFileName)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+            put(MediaStore.Downloads.MIME_TYPE, mimeType.ifBlank { "application/octet-stream" })
+            put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$RECEIVED_FOLDER_NAME")
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val resolver = context.contentResolver
+        val insertedUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        if (insertedUri != null) {
+            resolver.openOutputStream(insertedUri)?.use { it.write(payloadBytes) }
+            values.clear()
+            values.put(MediaStore.Downloads.IS_PENDING, 0)
+            resolver.update(insertedUri, values, null, null)
+            return "Downloads/$RECEIVED_FOLDER_NAME/$safeName"
+        }
+    }
+    @Suppress("DEPRECATION")
+    val legacyDownloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+    val targetDir = File(legacyDownloadsDir, RECEIVED_FOLDER_NAME).apply { mkdirs() }
+    val targetFile = File(targetDir, safeName)
+    FileOutputStream(targetFile).use { it.write(payloadBytes) }
+    return "Downloads/$RECEIVED_FOLDER_NAME/$safeName"
 }
 
 class LiveAirShipCoreBridge(
@@ -299,14 +330,18 @@ class LiveAirShipCoreBridge(
                 textContent = String(payloadBytes, Charsets.UTF_8)
             )
         }
-        val targetFile = File(resolveReceivedDownloadsDirectory(appContext), sanitizeReceivedFileName(wireItem.name))
-        FileOutputStream(targetFile).use { it.write(payloadBytes) }
+        val savedDisplayPath = persistFileToPublicAirShipFolder(
+            context = appContext,
+            rawFileName = wireItem.name,
+            mimeType = wireItem.mimeType,
+            payloadBytes = payloadBytes
+        )
         return IncomingItemBridgeModel(
             identifier = wireItem.id,
             name = wireItem.name,
             byteSize = payloadBytes.size.toLong(),
             mimeType = wireItem.mimeType,
-            savedFilePath = targetFile.absolutePath
+            savedFilePath = savedDisplayPath
         )
     }
 
