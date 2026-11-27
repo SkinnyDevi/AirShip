@@ -23,9 +23,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,9 +58,9 @@ enum class AppNavigationTab(
     val title: String,
     val icon: ImageVector
 ) {
-    Transfer("Transfer", Icons.Default.Home),
-    TrustList("Social", Icons.Default.AccountCircle),
-    Settings("Settings", Icons.Default.Settings)
+    Transfer("Transfer", Icons.Rounded.Send),
+    TrustList("Social", Icons.Rounded.Group),
+    Settings("Settings", Icons.Rounded.Settings)
 }
 
 private object FloatingBottomBarMetrics {
