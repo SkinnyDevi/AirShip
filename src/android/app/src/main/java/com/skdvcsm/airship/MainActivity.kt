@@ -25,13 +25,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
-import com.airship.corebridge.MockCoreBridge
+import androidx.lifecycle.lifecycleScope
+import com.airship.corebridge.AirShipCoreBridge
+import com.airship.corebridge.LiveAirShipCoreBridge
 import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AirShipTheme
 import com.airship.designsystem.AppNavigationTab
 import com.airship.designsystem.TransferModeOption
 import com.airship.features.home.HomeViewModel
 import com.airship.features.receive.ReceiveScreen
+import com.airship.features.receive.ReceiveScreenStatus
 import com.airship.features.receive.ReceiveViewModel
 import com.airship.features.send.SendScreen
 import com.airship.features.send.SendViewModel
@@ -39,6 +42,7 @@ import com.airship.features.settings.SettingsScreen
 import com.airship.features.settings.SettingsViewModel
 import com.airship.features.trustlist.TrustListScreen
 import com.airship.features.trustlist.TrustListViewModel
+import kotlinx.coroutines.launch
 
 @Composable
 private fun TransferTabContent(
@@ -142,9 +146,21 @@ private fun AirShipRootContent(
 ) {
     var activeTab by remember { mutableStateOf(AppNavigationTab.Transfer) }
     val homeUiState by homeViewModel.uiState.collectAsState()
+    val receiveUiState by receiveViewModel.uiState.collectAsState()
 
     NotificationPermissionEffect()
     TransferModeSyncEffects(homeViewModel, sendViewModel, receiveViewModel)
+
+    LaunchedEffect(Unit) {
+        receiveViewModel.startObserving()
+    }
+
+    LaunchedEffect(receiveUiState.screenStatus) {
+        if (receiveUiState.screenStatus is ReceiveScreenStatus.PackageReceived) {
+            activeTab = AppNavigationTab.Transfer
+            homeViewModel.updateSelectedMode(TransferModeOption.Receive)
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -165,6 +181,8 @@ private fun AirShipRootContent(
 }
 
 class MainActivity : ComponentActivity() {
+    private var activeBridge: AirShipCoreBridge? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -172,7 +190,10 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
 
-        val coreBridge = MockCoreBridge()
+        val coreBridge = LiveAirShipCoreBridge(applicationContext)
+        activeBridge = coreBridge
+        lifecycleScope.launch { coreBridge.startBroadcasting() }
+
         val homeViewModel = HomeViewModel(coreBridge)
         val sendViewModel = SendViewModel(coreBridge)
         val receiveViewModel = ReceiveViewModel(coreBridge)
@@ -190,5 +211,14 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onDestroy() {
+        val bridge = activeBridge
+        activeBridge = null
+        if (bridge != null) {
+            lifecycleScope.launch { bridge.stopBroadcasting() }
+        }
+        super.onDestroy()
     }
 }

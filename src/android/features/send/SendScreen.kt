@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -154,10 +155,15 @@ fun SendScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var isTextSheetVisible by remember { mutableStateOf(false) }
+    var isPeerSelectorVisible by remember { mutableStateOf(false) }
     val attachmentActions = rememberSendAttachmentActions(
         viewModel = viewModel,
         onOpenTextEditor = { isTextSheetVisible = true }
     )
+
+    LaunchedEffect(Unit) {
+        viewModel.startObservingPeers()
+    }
 
     SendScreenContent(
         uiState = uiState,
@@ -165,7 +171,10 @@ fun SendScreen(
         actions = attachmentActions,
         onModeSelected = viewModel::updateSelectedMode,
         onRemoveItem = viewModel::removeItem,
-        onSendPackage = { viewModel.dispatchPackage(SendScreenMetrics.DefaultTargetPeerId) },
+        onSendPackage = {
+            if (uiState.nearbyPeers.isEmpty()) viewModel.refreshNearbyPeers()
+            isPeerSelectorVisible = true
+        },
         onTabSelected = onTabSelected,
         modifier = modifier
     )
@@ -176,6 +185,24 @@ fun SendScreen(
             onSubmitText = { submittedText ->
                 viewModel.addTextSnippet(submittedText)
                 isTextSheetVisible = false
+            }
+        )
+    }
+
+    if (isPeerSelectorVisible) {
+        SendPeerSelectorSheet(
+            nearbyPeers = uiState.nearbyPeers,
+            transferStatus = uiState.transferStatus,
+            isRefreshingPeers = uiState.isRefreshingPeers,
+            onRefreshPeers = viewModel::refreshNearbyPeers,
+            onSelectPeer = viewModel::dispatchPackage,
+            onCompleteDone = {
+                viewModel.finishCompletedTransfer()
+                isPeerSelectorVisible = false
+            },
+            onDismiss = {
+                viewModel.dismissTransferError()
+                isPeerSelectorVisible = false
             }
         )
     }

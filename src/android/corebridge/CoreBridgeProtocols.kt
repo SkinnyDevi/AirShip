@@ -1,7 +1,9 @@
 package com.airship.corebridge
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 // -----------------------------------------------------------------------------
@@ -31,6 +33,31 @@ data class ManifestBridgeModel(
         get() = items.sumOf { it.byteSize }
 }
 
+data class OutgoingAttachmentBridgeModel(
+    val identifier: String,
+    val name: String,
+    val byteSize: Long,
+    val mimeType: String,
+    val contentUri: String? = null,
+    val textContent: String? = null
+)
+
+data class IncomingItemBridgeModel(
+    val identifier: String,
+    val name: String,
+    val byteSize: Long,
+    val mimeType: String,
+    val isTextSnippet: Boolean = false,
+    val textContent: String? = null,
+    val savedFilePath: String? = null
+)
+
+data class IncomingPackageBridgeModel(
+    val packageId: String,
+    val senderAlias: String,
+    val items: List<IncomingItemBridgeModel>
+)
+
 sealed class BridgeResult<out T> {
     data class Success<T>(val value: T) : BridgeResult<T>()
     data class Failure(val message: String) : BridgeResult<Nothing>()
@@ -45,11 +72,22 @@ interface AirShipCoreBridge {
     fun getLocalFingerprint(): String
     suspend fun startBroadcasting(): BridgeResult<Unit>
     suspend fun stopBroadcasting(): BridgeResult<Unit>
+    suspend fun refreshDiscovery(): BridgeResult<Unit>
     fun observePeers(): Flow<List<PeerBridgeModel>>
+    fun observeIncomingPackages(): Flow<IncomingPackageBridgeModel>
     suspend fun listPeers(): BridgeResult<List<PeerBridgeModel>>
     suspend fun setPeerTrust(peerIdentifier: String, isTrusted: Boolean): BridgeResult<Unit>
     suspend fun addPeer(identifier: String, alias: String, fingerprintHex: String, isTrusted: Boolean): BridgeResult<Unit>
     suspend fun removePeer(identifier: String): BridgeResult<Boolean>
+    suspend fun sendPackage(
+        targetPeerId: String,
+        items: List<OutgoingAttachmentBridgeModel>
+    ): BridgeResult<Unit>
+    suspend fun acceptIncomingPackage(
+        packageId: String,
+        itemIds: List<String>
+    ): BridgeResult<List<IncomingItemBridgeModel>>
+    suspend fun declineIncomingPackage(packageId: String): BridgeResult<Unit>
 }
 
 // -----------------------------------------------------------------------------
@@ -63,6 +101,7 @@ class MockCoreBridge(
 ) : AirShipCoreBridge {
 
     private val peerStateFlow = MutableStateFlow(initialPeers)
+    private val incomingPackagesFlow = MutableSharedFlow<IncomingPackageBridgeModel>(extraBufferCapacity = 4)
 
     override fun getLocalUserNameId(): String = localUserNameId
 
@@ -72,15 +111,18 @@ class MockCoreBridge(
 
     override suspend fun stopBroadcasting(): BridgeResult<Unit> = BridgeResult.Success(Unit)
 
+    override suspend fun refreshDiscovery(): BridgeResult<Unit> = BridgeResult.Success(Unit)
+
     override fun observePeers(): Flow<List<PeerBridgeModel>> = peerStateFlow.asStateFlow()
+
+    override fun observeIncomingPackages(): Flow<IncomingPackageBridgeModel> = incomingPackagesFlow.asSharedFlow()
 
     override suspend fun listPeers(): BridgeResult<List<PeerBridgeModel>> {
         return BridgeResult.Success(peerStateFlow.value)
     }
 
     override suspend fun setPeerTrust(peerIdentifier: String, isTrusted: Boolean): BridgeResult<Unit> {
-        val currentPeers = peerStateFlow.value
-        val updatedList = currentPeers.map { peer ->
+        val updatedList = peerStateFlow.value.map { peer ->
             if (peer.identifier == peerIdentifier) peer.copy(isTrusted = isTrusted) else peer
         }
         peerStateFlow.value = updatedList
@@ -101,7 +143,19 @@ class MockCoreBridge(
     override suspend fun removePeer(identifier: String): BridgeResult<Boolean> {
         val initialSize = peerStateFlow.value.size
         peerStateFlow.value = peerStateFlow.value.filterNot { it.identifier == identifier }
-        val removed = peerStateFlow.value.size < initialSize
-        return BridgeResult.Success(removed)
+        return BridgeResult.Success(peerStateFlow.value.size < initialSize)
     }
+
+    override suspend fun sendPackage(
+        targetPeerId: String,
+        items: List<OutgoingAttachmentBridgeModel>
+    ): BridgeResult<Unit> = BridgeResult.Success(Unit)
+
+    override suspend fun acceptIncomingPackage(
+        packageId: String,
+        itemIds: List<String>
+    ): BridgeResult<List<IncomingItemBridgeModel>> = BridgeResult.Success(emptyList())
+
+    override suspend fun declineIncomingPackage(packageId: String): BridgeResult<Unit> =
+        BridgeResult.Success(Unit)
 }
