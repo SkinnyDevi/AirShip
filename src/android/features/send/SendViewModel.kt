@@ -6,7 +6,18 @@ import com.airship.designsystem.TransferModeOption
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.util.UUID
+
+private object StagedAttachmentDefaults {
+    const val DefaultImageMimeType = "image/jpeg"
+    const val PlainTextMimeType = "text/plain"
+    const val PhotoTypeLabel = "Photo"
+    const val CameraTypeLabel = "Camera"
+    const val FileTypeLabel = "File"
+    const val TextTypeLabel = "Text"
+    const val DefaultTextItemName = "Pasted Text"
+}
 
 data class StagedItem(
     val identifier: String,
@@ -18,10 +29,10 @@ data class StagedItem(
 )
 
 sealed class SendTransferStatus {
-    object Empty : SendTransferStatus()
-    object Staged : SendTransferStatus()
-    object Sending : SendTransferStatus()
-    object Completed : SendTransferStatus()
+    data object Empty : SendTransferStatus()
+    data object Staged : SendTransferStatus()
+    data object Sending : SendTransferStatus()
+    data object Completed : SendTransferStatus()
     data class Error(val message: String) : SendTransferStatus()
 }
 
@@ -29,6 +40,21 @@ data class SendUiState(
     val stagedItems: List<StagedItem> = emptyList(),
     val transferStatus: SendTransferStatus = SendTransferStatus.Empty,
     val selectedMode: TransferModeOption = TransferModeOption.Send
+)
+
+private fun createStagedItem(
+    name: String,
+    byteSize: Long,
+    mimeType: String,
+    typeLabel: String,
+    contentUri: String? = null
+): StagedItem = StagedItem(
+    identifier = UUID.randomUUID().toString(),
+    name = name,
+    byteSize = byteSize.coerceAtLeast(0L),
+    mimeType = mimeType,
+    typeLabel = typeLabel,
+    contentUri = contentUri
 )
 
 class SendViewModel(
@@ -41,16 +67,26 @@ class SendViewModel(
     fun addPhoto(
         name: String,
         byteSize: Long,
-        mimeType: String = "image/jpeg",
+        mimeType: String = StagedAttachmentDefaults.DefaultImageMimeType,
         contentUri: String? = null
     ) {
-        val item = StagedItem(UUID.randomUUID().toString(), name, byteSize, mimeType, "Photo", contentUri)
-        updateItemsWithNewAttachment(item)
+        val item = createStagedItem(name, byteSize, mimeType, StagedAttachmentDefaults.PhotoTypeLabel, contentUri)
+        appendStagedItem(item)
     }
 
-    fun addCameraCapture(name: String, byteSize: Long, contentUri: String? = null) {
-        val item = StagedItem(UUID.randomUUID().toString(), name, byteSize, "image/jpeg", "Camera", contentUri)
-        updateItemsWithNewAttachment(item)
+    fun addCameraCapture(
+        name: String,
+        byteSize: Long,
+        contentUri: String? = null
+    ) {
+        val item = createStagedItem(
+            name = name,
+            byteSize = byteSize,
+            mimeType = StagedAttachmentDefaults.DefaultImageMimeType,
+            typeLabel = StagedAttachmentDefaults.CameraTypeLabel,
+            contentUri = contentUri
+        )
+        appendStagedItem(item)
     }
 
     fun addFile(
@@ -59,38 +95,46 @@ class SendViewModel(
         mimeType: String,
         contentUri: String? = null
     ) {
-        val item = StagedItem(UUID.randomUUID().toString(), name, byteSize, mimeType, "File", contentUri)
-        updateItemsWithNewAttachment(item)
+        val item = createStagedItem(name, byteSize, mimeType, StagedAttachmentDefaults.FileTypeLabel, contentUri)
+        appendStagedItem(item)
     }
 
     fun addTextSnippet(snippet: String) {
         val byteSize = snippet.toByteArray().size.toLong()
-        val item = StagedItem(UUID.randomUUID().toString(), "Pasted Text", byteSize, "text/plain", "Text")
-        updateItemsWithNewAttachment(item)
+        val item = createStagedItem(
+            name = StagedAttachmentDefaults.DefaultTextItemName,
+            byteSize = byteSize,
+            mimeType = StagedAttachmentDefaults.PlainTextMimeType,
+            typeLabel = StagedAttachmentDefaults.TextTypeLabel
+        )
+        appendStagedItem(item)
     }
 
     fun removeItem(identifier: String) {
-        val updatedList = _uiState.value.stagedItems.filterNot { it.identifier == identifier }
-        val nextStatus = if (updatedList.isEmpty()) SendTransferStatus.Empty else SendTransferStatus.Staged
-        _uiState.value = _uiState.value.copy(stagedItems = updatedList, transferStatus = nextStatus)
+        _uiState.update { currentState ->
+            val updatedItems = currentState.stagedItems.filterNot { it.identifier == identifier }
+            val nextStatus = if (updatedItems.isEmpty()) SendTransferStatus.Empty else SendTransferStatus.Staged
+            currentState.copy(stagedItems = updatedItems, transferStatus = nextStatus)
+        }
     }
 
     fun dispatchPackage(targetPeerId: String) {
         if (_uiState.value.stagedItems.isEmpty()) return
-        _uiState.value = _uiState.value.copy(transferStatus = SendTransferStatus.Sending)
+        _uiState.update { it.copy(transferStatus = SendTransferStatus.Sending) }
         // Simulate transfer execution via bridge
-        _uiState.value = _uiState.value.copy(transferStatus = SendTransferStatus.Completed)
+        _uiState.update { it.copy(transferStatus = SendTransferStatus.Completed) }
     }
 
     fun updateSelectedMode(mode: TransferModeOption) {
-        _uiState.value = _uiState.value.copy(selectedMode = mode)
+        _uiState.update { it.copy(selectedMode = mode) }
     }
 
-    private fun updateItemsWithNewAttachment(item: StagedItem) {
-        val updatedList = _uiState.value.stagedItems + item
-        _uiState.value = _uiState.value.copy(
-            stagedItems = updatedList,
-            transferStatus = SendTransferStatus.Staged
-        )
+    private fun appendStagedItem(item: StagedItem) {
+        _uiState.update { currentState ->
+            currentState.copy(
+                stagedItems = currentState.stagedItems + item,
+                transferStatus = SendTransferStatus.Staged
+            )
+        }
     }
 }
