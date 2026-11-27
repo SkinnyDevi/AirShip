@@ -1,12 +1,15 @@
-use std::sync::Arc;
+use std::{
+    net::{IpAddr, SocketAddr},
+    sync::Arc,
+};
 
 use airship_crypto::{
     generator::{IdentityKeyGenerator, MockIdentityKeyGenerator},
     identity::IdentityKeypair,
 };
 use airship_domain::{
-    constants::TrustLevel,
-    manifest::PackageManifest,
+    constants::{PayloadKind, TrustLevel},
+    manifest::{PackageManifest, PackageManifestItem},
     peer_entity::PeerEntity,
     trust_evaluator::{DefaultTrustEvaluator, TransferDecision, TrustEvaluator},
 };
@@ -14,7 +17,9 @@ use airship_network::{
     constants::DEFAULT_STREAM_PORT,
     discover_service_info::DiscoveredServiceInfo,
     mock::{MockMdnsAdvertiser, MockPackageSender},
-    network_interfaces::{MdnsAdvertiser, PackageSender},
+    network_interfaces::{MdnsAdvertiser, PackageReceiver, PackageSender},
+    tcp_receiver::TcpPackageReceiver,
+    tcp_transfer::TcpPackageSender,
 };
 use airship_primitives::{
     bytebuffer::ByteBuffer, cryptohash::CryptoHash, errors::AirShipError, peer::PeerId,
@@ -24,7 +29,36 @@ use airship_storage::{
     store::{TrustReadStore, TrustWriteStore},
 };
 
-use crate::data_models::FfiPeerInfo;
+use crate::data_models::{FfiOutgoingItem, FfiPeerInfo, FfiReceivedPackage};
+
+fn parse_socket_address(host: &str, port: u16) -> Result<SocketAddr, AirShipError> {
+    let ip_address = host
+        .parse::<IpAddr>()
+        .map_err(|error| AirShipError::NetworkFailure {
+            message: format!("Invalid IP address '{host}': {error}"),
+        })?;
+    Ok(SocketAddr::new(ip_address, port))
+}
+
+fn build_single_item_manifest(
+    sender_identifier: PeerId,
+    outgoing_item: &FfiOutgoingItem,
+) -> Result<PackageManifest, AirShipError> {
+    let placeholder_checksum = CryptoHash::from_hex("a".repeat(64))?;
+    let manifest_item = PackageManifestItem::new(
+        "item-1".to_string(),
+        outgoing_item.item_name.clone(),
+        outgoing_item.payload_bytes.len() as u64,
+        outgoing_item.mime_type.clone(),
+        PayloadKind::Files,
+        placeholder_checksum,
+    );
+    PackageManifest::new(
+        "pkg-tcp-1".to_string(),
+        sender_identifier,
+        vec![manifest_item],
+    )
+}
 
 pub struct AirShipCoreController {
     local_identity: IdentityKeypair,
@@ -32,6 +66,7 @@ pub struct AirShipCoreController {
     trust_evaluator: Arc<dyn TrustEvaluator>,
     advertiser: Arc<dyn MdnsAdvertiser>,
     package_sender: Arc<dyn PackageSender>,
+    tcp_receiver: Arc<TcpPackageReceiver>,
 }
 
 impl AirShipCoreController {
@@ -42,6 +77,7 @@ impl AirShipCoreController {
         let trust_evaluator = Arc::new(DefaultTrustEvaluator::new());
         let advertiser = Arc::new(MockMdnsAdvertiser::new());
         let package_sender = Arc::new(MockPackageSender::new());
+        let tcp_receiver = Arc::new(TcpPackageReceiver::new(true));
 
         Ok(Self {
             local_identity,
@@ -49,6 +85,7 @@ impl AirShipCoreController {
             trust_evaluator,
             advertiser,
             package_sender,
+            tcp_receiver,
         })
     }
 
@@ -173,5 +210,43 @@ impl AirShipCoreController {
 
         self.package_sender
             .send_package(&target_peer, manifest, payload_data)
+    }
+
+    pub fn start_tcp_listener(&self, bind_host: &str, port: u16) -> Result<u16, AirShipError> {
+        let socket_address = parse_socket_address(bind_host, port)?;
+        self.tcp_receiver.bind_socket_address(socket_address)
+    }
+
+    pub fn stop_tcp_listener(&self) -> Result<(), AirShipError> {
+        self.tcp_receiver.stop_listening()
+    }
+
+    pub fn bound_tcp_port(&self) -> Result<Option<u16>, AirShipError> {
+        self.tcp_receiver.bound_port()
+    }
+
+    pub fn drain_received_tcp_packages(&self) -> Result<Vec<FfiReceivedPackage>, AirShipError> {
+        let received = self.tcp_receiver.drain_received_packages()?;
+        let mapped = received
+            .into_iter()
+            .map(|package| FfiReceivedPackage {
+                item_payloads: package.item_payloads,
+            })
+            .collect();
+        Ok(mapped)
+    }
+
+    pub fn send_tcp_payload(
+        &self,
+        target_host: &str,
+        target_port: u16,
+        outgoing_item: &FfiOutgoingItem,
+    ) -> Result<u16, AirShipError> {
+        let socket_address = parse_socket_address(target_host, target_port)?;
+        let payload_buffer = ByteBuffer::new(outgoing_item.payload_bytes.clone());
+        let manifest =
+            build_single_item_manifest(self.local_identity.derived_peer_id().clone(), outgoing_item)?;
+        let tcp_sender = TcpPackageSender::new(socket_address);
+        tcp_sender.send_package_to_address(socket_address, &manifest, &payload_buffer)
     }
 }

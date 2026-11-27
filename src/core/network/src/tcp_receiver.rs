@@ -85,6 +85,16 @@ impl TcpPackageReceiver {
         Ok(guard.clone())
     }
 
+    pub fn drain_received_packages(&self) -> Result<Vec<ReceivedTcpPackage>, AirShipError> {
+        let mut guard = self
+            .received_packages
+            .lock()
+            .map_err(|_| AirShipError::StorageFailure {
+                message: "Received packages lock poisoned".to_string(),
+            })?;
+        Ok(std::mem::take(&mut *guard))
+    }
+
     fn store_bound_port(&self, port: Option<u16>) -> Result<(), AirShipError> {
         let mut guard = self
             .bound_port
@@ -136,7 +146,7 @@ impl PackageReceiver for TcpPackageReceiver {
         port: u16,
         _tls_config: &TlsConfiguration,
     ) -> Result<(), AirShipError> {
-        let socket_address = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port);
+        let socket_address = SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), port);
         let _assigned_port = self.bind_socket_address(socket_address)?;
         Ok(())
     }
