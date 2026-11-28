@@ -8,14 +8,9 @@ license.workspace = true
 [lib]
 crate-type = ["lib", "staticlib", "cdylib"]
 
-[[bin]]
-name = "uniffi-bindgen"
-path = "src/bin/uniffi-bindgen.rs"
-
 [dependencies]
 airship-primitives = { workspace = true }
 airship-domain = { workspace = true }
 airship-crypto = { workspace = true }
 airship-storage = { workspace = true }
 airship-network = { workspace = true }
-uniffi = { workspace = true }
