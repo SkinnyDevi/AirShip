@@ -1,34 +1,81 @@
 package com.airship.features.send
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.airship.corebridge.AirShipCoreBridge
+import com.airship.corebridge.BridgeResult
+import com.airship.corebridge.OutgoingAttachmentBridgeModel
+import com.airship.corebridge.PeerBridgeModel
 import com.airship.designsystem.TransferModeOption
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.util.UUID
+
+private object StagedAttachmentDefaults {
+    const val DefaultImageMimeType = "image/jpeg"
+    const val PlainTextMimeType = "text/plain"
+    const val PhotoTypeLabel = "Photo"
+    const val CameraTypeLabel = "Camera"
+    const val FileTypeLabel = "File"
+    const val TextTypeLabel = "Text"
+    const val DefaultTextItemName = "Pasted Text"
+}
 
 data class StagedItem(
     val identifier: String,
     val name: String,
     val byteSize: Long,
     val mimeType: String,
-    val typeLabel: String
+    val typeLabel: String,
+    val contentUri: String? = null,
+    val textContent: String? = null
 )
 
 sealed class SendTransferStatus {
-    object Empty : SendTransferStatus()
-    object Staged : SendTransferStatus()
-    object Sending : SendTransferStatus()
-    object Completed : SendTransferStatus()
+    data object Empty : SendTransferStatus()
+    data object Staged : SendTransferStatus()
+    data object Sending : SendTransferStatus()
+    data object Completed : SendTransferStatus()
     data class Error(val message: String) : SendTransferStatus()
 }
 
 data class SendUiState(
     val stagedItems: List<StagedItem> = emptyList(),
     val transferStatus: SendTransferStatus = SendTransferStatus.Empty,
-    val selectedMode: TransferModeOption = TransferModeOption.Send
+    val selectedMode: TransferModeOption = TransferModeOption.Send,
+    val nearbyPeers: List<PeerBridgeModel> = emptyList(),
+    val isRefreshingPeers: Boolean = false
 )
+
+private fun createStagedItem(
+    name: String,
+    byteSize: Long,
+    mimeType: String,
+    typeLabel: String,
+    contentUri: String? = null,
+    textContent: String? = null
+): StagedItem = StagedItem(
+    identifier = UUID.randomUUID().toString(),
+    name = name,
+    byteSize = byteSize.coerceAtLeast(0L),
+    mimeType = mimeType,
+    typeLabel = typeLabel,
+    contentUri = contentUri,
+    textContent = textContent
+)
+
+private fun StagedItem.toOutgoingBridgeModel(): OutgoingAttachmentBridgeModel =
+    OutgoingAttachmentBridgeModel(
+        identifier = identifier,
+        name = name,
+        byteSize = byteSize,
+        mimeType = mimeType,
+        contentUri = contentUri,
+        textContent = textContent
+    )
 
 class SendViewModel(
     private val coreBridge: AirShipCoreBridge
@@ -37,49 +84,123 @@ class SendViewModel(
     private val _uiState = MutableStateFlow(SendUiState())
     val uiState: StateFlow<SendUiState> = _uiState.asStateFlow()
 
-    fun addPhoto(name: String, byteSize: Long) {
-        val item = StagedItem(UUID.randomUUID().toString(), name, byteSize, "image/jpeg", "Photo")
-        updateItemsWithNewAttachment(item)
+    private var isObservingPeers = false
+
+    fun startObservingPeers() {
+        if (isObservingPeers) return
+        isObservingPeers = true
+        viewModelScope.launch {
+            coreBridge.observePeers().collect { peers ->
+                _uiState.update { it.copy(nearbyPeers = peers) }
+            }
+        }
     }
 
-    fun addCameraCapture(name: String, byteSize: Long) {
-        val item = StagedItem(UUID.randomUUID().toString(), name, byteSize, "image/jpeg", "Camera")
-        updateItemsWithNewAttachment(item)
+    fun refreshNearbyPeers() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isRefreshingPeers = true) }
+            coreBridge.refreshDiscovery()
+            val peers = when (val result = coreBridge.listPeers()) {
+                is BridgeResult.Success -> result.value
+                is BridgeResult.Failure -> _uiState.value.nearbyPeers
+            }
+            _uiState.update { it.copy(nearbyPeers = peers, isRefreshingPeers = false) }
+        }
     }
 
-    fun addFile(name: String, byteSize: Long, mimeType: String) {
-        val item = StagedItem(UUID.randomUUID().toString(), name, byteSize, mimeType, "File")
-        updateItemsWithNewAttachment(item)
+    fun addPhoto(
+        name: String,
+        byteSize: Long,
+        mimeType: String = StagedAttachmentDefaults.DefaultImageMimeType,
+        contentUri: String? = null
+    ) {
+        val item = createStagedItem(name, byteSize, mimeType, StagedAttachmentDefaults.PhotoTypeLabel, contentUri)
+        appendStagedItem(item)
+    }
+
+    fun addCameraCapture(
+        name: String,
+        byteSize: Long,
+        contentUri: String? = null
+    ) {
+        val item = createStagedItem(
+            name = name,
+            byteSize = byteSize,
+            mimeType = StagedAttachmentDefaults.DefaultImageMimeType,
+            typeLabel = StagedAttachmentDefaults.CameraTypeLabel,
+            contentUri = contentUri
+        )
+        appendStagedItem(item)
+    }
+
+    fun addFile(
+        name: String,
+        byteSize: Long,
+        mimeType: String,
+        contentUri: String? = null
+    ) {
+        val item = createStagedItem(name, byteSize, mimeType, StagedAttachmentDefaults.FileTypeLabel, contentUri)
+        appendStagedItem(item)
     }
 
     fun addTextSnippet(snippet: String) {
-        val byteSize = snippet.toByteArray().size.toLong()
-        val item = StagedItem(UUID.randomUUID().toString(), "Pasted Text", byteSize, "text/plain", "Text")
-        updateItemsWithNewAttachment(item)
+        val byteSize = snippet.toByteArray(Charsets.UTF_8).size.toLong()
+        val item = createStagedItem(
+            name = StagedAttachmentDefaults.DefaultTextItemName,
+            byteSize = byteSize,
+            mimeType = StagedAttachmentDefaults.PlainTextMimeType,
+            typeLabel = StagedAttachmentDefaults.TextTypeLabel,
+            textContent = snippet
+        )
+        appendStagedItem(item)
     }
 
     fun removeItem(identifier: String) {
-        val updatedList = _uiState.value.stagedItems.filterNot { it.identifier == identifier }
-        val nextStatus = if (updatedList.isEmpty()) SendTransferStatus.Empty else SendTransferStatus.Staged
-        _uiState.value = _uiState.value.copy(stagedItems = updatedList, transferStatus = nextStatus)
+        _uiState.update { currentState ->
+            val updatedItems = currentState.stagedItems.filterNot { it.identifier == identifier }
+            val nextStatus = if (updatedItems.isEmpty()) SendTransferStatus.Empty else SendTransferStatus.Staged
+            currentState.copy(stagedItems = updatedItems, transferStatus = nextStatus)
+        }
     }
 
     fun dispatchPackage(targetPeerId: String) {
-        if (_uiState.value.stagedItems.isEmpty()) return
-        _uiState.value = _uiState.value.copy(transferStatus = SendTransferStatus.Sending)
-        // Simulate transfer execution via bridge
-        _uiState.value = _uiState.value.copy(transferStatus = SendTransferStatus.Completed)
+        val itemsToSend = _uiState.value.stagedItems
+        if (itemsToSend.isEmpty()) return
+        _uiState.update { it.copy(transferStatus = SendTransferStatus.Sending) }
+
+        viewModelScope.launch {
+            val payloadModels = itemsToSend.map { it.toOutgoingBridgeModel() }
+            val nextStatus = when (val result = coreBridge.sendPackage(targetPeerId, payloadModels)) {
+                is BridgeResult.Success -> SendTransferStatus.Completed
+                is BridgeResult.Failure -> SendTransferStatus.Error(result.message)
+            }
+            _uiState.update { it.copy(transferStatus = nextStatus) }
+        }
+    }
+
+    fun finishCompletedTransfer() {
+        _uiState.update {
+            it.copy(stagedItems = emptyList(), transferStatus = SendTransferStatus.Empty)
+        }
+    }
+
+    fun dismissTransferError() {
+        _uiState.update { currentState ->
+            val nextStatus = if (currentState.stagedItems.isEmpty()) SendTransferStatus.Empty else SendTransferStatus.Staged
+            currentState.copy(transferStatus = nextStatus)
+        }
     }
 
     fun updateSelectedMode(mode: TransferModeOption) {
-        _uiState.value = _uiState.value.copy(selectedMode = mode)
+        _uiState.update { it.copy(selectedMode = mode) }
     }
 
-    private fun updateItemsWithNewAttachment(item: StagedItem) {
-        val updatedList = _uiState.value.stagedItems + item
-        _uiState.value = _uiState.value.copy(
-            stagedItems = updatedList,
-            transferStatus = SendTransferStatus.Staged
-        )
+    private fun appendStagedItem(item: StagedItem) {
+        _uiState.update { currentState ->
+            currentState.copy(
+                stagedItems = currentState.stagedItems + item,
+                transferStatus = SendTransferStatus.Staged
+            )
+        }
     }
 }

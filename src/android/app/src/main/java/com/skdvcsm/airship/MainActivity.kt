@@ -1,0 +1,224 @@
+package com.airship
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import com.airship.corebridge.AirShipCoreBridge
+import com.airship.corebridge.LiveAirShipCoreBridge
+import com.airship.designsystem.AirShipColors
+import com.airship.designsystem.AirShipTheme
+import com.airship.designsystem.AppNavigationTab
+import com.airship.designsystem.TransferModeOption
+import com.airship.features.home.HomeViewModel
+import com.airship.features.receive.ReceiveScreen
+import com.airship.features.receive.ReceiveScreenStatus
+import com.airship.features.receive.ReceiveViewModel
+import com.airship.features.send.SendScreen
+import com.airship.features.send.SendViewModel
+import com.airship.features.settings.SettingsScreen
+import com.airship.features.settings.SettingsViewModel
+import com.airship.features.trustlist.TrustListScreen
+import com.airship.features.trustlist.TrustListViewModel
+import kotlinx.coroutines.launch
+
+@Composable
+private fun TransferTabContent(
+    selectedMode: TransferModeOption,
+    sendViewModel: SendViewModel,
+    receiveViewModel: ReceiveViewModel,
+    activeTab: AppNavigationTab,
+    onTabSelected: (AppNavigationTab) -> Unit
+) {
+    if (selectedMode == TransferModeOption.Send) {
+        SendScreen(
+            viewModel = sendViewModel,
+            activeTab = activeTab,
+            onTabSelected = onTabSelected
+        )
+    } else {
+        ReceiveScreen(
+            viewModel = receiveViewModel,
+            activeTab = activeTab,
+            onTabSelected = onTabSelected
+        )
+    }
+}
+
+@Composable
+private fun ActiveTabContent(
+    activeTab: AppNavigationTab,
+    selectedMode: TransferModeOption,
+    sendViewModel: SendViewModel,
+    receiveViewModel: ReceiveViewModel,
+    trustListViewModel: TrustListViewModel,
+    settingsViewModel: SettingsViewModel,
+    onTabSelected: (AppNavigationTab) -> Unit
+) {
+    when (activeTab) {
+        AppNavigationTab.Transfer -> TransferTabContent(
+            selectedMode = selectedMode,
+            sendViewModel = sendViewModel,
+            receiveViewModel = receiveViewModel,
+            activeTab = activeTab,
+            onTabSelected = onTabSelected
+        )
+        AppNavigationTab.TrustList -> TrustListScreen(
+            viewModel = trustListViewModel,
+            activeTab = activeTab,
+            onTabSelected = onTabSelected
+        )
+        AppNavigationTab.Settings -> SettingsScreen(
+            viewModel = settingsViewModel,
+            activeTab = activeTab,
+            onTabSelected = onTabSelected
+        )
+    }
+}
+
+@Composable
+private fun TransferModeSyncEffects(
+    homeViewModel: HomeViewModel,
+    sendViewModel: SendViewModel,
+    receiveViewModel: ReceiveViewModel
+) {
+    val sendUiState by sendViewModel.uiState.collectAsState()
+    val receiveUiState by receiveViewModel.uiState.collectAsState()
+
+    LaunchedEffect(sendUiState.selectedMode) {
+        if (sendUiState.selectedMode != TransferModeOption.Receive) return@LaunchedEffect
+        homeViewModel.updateSelectedMode(TransferModeOption.Receive)
+        sendViewModel.updateSelectedMode(TransferModeOption.Send)
+    }
+
+    LaunchedEffect(receiveUiState.selectedMode) {
+        if (receiveUiState.selectedMode != TransferModeOption.Send) return@LaunchedEffect
+        homeViewModel.updateSelectedMode(TransferModeOption.Send)
+        receiveViewModel.updateSelectedMode(TransferModeOption.Receive)
+    }
+}
+
+@Composable
+private fun NotificationPermissionEffect() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val context = LocalContext.current
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { }
+
+    LaunchedEffect(Unit) {
+        val status = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+        if (status != PackageManager.PERMISSION_GRANTED) {
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+}
+
+@Composable
+private fun AirShipRootContent(
+    homeViewModel: HomeViewModel,
+    sendViewModel: SendViewModel,
+    receiveViewModel: ReceiveViewModel,
+    trustListViewModel: TrustListViewModel,
+    settingsViewModel: SettingsViewModel
+) {
+    var activeTab by remember { mutableStateOf(AppNavigationTab.Transfer) }
+    val homeUiState by homeViewModel.uiState.collectAsState()
+    val receiveUiState by receiveViewModel.uiState.collectAsState()
+
+    NotificationPermissionEffect()
+    TransferModeSyncEffects(homeViewModel, sendViewModel, receiveViewModel)
+
+    LaunchedEffect(Unit) {
+        receiveViewModel.startObserving()
+    }
+
+    LaunchedEffect(receiveUiState.screenStatus) {
+        if (receiveUiState.screenStatus is ReceiveScreenStatus.PackageReceived) {
+            activeTab = AppNavigationTab.Transfer
+            homeViewModel.updateSelectedMode(TransferModeOption.Receive)
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AirShipColors.PrimaryDarkBackground)
+            .systemBarsPadding()
+    ) {
+        ActiveTabContent(
+            activeTab = activeTab,
+            selectedMode = homeUiState.selectedMode,
+            sendViewModel = sendViewModel,
+            receiveViewModel = receiveViewModel,
+            trustListViewModel = trustListViewModel,
+            settingsViewModel = settingsViewModel,
+            onTabSelected = { activeTab = it }
+        )
+    }
+}
+
+class MainActivity : ComponentActivity() {
+    private var activeBridge: AirShipCoreBridge? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        )
+
+        val coreBridge = LiveAirShipCoreBridge(applicationContext)
+        activeBridge = coreBridge
+        lifecycleScope.launch { coreBridge.startBroadcasting() }
+
+        val homeViewModel = HomeViewModel(coreBridge)
+        val sendViewModel = SendViewModel(coreBridge)
+        val receiveViewModel = ReceiveViewModel(coreBridge)
+        val trustListViewModel = TrustListViewModel(coreBridge)
+        val settingsViewModel = SettingsViewModel(coreBridge)
+
+        setContent {
+            AirShipTheme {
+                AirShipRootContent(
+                    homeViewModel = homeViewModel,
+                    sendViewModel = sendViewModel,
+                    receiveViewModel = receiveViewModel,
+                    trustListViewModel = trustListViewModel,
+                    settingsViewModel = settingsViewModel
+                )
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        val bridge = activeBridge
+        activeBridge = null
+        if (bridge != null) {
+            lifecycleScope.launch { bridge.stopBroadcasting() }
+        }
+        super.onDestroy()
+    }
+}

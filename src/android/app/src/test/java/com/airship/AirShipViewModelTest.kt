@@ -2,11 +2,15 @@ package com.airship
 
 import com.airship.corebridge.MockCoreBridge
 import com.airship.corebridge.PeerBridgeModel
+import com.airship.designsystem.AppNavigationTab
+import com.airship.designsystem.resolveNavigationTab
 import com.airship.features.receive.ReceiveScreenStatus
 import com.airship.features.receive.ReceiveViewModel
 import com.airship.features.receive.ReceivedItem
 import com.airship.features.send.SendTransferStatus
 import com.airship.features.send.SendViewModel
+import com.airship.features.send.formatSendActionTitle
+import com.airship.features.send.formatStagedByteSize
 import com.airship.features.trustlist.TrustListViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -118,5 +122,33 @@ class AirShipViewModelTest {
 
         viewModel.updateSearchQuery("Unknown")
         assertEquals(0, viewModel.uiState.value.filteredPeers.size)
+    }
+
+    // -------------------------------------------------------------------------
+    // FloatingBottomBar: Tab Scrubbing Offset Resolution
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun testResolveNavigationTabForHorizontalOffsets() {
+        assertEquals(null, resolveNavigationTab(horizontalOffsetPx = 10f, totalBarWidthPx = 0f))
+        assertEquals(AppNavigationTab.Transfer, resolveNavigationTab(horizontalOffsetPx = -20f, totalBarWidthPx = 300f))
+        assertEquals(AppNavigationTab.Transfer, resolveNavigationTab(horizontalOffsetPx = 50f, totalBarWidthPx = 300f))
+        assertEquals(AppNavigationTab.TrustList, resolveNavigationTab(horizontalOffsetPx = 150f, totalBarWidthPx = 300f))
+        assertEquals(AppNavigationTab.Settings, resolveNavigationTab(horizontalOffsetPx = 250f, totalBarWidthPx = 300f))
+        assertEquals(AppNavigationTab.Settings, resolveNavigationTab(horizontalOffsetPx = 450f, totalBarWidthPx = 300f))
+    }
+
+    // -------------------------------------------------------------------------
+    // Send Components: Byte Size Formatting
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun testFormatStagedByteSize() {
+        assertEquals("0 B", formatStagedByteSize(-10L))
+        assertEquals("512 B", formatStagedByteSize(512L))
+        assertEquals("2 KB", formatStagedByteSize(2048L))
+        assertEquals("2.5 MB", formatStagedByteSize(2_621_440L))
+        assertEquals("Send 1 Item", formatSendActionTitle(1))
+        assertEquals("Send 3 Items", formatSendActionTitle(3))
     }
 }

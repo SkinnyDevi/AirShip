@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +22,37 @@ import com.airship.designsystem.AppNavigationTab
 import com.airship.designsystem.BlimpLogo
 import com.airship.designsystem.FloatingBottomBar
 import com.airship.designsystem.SegmentedToggle
+
+private object HomeScreenMetrics {
+    val ScreenPadding = 16.dp
+    val SectionSpacing = 28.dp
+    val LogoSize = 140.dp
+    val IdentitySpacing = 8.dp
+    val ToggleHorizontalPadding = 48.dp
+    val SubtitleFontSize = 15.sp
+    val IdentityFontSize = 24.sp
+}
+
+@Composable
+private fun IdentityHeader(userNameId: String) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(HomeScreenMetrics.IdentitySpacing)
+    ) {
+        Text(
+            text = "Your Identity",
+            color = AirShipColors.TextSecondary,
+            fontSize = HomeScreenMetrics.SubtitleFontSize
+        )
+        Text(
+            text = userNameId,
+            color = AirShipColors.TextPrimary,
+            fontSize = HomeScreenMetrics.IdentityFontSize,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace
+        )
+    }
+}
 
 @Composable
 fun HomeScreen(
@@ -41,45 +71,20 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp),
+                .padding(HomeScreenMetrics.ScreenPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(HomeScreenMetrics.SectionSpacing)
         ) {
             Spacer(modifier = Modifier.weight(1f))
-            BlimpLogo(size = 140.dp)
-            Spacer(modifier = Modifier.weight(0.3f))
-
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "Your Identity",
-                    color = AirShipColors.TextSecondary,
-                    fontSize = 14.sp
-                )
-                Text(
-                    text = uiState.userNameId,
-                    color = AirShipColors.TextPrimary,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
-                )
-            }
-
-            Spacer(modifier = Modifier.weight(0.3f))
+            BlimpLogo(size = HomeScreenMetrics.LogoSize)
+            IdentityHeader(userNameId = uiState.userNameId)
             SegmentedToggle(
                 selectedOption = uiState.selectedMode,
                 onOptionSelected = { viewModel.updateSelectedMode(it) },
-                modifier = Modifier.padding(horizontal = 24.dp)
+                modifier = Modifier.padding(horizontal = HomeScreenMetrics.ToggleHorizontalPadding)
             )
-
             Spacer(modifier = Modifier.weight(1f))
-            FloatingBottomBar(
-                currentTab = activeTab,
-                onTabSelected = onTabSelected,
-                modifier = Modifier.padding(bottom = 16.dp)
-            )
+            FloatingBottomBar(currentTab = activeTab, onTabSelected = onTabSelected)
         }
     }
 }

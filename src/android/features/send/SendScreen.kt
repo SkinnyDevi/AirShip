@@ -1,39 +1,150 @@
 package com.airship.features.send
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airship.designsystem.AirShipColors
-import com.airship.designsystem.AirShipDimens
 import com.airship.designsystem.AppNavigationTab
 import com.airship.designsystem.FloatingBottomBar
 import com.airship.designsystem.SegmentedToggle
+import com.airship.designsystem.TransferModeOption
+
+private object SendScreenMetrics {
+    val HorizontalPadding = 16.dp
+    val TopPadding = 16.dp
+    val BottomPadding = 16.dp
+    val SectionSpacing = 20.dp
+    val HeaderFontSize = 22.sp
+    const val SendButtonTransitionScale = 0.92f
+    const val DefaultTargetPeerId = "NEARBY_PEER"
+}
+
+private data class SendAttachmentActions(
+    val onPickPhotos: () -> Unit,
+    val onCaptureCamera: () -> Unit,
+    val onPickFiles: () -> Unit,
+    val onAddText: () -> Unit
+)
+
+@Composable
+private fun rememberSendAttachmentActions(
+    viewModel: SendViewModel,
+    onOpenTextEditor: () -> Unit
+): SendAttachmentActions {
+    val launchPhotoPicker = rememberDocumentPickerAction(
+        mimeFilter = SendDocumentDefaults.PhotoMimeFilter,
+        fallbackName = SendDocumentDefaults.FallbackPhotoName,
+        fallbackMimeType = SendDocumentDefaults.FallbackPhotoMimeType
+    ) { metadata, documentUri ->
+        viewModel.addPhoto(metadata.displayName, metadata.byteSize, metadata.mimeType, documentUri.toString())
+    }
+    val launchFilePicker = rememberDocumentPickerAction(
+        mimeFilter = SendDocumentDefaults.DocumentMimeFilter,
+        fallbackName = SendDocumentDefaults.FallbackFileName,
+        fallbackMimeType = SendDocumentDefaults.FallbackFileMimeType
+    ) { metadata, documentUri ->
+        viewModel.addFile(metadata.displayName, metadata.byteSize, metadata.mimeType, documentUri.toString())
+    }
+    val onPickPhotos = rememberMediaPermissionGatedAction(launchPhotoPicker)
+    val onPickFiles = rememberMediaPermissionGatedAction(launchFilePicker)
+    val onCaptureCamera = rememberPermissionGatedCameraAction { name, byteSize, contentUri ->
+        viewModel.addCameraCapture(name, byteSize, contentUri)
+    }
+
+    return SendAttachmentActions(
+        onPickPhotos = onPickPhotos,
+        onCaptureCamera = onCaptureCamera,
+        onPickFiles = onPickFiles,
+        onAddText = onOpenTextEditor
+    )
+}
+
+@Composable
+private fun SendScreenContent(
+    uiState: SendUiState,
+    activeTab: AppNavigationTab,
+    actions: SendAttachmentActions,
+    onModeSelected: (TransferModeOption) -> Unit,
+    onRemoveItem: (String) -> Unit,
+    onSendPackage: () -> Unit,
+    onTabSelected: (AppNavigationTab) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val hasStagedItems = uiState.stagedItems.isNotEmpty()
+    val canSendPackage = hasStagedItems && uiState.transferStatus != SendTransferStatus.Sending
+
+    Box(modifier = modifier.fillMaxSize().background(AirShipColors.PrimaryDarkBackground)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    start = SendScreenMetrics.HorizontalPadding,
+                    top = SendScreenMetrics.TopPadding,
+                    end = SendScreenMetrics.HorizontalPadding,
+                    bottom = SendScreenMetrics.BottomPadding
+                ),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(SendScreenMetrics.SectionSpacing)
+        ) {
+            SegmentedToggle(selectedOption = uiState.selectedMode, onOptionSelected = onModeSelected)
+            Text(
+                text = "Create your package",
+                color = AirShipColors.TextPrimary,
+                fontSize = SendScreenMetrics.HeaderFontSize,
+                fontWeight = FontWeight.Bold
+            )
+            AttachmentActionRow(
+                onPickPhotos = actions.onPickPhotos,
+                onCaptureCamera = actions.onCaptureCamera,
+                onPickFiles = actions.onPickFiles,
+                onAddText = actions.onAddText
+            )
+            StagingContainer(
+                items = uiState.stagedItems,
+                onRemoveItem = onRemoveItem,
+                modifier = Modifier.weight(1f)
+            )
+            AnimatedVisibility(
+                visible = hasStagedItems,
+                enter = fadeIn() + slideInVertically { it / 2 } + scaleIn(initialScale = SendScreenMetrics.SendButtonTransitionScale),
+                exit = fadeOut() + slideOutVertically { it / 2 } + scaleOut(targetScale = SendScreenMetrics.SendButtonTransitionScale)
+            ) {
+                SendPackageActionButton(
+                    itemCount = uiState.stagedItems.size,
+                    enabled = canSendPackage,
+                    onSendPackage = onSendPackage
+                )
+            }
+            FloatingBottomBar(
+                currentTab = activeTab,
+                onTabSelected = onTabSelected
+            )
+        }
+    }
+}
 
 @Composable
 fun SendScreen(
@@ -43,126 +154,56 @@ fun SendScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    var isTextSheetVisible by remember { mutableStateOf(false) }
+    var isPeerSelectorVisible by remember { mutableStateOf(false) }
+    val attachmentActions = rememberSendAttachmentActions(
+        viewModel = viewModel,
+        onOpenTextEditor = { isTextSheetVisible = true }
+    )
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(AirShipColors.PrimaryDarkBackground)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            SegmentedToggle(
-                selectedOption = uiState.selectedMode,
-                onOptionSelected = { viewModel.updateSelectedMode(it) }
-            )
-
-            Text(
-                text = "Create your package",
-                color = AirShipColors.TextPrimary,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                AttachmentButton("Photos", Modifier.weight(1f)) {
-                    viewModel.addPhoto("IMG_001.jpg", 2_450_000)
-                }
-                AttachmentButton("Camera", Modifier.weight(1f)) {
-                    viewModel.addCameraCapture("CAM_SNAP.jpg", 3_100_000)
-                }
-                AttachmentButton("Files", Modifier.weight(1f)) {
-                    viewModel.addFile("Document.pdf", 4_500_000, "application/pdf")
-                }
-                AttachmentButton("Text", Modifier.weight(1f)) {
-                    viewModel.addTextSnippet("Hello from Android AirShip!")
-                }
-            }
-
-            StagingContainer(
-                items = uiState.stagedItems,
-                onRemoveItem = { viewModel.removeItem(it) }
-            )
-
-            FloatingBottomBar(
-                currentTab = activeTab,
-                onTabSelected = onTabSelected,
-                modifier = Modifier.padding(bottom = 16.dp)
-            )
-        }
+    LaunchedEffect(Unit) {
+        viewModel.startObservingPeers()
     }
-}
 
-@Composable
-private fun AttachmentButton(
-    label: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Button(
-        onClick = onClick,
-        modifier = modifier.height(48.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = AirShipColors.SecondaryCardBackground,
-            contentColor = AirShipColors.AccentCyan
-        ),
-        shape = RoundedCornerShape(12.dp)
-    ) {
-        Text(text = label, fontSize = 12.sp)
-    }
-}
-
-@Composable
-private fun StagingContainer(
-    items: List<StagedItem>,
-    onRemoveItem: (String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Box(
+    SendScreenContent(
+        uiState = uiState,
+        activeTab = activeTab,
+        actions = attachmentActions,
+        onModeSelected = viewModel::updateSelectedMode,
+        onRemoveItem = viewModel::removeItem,
+        onSendPackage = {
+            if (uiState.nearbyPeers.isEmpty()) viewModel.refreshNearbyPeers()
+            isPeerSelectorVisible = true
+        },
+        onTabSelected = onTabSelected,
         modifier = modifier
-            .fillMaxWidth()
-            .height(280.dp)
-            .clip(RoundedCornerShape(AirShipDimens.CardCornerRadius))
-            .background(AirShipColors.SecondaryCardBackground.copy(alpha = 0.6f))
-            .padding(16.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        if (items.isEmpty()) {
-            Text(
-                text = "No files selected",
-                color = AirShipColors.TextSecondary,
-                fontSize = 14.sp
-            )
-        } else {
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
-                items(items, key = { it.identifier }) { item ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(text = item.name, color = AirShipColors.TextPrimary, fontWeight = FontWeight.Medium)
-                            Text(text = "${item.byteSize / 1024} KB", color = AirShipColors.TextSecondary, fontSize = 12.sp)
-                        }
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Remove",
-                            tint = AirShipColors.TextSecondary,
-                            modifier = Modifier.clickable { onRemoveItem(item.identifier) }
-                        )
-                    }
-                }
+    )
+
+    if (isTextSheetVisible) {
+        SendTextAttachmentSheet(
+            onDismiss = { isTextSheetVisible = false },
+            onSubmitText = { submittedText ->
+                viewModel.addTextSnippet(submittedText)
+                isTextSheetVisible = false
             }
-        }
+        )
+    }
+
+    if (isPeerSelectorVisible) {
+        SendPeerSelectorSheet(
+            nearbyPeers = uiState.nearbyPeers,
+            transferStatus = uiState.transferStatus,
+            isRefreshingPeers = uiState.isRefreshingPeers,
+            onRefreshPeers = viewModel::refreshNearbyPeers,
+            onSelectPeer = viewModel::dispatchPackage,
+            onCompleteDone = {
+                viewModel.finishCompletedTransfer()
+                isPeerSelectorVisible = false
+            },
+            onDismiss = {
+                viewModel.dismissTransferError()
+                isPeerSelectorVisible = false
+            }
+        )
     }
 }
