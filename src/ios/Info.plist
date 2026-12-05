@@ -24,6 +24,8 @@
 	<array>
 		<string>_airship._tcp</string>
 	</array>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>AirShip uses Bluetooth to assist with nearby peer discovery and connectivity diagnostics.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>AirShip requires camera access to capture and share photos directly in your package.</string>
 	<key>NSLocalNetworkUsageDescription</key>

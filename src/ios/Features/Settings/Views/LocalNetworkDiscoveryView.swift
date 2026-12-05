@@ -20,10 +20,10 @@ private func networkStateIndicatorColor(for state: NetworkInterfaceState) -> Col
 // -----------------------------------------------------------------------------
 
 public struct LocalNetworkDiscoveryView: View {
-	@ObservedObject public var viewModel: SettingsViewModel
+	@ObservedObject public var viewModel: LocalNetworkDiscoveryViewModel
 	@State private var isResetIdentityConfirmationPresented = false
 
-	public init(viewModel: SettingsViewModel) {
+	public init(viewModel: LocalNetworkDiscoveryViewModel) {
 		self.viewModel = viewModel
 	}
 
@@ -38,6 +38,7 @@ public struct LocalNetworkDiscoveryView: View {
 		#endif
 		.onAppear {
 			viewModel.refreshNetworkStatus()
+			viewModel.refreshFingerprint()
 		}
 		.confirmationDialog(
 			"Reset Identity Certificate?",
@@ -55,7 +56,6 @@ public struct LocalNetworkDiscoveryView: View {
 			VStack(spacing: 16) {
 				networkStatusCard
 				securityIdentityCard
-				storageDestinationCard
 			}
 			.padding()
 		}
@@ -69,6 +69,7 @@ public struct LocalNetworkDiscoveryView: View {
 
 			interfaceStatusRow
 			restartInterfaceButton
+			openSystemSettingsButton
 
 			if let networkActionMessage = viewModel.networkActionMessage {
 				Text(networkActionMessage)
@@ -121,6 +122,18 @@ public struct LocalNetworkDiscoveryView: View {
 		.padding(.vertical, 4)
 	}
 
+	private var openSystemSettingsButton: some View {
+		Button {
+			viewModel.openLocalNetworkSettings()
+		} label: {
+			Label("Open Local Network Settings", systemImage: "gear")
+				.foregroundStyle(AirShipTheme.textPrimary)
+				.frame(maxWidth: .infinity, alignment: .leading)
+				.padding(.vertical, 4)
+		}
+		.buttonStyle(.plain)
+	}
+
 	private var securityIdentityCard: some View {
 		VStack(alignment: .leading, spacing: 12) {
 			Text("Security & Identity")
@@ -129,8 +142,8 @@ public struct LocalNetworkDiscoveryView: View {
 
 			fingerprintBlock
 
-			if let statusBanner = viewModel.statusBannerMessage {
-				Text(statusBanner)
+			if let identityStatusMessage = viewModel.identityStatusMessage {
+				Text(identityStatusMessage)
 					.font(.caption)
 					.foregroundStyle(AirShipTheme.textSecondary)
 			}
@@ -163,23 +176,6 @@ public struct LocalNetworkDiscoveryView: View {
 				.padding(.top, 4)
 		}
 		.buttonStyle(.plain)
-	}
-
-	private var storageDestinationCard: some View {
-		VStack(alignment: .leading, spacing: 8) {
-			Text("Files & Storage")
-				.font(.subheadline.weight(.semibold))
-				.foregroundStyle(AirShipTheme.accentCyan)
-			HStack {
-				Text("Save Location")
-					.foregroundStyle(AirShipTheme.textPrimary)
-				Spacer()
-				Text(viewModel.downloadDestinationPath)
-					.foregroundStyle(AirShipTheme.textSecondary)
-			}
-		}
-		.padding()
-		.glassEffect(.regular, in: .rect(cornerRadius: AirShipTheme.cardCornerRadius))
 	}
 
 	@ViewBuilder

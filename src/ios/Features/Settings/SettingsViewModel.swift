@@ -2,7 +2,7 @@ import Combine
 import Foundation
 
 // -----------------------------------------------------------------------------
-// 1. State Mapping & Callback Relay
+// 1. State Mapping, Thread-Safe State Box & Callback Relay
 // -----------------------------------------------------------------------------
 
 private func resolvedFallbackNetworkState(from statusDescription: String) -> NetworkInterfaceState {
@@ -18,10 +18,29 @@ private func resolvedFallbackNetworkState(from statusDescription: String) -> Net
 	}
 }
 
+private final class InterfaceStateSnapshotBox: @unchecked Sendable {
+	private let lock = NSLock()
+	private var currentState: NetworkInterfaceState
+
+	init(initialState: NetworkInterfaceState) {
+		self.currentState = initialState
+	}
+
+	func readState() -> NetworkInterfaceState {
+		lock.withLock { currentState }
+	}
+
+	func writeState(_ updatedState: NetworkInterfaceState) {
+		lock.withLock { currentState = updatedState }
+	}
+}
+
 @MainActor
-private final class SettingsProfileCallbackRelay {
+private final class SettingsCoordinatorRelay {
 	var onProfileChanged: @MainActor (UserAccountProfile) -> Void = { _ in }
-	var onIdentityChanged: @MainActor () -> Void = {}
+	var onUserIdentityChanged: @MainActor () -> Void = {}
+	var onNetworkStateChanged: @MainActor (NetworkInterfaceState) -> Void = { _ in }
+	var onNetworkIdentityReset: @MainActor () -> Void = {}
 }
 
 // -----------------------------------------------------------------------------
@@ -42,39 +61,55 @@ public final class SettingsViewModel: ObservableObject {
 	@Published public private(set) var networkActionMessage: String?
 
 	public let userSettingsViewModel: UserSettingsViewModel
+	public let permissionsViewModel: PermissionsViewModel
+	public let localNetworkDiscoveryViewModel: LocalNetworkDiscoveryViewModel
 
 	private let coreBridge: AirShipCoreBridgeProtocol
+	private let interfaceStateBox: InterfaceStateSnapshotBox
 	private let onIdentityChanged: @MainActor () -> Void
 
 	public init(
 		coreBridge: AirShipCoreBridgeProtocol,
 		accountStore: (any UserAccountStoring)? = nil,
+		permissionInspector: (any PermissionStatusInspecting)? = nil,
+		settingsOpener: (any SystemSettingsOpening)? = nil,
 		onIdentityChanged: @escaping @MainActor () -> Void = {}
 	) {
 		let initialAlias = coreBridge.getLocalDisplayAlias()
 		let initialStatus = coreBridge.getNetworkStatusDescription()
-		let relay = SettingsProfileCallbackRelay()
+		let initialState = resolvedFallbackNetworkState(from: initialStatus)
+		let stateBox = InterfaceStateSnapshotBox(initialState: initialState)
+		let relay = SettingsCoordinatorRelay()
+		let resolvedOpener = settingsOpener ?? ApplicationSystemSettingsOpener()
+		let resolvedInspector = permissionInspector
+			?? SystemPermissionInspector(localNetworkStatusProvider: { stateBox.readState() })
 		let resolvedStore = accountStore
 			?? LocalUserAccountStore(defaultUsernameProvider: { coreBridge.getLocalDisplayAlias() })
 
 		self.coreBridge = coreBridge
+		self.interfaceStateBox = stateBox
 		self.onIdentityChanged = onIdentityChanged
 		self.displayUsername = initialAlias
 		self.avatarEmoji = UserAccountDefaults.defaultAvatarEmoji
 		self.deviceAlias = initialAlias
 		self.downloadDestinationPath = "Files / AirShip / Received"
 		self.networkStatusDescription = initialStatus
-		self.networkInterfaceState = resolvedFallbackNetworkState(from: initialStatus)
+		self.networkInterfaceState = initialState
 		self.certificateFingerprint = coreBridge.getLocalFingerprint()
-		self.userSettingsViewModel = UserSettingsViewModel(
-			accountStore: resolvedStore,
-			identitySynchronizer: CoreBridgeIdentitySynchronizer(coreBridge: coreBridge),
-			onProfileChanged: { updatedProfile in
-				relay.onProfileChanged(updatedProfile)
-			},
-			onIdentityChanged: {
-				relay.onIdentityChanged()
-			}
+		self.userSettingsViewModel = Self.buildUserSettingsViewModel(
+			store: resolvedStore,
+			coreBridge: coreBridge,
+			relay: relay
+		)
+		self.permissionsViewModel = PermissionsViewModel(
+			inspector: resolvedInspector,
+			settingsOpener: resolvedOpener,
+			downloadDestinationPath: "Files / AirShip / Received"
+		)
+		self.localNetworkDiscoveryViewModel = Self.buildNetworkDiscoveryViewModel(
+			coreBridge: coreBridge,
+			settingsOpener: resolvedOpener,
+			relay: relay
 		)
 
 		bindRelay(relay)
@@ -85,17 +120,12 @@ public final class SettingsViewModel: ObservableObject {
 	}
 
 	public func startObservingNetworkStatus() async {
-		for await updatedState in coreBridge.observeNetworkStatus() {
-			applyNetworkState(updatedState)
-		}
+		await localNetworkDiscoveryViewModel.startObservingNetworkStatus()
 	}
 
 	public func refreshNetworkStatus() {
-		let latestDescription = coreBridge.getNetworkStatusDescription()
-		networkStatusDescription = latestDescription
-		if networkInterfaceState.statusDescription != latestDescription {
-			networkInterfaceState = resolvedFallbackNetworkState(from: latestDescription)
-		}
+		localNetworkDiscoveryViewModel.refreshNetworkStatus()
+		syncMirroredNetworkSummary()
 	}
 
 	public func reconnectNetworkInterface() {
@@ -110,13 +140,9 @@ public final class SettingsViewModel: ObservableObject {
 		networkActionMessage = nil
 		defer { isReconnectingInterface = false }
 
-		do {
-			try await coreBridge.restartNetworkInterface()
-			refreshNetworkStatus()
-			networkActionMessage = "Network interface restarted"
-		} catch {
-			networkActionMessage = error.localizedDescription
-		}
+		await localNetworkDiscoveryViewModel.performReconnectNetworkInterface()
+		syncMirroredNetworkSummary()
+		networkActionMessage = localNetworkDiscoveryViewModel.networkActionMessage
 	}
 
 	public func resetCertificateIdentity() {
@@ -126,14 +152,10 @@ public final class SettingsViewModel: ObservableObject {
 	}
 
 	public func performResetCertificateIdentity() async {
-		do {
-			try await coreBridge.resetLocalIdentity()
-			refreshIdentitySummary()
-			statusBannerMessage = "Identity regenerated"
-			onIdentityChanged()
-		} catch {
-			statusBannerMessage = error.localizedDescription
-		}
+		await localNetworkDiscoveryViewModel.performResetCertificateIdentity()
+		certificateFingerprint = localNetworkDiscoveryViewModel.certificateFingerprint
+		deviceAlias = coreBridge.getLocalDisplayAlias()
+		statusBannerMessage = localNetworkDiscoveryViewModel.identityStatusMessage
 	}
 
 	public func saveAlias() {
@@ -156,12 +178,44 @@ public final class SettingsViewModel: ObservableObject {
 		}
 	}
 
-	private func bindRelay(_ relay: SettingsProfileCallbackRelay) {
+	private static func buildUserSettingsViewModel(
+		store: any UserAccountStoring,
+		coreBridge: AirShipCoreBridgeProtocol,
+		relay: SettingsCoordinatorRelay
+	) -> UserSettingsViewModel {
+		UserSettingsViewModel(
+			accountStore: store,
+			identitySynchronizer: CoreBridgeIdentitySynchronizer(coreBridge: coreBridge),
+			onProfileChanged: { updatedProfile in relay.onProfileChanged(updatedProfile) },
+			onIdentityChanged: { relay.onUserIdentityChanged() }
+		)
+	}
+
+	private static func buildNetworkDiscoveryViewModel(
+		coreBridge: AirShipCoreBridgeProtocol,
+		settingsOpener: any SystemSettingsOpening,
+		relay: SettingsCoordinatorRelay
+	) -> LocalNetworkDiscoveryViewModel {
+		LocalNetworkDiscoveryViewModel(
+			networkController: CoreBridgeNetworkAdapter(coreBridge: coreBridge),
+			settingsOpener: settingsOpener,
+			onNetworkStateChanged: { state in relay.onNetworkStateChanged(state) },
+			onIdentityReset: { relay.onNetworkIdentityReset() }
+		)
+	}
+
+	private func bindRelay(_ relay: SettingsCoordinatorRelay) {
 		relay.onProfileChanged = { [weak self] updatedProfile in
 			self?.applySyncedProfile(updatedProfile)
 		}
-		relay.onIdentityChanged = { [weak self] in
+		relay.onUserIdentityChanged = { [weak self] in
 			self?.handleChildIdentityChanged()
+		}
+		relay.onNetworkStateChanged = { [weak self] updatedState in
+			self?.applyNetworkState(updatedState)
+		}
+		relay.onNetworkIdentityReset = { [weak self] in
+			self?.handleNetworkIdentityReset()
 		}
 	}
 
@@ -172,6 +226,12 @@ public final class SettingsViewModel: ObservableObject {
 	}
 
 	private func handleChildIdentityChanged() {
+		localNetworkDiscoveryViewModel.refreshFingerprint()
+		refreshIdentitySummary()
+		onIdentityChanged()
+	}
+
+	private func handleNetworkIdentityReset() {
 		refreshIdentitySummary()
 		onIdentityChanged()
 	}
@@ -181,8 +241,17 @@ public final class SettingsViewModel: ObservableObject {
 		deviceAlias = coreBridge.getLocalDisplayAlias()
 	}
 
+	private func syncMirroredNetworkSummary() {
+		networkInterfaceState = localNetworkDiscoveryViewModel.networkInterfaceState
+		networkStatusDescription = localNetworkDiscoveryViewModel.networkStatusDescription
+		interfaceStateBox.writeState(networkInterfaceState)
+		permissionsViewModel.updateLocalNetworkState(networkInterfaceState)
+	}
+
 	private func applyNetworkState(_ updatedState: NetworkInterfaceState) {
 		networkInterfaceState = updatedState
 		networkStatusDescription = updatedState.statusDescription
+		interfaceStateBox.writeState(updatedState)
+		permissionsViewModel.updateLocalNetworkState(updatedState)
 	}
 }

@@ -79,11 +79,13 @@ public struct SettingsView: View {
 			.buttonStyle(.plain)
 
 			NavigationLink {
-				LocalNetworkDiscoveryView(viewModel: viewModel)
+				PermissionsView(
+					viewModel: viewModel.permissionsViewModel,
+					localNetworkViewModel: viewModel.localNetworkDiscoveryViewModel
+				)
 			} label: {
 				SettingsNavigationRow(
 					title: "Permissions",
-					subtitle: viewModel.networkStatusDescription,
 					iconKind: .systemSymbol("checkmark.shield")
 				)
 			}
