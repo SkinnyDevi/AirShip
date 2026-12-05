@@ -39,20 +39,18 @@ public struct ReceiveView: View {
 	}
 
 	private var receiveContent: some View {
-		VStack(spacing: 20) {
-			ReceiveStateContainer
-			Spacer()
-		}
-		.task {
-			await viewModel.startObservingNearbyPeers()
-		}
-		.alert(activeAlertTitle, isPresented: activeAlertBinding) {
-			Button("OK", role: .cancel) {
-				dismissActiveAlert()
+		ReceiveStateContainer
+			.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+			.task {
+				await viewModel.startObservingNearbyPeers()
 			}
-		} message: {
-			Text(activeAlertMessage)
-		}
+			.alert(activeAlertTitle, isPresented: activeAlertBinding) {
+				Button("OK", role: .cancel) {
+					dismissActiveAlert()
+				}
+			} message: {
+				Text(activeAlertMessage)
+			}
 	}
 
 	@ViewBuilder
@@ -146,25 +144,32 @@ public struct ReceiveView: View {
 
 	private func PackageReceivedView(items: [ReceivedPackageItem]) -> some View {
 		VStack(spacing: 16) {
-			Text("Package Received!")
-				.font(.title2.bold())
-				.foregroundStyle(AirShipTheme.textPrimary)
-
-			if let senderAlias = viewModel.senderAlias {
-				Text("From \(senderAlias)")
-					.font(.subheadline)
-					.foregroundStyle(AirShipTheme.accentCyan)
-			}
+			packageReceivedHeader
 
 			List(items, rowContent: PackageItemRow)
 				.listStyle(.plain)
 				.scrollContentBackground(.hidden)
-				.frame(maxHeight: 300)
+				.frame(maxWidth: .infinity, maxHeight: .infinity)
 				.glassEffect(.regular, in: .rect(cornerRadius: AirShipTheme.cardCornerRadius))
 				.padding(.horizontal)
 
 			downloadAllButton
 			declinePackageButton
+		}
+		.frame(maxWidth: .infinity, maxHeight: .infinity)
+		.padding(.bottom, 8)
+	}
+
+	@ViewBuilder
+	private var packageReceivedHeader: some View {
+		Text("Package Received!")
+			.font(.title2.bold())
+			.foregroundStyle(AirShipTheme.textPrimary)
+
+		if let senderAlias = viewModel.senderAlias {
+			Text("From \(senderAlias)")
+				.font(.subheadline)
+				.foregroundStyle(AirShipTheme.accentCyan)
 		}
 	}
 
