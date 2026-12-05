@@ -1,0 +1,525 @@
+import Foundation
+import XCTest
+
+@testable import AirShipKit
+
+// -----------------------------------------------------------------------------
+// 1. Test Fixtures & Constants
+// -----------------------------------------------------------------------------
+
+private enum UserSettingsTestFixtures {
+	static let initialUsername = "AliceDevice"
+	static let initialEmail = "alice@example.com"
+	static let initialEmoji = "😊"
+	static let defaultUsername = "AirShipPeer"
+	static let updatedUsername = "BobLaptop"
+	static let updatedEmail = "bob.laptop@example.com"
+	static let updatedEmoji = "🚀"
+	static let simulatedFailureReason = "Simulated account storage error"
+}
+
+// -----------------------------------------------------------------------------
+// 2. Test Doubles (In-Memory Fakes & Recorders)
+// -----------------------------------------------------------------------------
+
+private final class InMemoryUserAccountStore: UserAccountStoring, @unchecked Sendable {
+	private let lock = NSLock()
+	private let defaultProfile: UserAccountProfile
+	private var storedProfile: UserAccountProfile
+	private var configuredError: Error?
+	private var deleteAccountCallCount = 0
+
+	init(
+		initialProfile: UserAccountProfile = UserAccountProfile(
+			username: UserSettingsTestFixtures.initialUsername,
+			email: UserSettingsTestFixtures.initialEmail,
+			avatarEmoji: UserSettingsTestFixtures.initialEmoji
+		),
+		defaultProfile: UserAccountProfile = UserAccountProfile(
+			username: UserSettingsTestFixtures.defaultUsername,
+			email: "",
+			avatarEmoji: UserAccountDefaults.defaultAvatarEmoji
+		)
+	) {
+		self.storedProfile = initialProfile
+		self.defaultProfile = defaultProfile
+	}
+
+	func fetchCurrentProfile() async throws -> UserAccountProfile {
+		try throwIfConfiguredError()
+		return lock.withLock { storedProfile }
+	}
+
+	func updateUsername(_ updatedUsername: String) async throws -> UserAccountProfile {
+		try throwIfConfiguredError()
+		let validated = try validateAccountUsername(updatedUsername).get()
+		return lock.withLock {
+			storedProfile = UserAccountProfile(
+				username: validated,
+				email: storedProfile.email,
+				avatarEmoji: storedProfile.avatarEmoji
+			)
+			return storedProfile
+		}
+	}
+
+	func updateEmail(_ updatedEmail: String) async throws -> UserAccountProfile {
+		try throwIfConfiguredError()
+		let validated = try validateAccountEmail(updatedEmail).get()
+		return lock.withLock {
+			storedProfile = UserAccountProfile(
+				username: storedProfile.username,
+				email: validated,
+				avatarEmoji: storedProfile.avatarEmoji
+			)
+			return storedProfile
+		}
+	}
+
+	func updateAvatarEmoji(_ updatedEmoji: String) async throws -> UserAccountProfile {
+		try throwIfConfiguredError()
+		let validated = try validateAvatarEmoji(updatedEmoji).get()
+		return lock.withLock {
+			storedProfile = UserAccountProfile(
+				username: storedProfile.username,
+				email: storedProfile.email,
+				avatarEmoji: validated
+			)
+			return storedProfile
+		}
+	}
+
+	func deleteAccount() async throws {
+		try throwIfConfiguredError()
+		lock.withLock {
+			deleteAccountCallCount += 1
+			storedProfile = defaultProfile
+		}
+	}
+
+	func setConfiguredError(_ error: Error?) {
+		lock.withLock { configuredError = error }
+	}
+
+	func recordedDeleteCallCount() -> Int {
+		lock.withLock { deleteAccountCallCount }
+	}
+
+	private func throwIfConfiguredError() throws {
+		let pendingError = lock.withLock { configuredError }
+		if let pendingError {
+			throw pendingError
+		}
+	}
+}
+
+private final class FakeLocalIdentitySynchronizer: LocalIdentitySynchronizing, @unchecked Sendable {
+	private let lock = NSLock()
+	private var deviceAlias: String
+	private var syncedAliases: [String] = []
+	private var resetIdentityCallCount = 0
+	private var configuredSyncError: Error?
+
+	init(initialAlias: String = UserSettingsTestFixtures.defaultUsername) {
+		self.deviceAlias = initialAlias
+	}
+
+	func currentDeviceAlias() -> String {
+		lock.withLock { deviceAlias }
+	}
+
+	func syncDeviceAlias(_ updatedAlias: String) async throws {
+		let pendingError = lock.withLock { configuredSyncError }
+		if let pendingError {
+			throw pendingError
+		}
+		lock.withLock {
+			deviceAlias = updatedAlias
+			syncedAliases.append(updatedAlias)
+		}
+	}
+
+	func resetDeviceIdentity() async throws {
+		let pendingError = lock.withLock { configuredSyncError }
+		if let pendingError {
+			throw pendingError
+		}
+		lock.withLock {
+			resetIdentityCallCount += 1
+			deviceAlias = UserSettingsTestFixtures.defaultUsername
+		}
+	}
+
+	func recordedSyncedAliases() -> [String] {
+		lock.withLock { syncedAliases }
+	}
+
+	func recordedResetCallCount() -> Int {
+		lock.withLock { resetIdentityCallCount }
+	}
+}
+
+@MainActor
+private final class CallbackInvocationRecorder {
+	private(set) var recordedProfiles: [UserAccountProfile] = []
+	private(set) var identityChangeCount = 0
+
+	func recordProfile(_ profile: UserAccountProfile) {
+		recordedProfiles.append(profile)
+	}
+
+	func recordIdentityChange() {
+		identityChangeCount += 1
+	}
+}
+
+// -----------------------------------------------------------------------------
+// 3. Pure Validator Unit Tests
+// -----------------------------------------------------------------------------
+
+final class UserAccountValidatorTests: XCTestCase {
+	func testValidateAccountUsernameAcceptsTrimmedValidNames() throws {
+		let trimmed = try validateAccountUsername("  Alice Mac  ").get()
+		XCTAssertEqual(trimmed, "Alice Mac")
+
+		let twoCharacters = try validateAccountUsername("Al").get()
+		XCTAssertEqual(twoCharacters, "Al")
+
+		let exactLimit = String(repeating: "A", count: UserAccountDefaults.maximumUsernameLength)
+		let maxLengthResult = try validateAccountUsername(exactLimit).get()
+		XCTAssertEqual(maxLengthResult, exactLimit)
+	}
+
+	func testValidateAccountUsernameRejectsEmptyTooShortAndTooLong() {
+		XCTAssertEqual(validateAccountUsername(""), .failure(.emptyUsername))
+		XCTAssertEqual(validateAccountUsername("   \n\t "), .failure(.emptyUsername))
+		XCTAssertEqual(
+			validateAccountUsername("A"),
+			.failure(.usernameTooShort(minimumLength: UserAccountDefaults.minimumUsernameLength))
+		)
+		let oversizedName = String(repeating: "X", count: UserAccountDefaults.maximumUsernameLength + 1)
+		XCTAssertEqual(
+			validateAccountUsername(oversizedName),
+			.failure(.usernameTooLong(maximumLength: UserAccountDefaults.maximumUsernameLength))
+		)
+	}
+
+	func testValidateAccountEmailNormalizesValidAddresses() throws {
+		let normalized = try validateAccountEmail("  Alice.Dev@Example.COM \n").get()
+		XCTAssertEqual(normalized, "alice.dev@example.com")
+
+		let subdomainEmail = try validateAccountEmail("bob+airship@mail.sub.org").get()
+		XCTAssertEqual(subdomainEmail, "bob+airship@mail.sub.org")
+	}
+
+	func testValidateAccountEmailRejectsInvalidFormats() {
+		XCTAssertEqual(validateAccountEmail(""), .failure(.emptyEmail))
+		XCTAssertEqual(validateAccountEmail("   \t"), .failure(.emptyEmail))
+
+		let malformedAddresses = [
+			"alice.example.com",
+			"@example.com",
+			"alice@",
+			"alice@localhost",
+			"alice user@example.com",
+			"alice@@example.com",
+			"alice@example.",
+		]
+		for invalidAddress in malformedAddresses {
+			XCTAssertEqual(
+				validateAccountEmail(invalidAddress),
+				.failure(.invalidEmailFormat),
+				"Expected invalidEmailFormat for \(invalidAddress)"
+			)
+		}
+	}
+
+	func testValidateAvatarEmojiAcceptsSingleStandardAndCompoundEmojis() throws {
+		let compoundEmojis = ["😊", "🚀", "👨‍🚀", "👋🏽", "🇪🇸"]
+		for candidate in compoundEmojis {
+			XCTAssertEqual(try validateAvatarEmoji(candidate).get(), candidate)
+		}
+		XCTAssertTrue(
+			UserAccountDefaults.curatedAvatarEmojis.contains(UserAccountDefaults.defaultAvatarEmoji)
+		)
+		for curatedEmoji in UserAccountDefaults.curatedAvatarEmojis {
+			XCTAssertEqual(try validateAvatarEmoji(curatedEmoji).get(), curatedEmoji)
+		}
+	}
+
+	func testValidateAvatarEmojiRejectsTextDigitsAndMultipleEmojis() {
+		let invalidCandidates = ["", "   ", "A", "5", "#", "😊🚀", "hi😊"]
+		for candidate in invalidCandidates {
+			XCTAssertEqual(
+				validateAvatarEmoji(candidate),
+				.failure(.invalidAvatarEmoji),
+				"Expected invalidAvatarEmoji for \(candidate)"
+			)
+		}
+	}
+}
+
+// -----------------------------------------------------------------------------
+// 4. LocalUserAccountStore Persistence Tests
+// -----------------------------------------------------------------------------
+
+final class LocalUserAccountStoreTests: XCTestCase {
+	private func makeIsolatedStore(
+		defaultUsername: String = UserSettingsTestFixtures.defaultUsername
+	) -> (store: LocalUserAccountStore, suiteName: String) {
+		let suiteName = "com.skdvcsm.airship.tests.userAccount.\(UUID().uuidString)"
+		addTeardownBlock {
+			UserDefaults().removePersistentDomain(forName: suiteName)
+		}
+		let store = LocalUserAccountStore(
+			suiteName: suiteName,
+			defaultUsernameProvider: { defaultUsername }
+		)
+		return (store, suiteName)
+	}
+
+	func testFetchCurrentProfileReturnsDefaultsWhenEmpty() async throws {
+		let (store, _) = makeIsolatedStore(defaultUsername: "DefaultDevice")
+		let profile = try await store.fetchCurrentProfile()
+
+		XCTAssertEqual(profile.username, "DefaultDevice")
+		XCTAssertEqual(profile.email, "")
+		XCTAssertEqual(profile.avatarEmoji, UserAccountDefaults.defaultAvatarEmoji)
+	}
+
+	func testUpdatesPersistAcrossStoreInstances() async throws {
+		let (firstStore, suiteName) = makeIsolatedStore()
+		_ = try await firstStore.updateUsername("  \(UserSettingsTestFixtures.updatedUsername)  ")
+		_ = try await firstStore.updateEmail("  Bob.Laptop@Example.COM ")
+		_ = try await firstStore.updateAvatarEmoji(UserSettingsTestFixtures.updatedEmoji)
+
+		let reloadedStore = LocalUserAccountStore(
+			suiteName: suiteName,
+			defaultUsernameProvider: { UserSettingsTestFixtures.defaultUsername }
+		)
+		let reloadedProfile = try await reloadedStore.fetchCurrentProfile()
+
+		XCTAssertEqual(reloadedProfile.username, UserSettingsTestFixtures.updatedUsername)
+		XCTAssertEqual(reloadedProfile.email, UserSettingsTestFixtures.updatedEmail)
+		XCTAssertEqual(reloadedProfile.avatarEmoji, UserSettingsTestFixtures.updatedEmoji)
+	}
+
+	func testInvalidUpdatesThrowValidationErrorsWithoutOverwriting() async throws {
+		let (store, _) = makeIsolatedStore()
+		_ = try await store.updateUsername("ValidName")
+		_ = try await store.updateEmail("valid@example.com")
+		_ = try await store.updateAvatarEmoji("🦊")
+
+		await assertThrowsValidationError(.emptyUsername) {
+			_ = try await store.updateUsername("  ")
+		}
+		await assertThrowsValidationError(.invalidEmailFormat) {
+			_ = try await store.updateEmail("not-an-email")
+		}
+		await assertThrowsValidationError(.invalidAvatarEmoji) {
+			_ = try await store.updateAvatarEmoji("abc")
+		}
+
+		let preserved = try await store.fetchCurrentProfile()
+		XCTAssertEqual(preserved, UserAccountProfile(username: "ValidName", email: "valid@example.com", avatarEmoji: "🦊"))
+	}
+
+	func testDeleteAccountClearsPersistedValuesAndRestoresDefaults() async throws {
+		let (store, _) = makeIsolatedStore(defaultUsername: "FreshIdentity")
+		_ = try await store.updateUsername("CustomUser")
+		_ = try await store.updateEmail("custom@example.com")
+		_ = try await store.updateAvatarEmoji("🛸")
+
+		try await store.deleteAccount()
+		let resetProfile = try await store.fetchCurrentProfile()
+
+		XCTAssertEqual(resetProfile.username, "FreshIdentity")
+		XCTAssertEqual(resetProfile.email, "")
+		XCTAssertEqual(resetProfile.avatarEmoji, UserAccountDefaults.defaultAvatarEmoji)
+	}
+
+	private func assertThrowsValidationError(
+		_ expectedError: UserAccountValidationError,
+		operation: () async throws -> Void
+	) async {
+		do {
+			try await operation()
+			XCTFail("Expected validation error \(expectedError)")
+		} catch let validationError as UserAccountValidationError {
+			XCTAssertEqual(validationError, expectedError)
+		} catch {
+			XCTFail("Unexpected error type: \(error)")
+		}
+	}
+}
+
+// -----------------------------------------------------------------------------
+// 5. UserSettingsViewModel State & Interaction Tests
+// -----------------------------------------------------------------------------
+
+@MainActor
+final class UserSettingsViewModelTests: XCTestCase {
+	private func makeSystemUnderTest(
+		store: InMemoryUserAccountStore = InMemoryUserAccountStore(),
+		synchronizer: FakeLocalIdentitySynchronizer = FakeLocalIdentitySynchronizer(),
+		recorder: CallbackInvocationRecorder = CallbackInvocationRecorder()
+	) -> (
+		viewModel: UserSettingsViewModel,
+		store: InMemoryUserAccountStore,
+		synchronizer: FakeLocalIdentitySynchronizer,
+		recorder: CallbackInvocationRecorder
+	) {
+		let viewModel = UserSettingsViewModel(
+			accountStore: store,
+			identitySynchronizer: synchronizer,
+			onProfileChanged: { updatedProfile in
+				recorder.recordProfile(updatedProfile)
+			},
+			onIdentityChanged: {
+				recorder.recordIdentityChange()
+			}
+		)
+		return (viewModel, store, synchronizer, recorder)
+	}
+
+	func testLoadProfilePopulatesProfileAndDrafts() async {
+		let context = makeSystemUnderTest()
+		await context.viewModel.loadProfile()
+
+		XCTAssertEqual(context.viewModel.profile.username, UserSettingsTestFixtures.initialUsername)
+		XCTAssertEqual(context.viewModel.profile.email, UserSettingsTestFixtures.initialEmail)
+		XCTAssertEqual(context.viewModel.profile.avatarEmoji, UserSettingsTestFixtures.initialEmoji)
+		XCTAssertEqual(context.viewModel.usernameDraft, UserSettingsTestFixtures.initialUsername)
+		XCTAssertEqual(context.viewModel.emailDraft, UserSettingsTestFixtures.initialEmail)
+		XCTAssertEqual(context.recorder.recordedProfiles.last, context.viewModel.profile)
+	}
+
+	func testSaveUsernameUpdatesProfileSyncsAliasAndNotifiesCallbacks() async {
+		let context = makeSystemUnderTest()
+		await context.viewModel.loadProfile()
+
+		context.viewModel.usernameDraft = "  \(UserSettingsTestFixtures.updatedUsername)  "
+		await context.viewModel.saveUsername()
+
+		XCTAssertEqual(context.viewModel.profile.username, UserSettingsTestFixtures.updatedUsername)
+		XCTAssertEqual(context.viewModel.usernameDraft, UserSettingsTestFixtures.updatedUsername)
+		XCTAssertEqual(context.synchronizer.recordedSyncedAliases(), [UserSettingsTestFixtures.updatedUsername])
+		XCTAssertNotNil(context.viewModel.statusMessage)
+		XCTAssertNil(context.viewModel.errorMessage)
+		XCTAssertEqual(context.recorder.identityChangeCount, 1)
+		XCTAssertEqual(context.recorder.recordedProfiles.last?.username, UserSettingsTestFixtures.updatedUsername)
+	}
+
+	func testSaveUsernameInvalidInputReportsValidationErrorWithoutPersisting() async {
+		let context = makeSystemUnderTest()
+		await context.viewModel.loadProfile()
+
+		context.viewModel.usernameDraft = "A"
+		await context.viewModel.saveUsername()
+
+		XCTAssertEqual(context.viewModel.profile.username, UserSettingsTestFixtures.initialUsername)
+		XCTAssertTrue(context.synchronizer.recordedSyncedAliases().isEmpty)
+		XCTAssertEqual(
+			context.viewModel.errorMessage,
+			UserAccountValidationError.usernameTooShort(minimumLength: UserAccountDefaults.minimumUsernameLength).errorDescription
+		)
+		XCTAssertNil(context.viewModel.statusMessage)
+		XCTAssertEqual(context.recorder.identityChangeCount, 0)
+	}
+
+	func testSaveEmailUpdatesProfileAndNormalizesAddress() async {
+		let context = makeSystemUnderTest()
+		await context.viewModel.loadProfile()
+
+		context.viewModel.emailDraft = "  Bob.Laptop@Example.COM "
+		await context.viewModel.saveEmail()
+
+		XCTAssertEqual(context.viewModel.profile.email, UserSettingsTestFixtures.updatedEmail)
+		XCTAssertEqual(context.viewModel.emailDraft, UserSettingsTestFixtures.updatedEmail)
+		XCTAssertNotNil(context.viewModel.statusMessage)
+		XCTAssertNil(context.viewModel.errorMessage)
+		XCTAssertEqual(context.recorder.recordedProfiles.last?.email, UserSettingsTestFixtures.updatedEmail)
+	}
+
+	func testSaveEmailInvalidFormatReportsError() async {
+		let context = makeSystemUnderTest()
+		await context.viewModel.loadProfile()
+
+		context.viewModel.emailDraft = "invalid-email"
+		await context.viewModel.saveEmail()
+
+		XCTAssertEqual(context.viewModel.profile.email, UserSettingsTestFixtures.initialEmail)
+		XCTAssertEqual(
+			context.viewModel.errorMessage,
+			UserAccountValidationError.invalidEmailFormat.errorDescription
+		)
+		XCTAssertNil(context.viewModel.statusMessage)
+	}
+
+	func testSelectAvatarEmojiUpdatesProfileAndRejectsInvalidInput() async {
+		let context = makeSystemUnderTest()
+		await context.viewModel.loadProfile()
+
+		await context.viewModel.selectAvatarEmoji(UserSettingsTestFixtures.updatedEmoji)
+		XCTAssertEqual(context.viewModel.profile.avatarEmoji, UserSettingsTestFixtures.updatedEmoji)
+		XCTAssertEqual(context.recorder.recordedProfiles.last?.avatarEmoji, UserSettingsTestFixtures.updatedEmoji)
+		XCTAssertNil(context.viewModel.errorMessage)
+
+		await context.viewModel.selectAvatarEmoji("not-an-emoji")
+		XCTAssertEqual(context.viewModel.profile.avatarEmoji, UserSettingsTestFixtures.updatedEmoji)
+		XCTAssertEqual(
+			context.viewModel.errorMessage,
+			UserAccountValidationError.invalidAvatarEmoji.errorDescription
+		)
+	}
+
+	func testDeleteAccountClearsProfileResetsIdentityAndSetsDeletedState() async {
+		let context = makeSystemUnderTest()
+		await context.viewModel.loadProfile()
+
+		await context.viewModel.deleteAccount()
+
+		XCTAssertEqual(context.store.recordedDeleteCallCount(), 1)
+		XCTAssertEqual(context.synchronizer.recordedResetCallCount(), 1)
+		XCTAssertEqual(context.viewModel.profile.username, UserSettingsTestFixtures.defaultUsername)
+		XCTAssertEqual(context.viewModel.profile.email, "")
+		XCTAssertEqual(context.viewModel.profile.avatarEmoji, UserAccountDefaults.defaultAvatarEmoji)
+		XCTAssertTrue(context.viewModel.didDeleteAccount)
+		XCTAssertNotNil(context.viewModel.statusMessage)
+		XCTAssertEqual(context.recorder.identityChangeCount, 1)
+	}
+
+	func testStoreFailureSurfacesErrorAndPreservesState() async {
+		let context = makeSystemUnderTest()
+		await context.viewModel.loadProfile()
+		context.store.setConfiguredError(
+			UserAccountStorageError.accountDeletionFailed(UserSettingsTestFixtures.simulatedFailureReason)
+		)
+
+		await context.viewModel.deleteAccount()
+
+		XCTAssertFalse(context.viewModel.didDeleteAccount)
+		XCTAssertFalse(context.viewModel.isSaving)
+		XCTAssertEqual(
+			context.viewModel.errorMessage,
+			UserAccountStorageError.accountDeletionFailed(UserSettingsTestFixtures.simulatedFailureReason).errorDescription
+		)
+	}
+
+	func testDismissFeedbackClearsStatusAndErrorMessages() async {
+		let context = makeSystemUnderTest()
+		await context.viewModel.loadProfile()
+
+		context.viewModel.usernameDraft = UserSettingsTestFixtures.updatedUsername
+		await context.viewModel.saveUsername()
+		XCTAssertNotNil(context.viewModel.statusMessage)
+
+		context.viewModel.emailDraft = "bad"
+		await context.viewModel.saveEmail()
+		XCTAssertNotNil(context.viewModel.errorMessage)
+
+		context.viewModel.dismissFeedback()
+		XCTAssertNil(context.viewModel.statusMessage)
+		XCTAssertNil(context.viewModel.errorMessage)
+	}
+}
