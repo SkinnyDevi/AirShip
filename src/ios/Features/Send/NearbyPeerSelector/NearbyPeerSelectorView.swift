@@ -48,11 +48,12 @@ public struct NearbyPeerSelectorView: View {
 
 	private var refreshPeersButton: some View {
 		Button {
-			Task { await viewModel.loadNearbyPeers() }
+			Task { await viewModel.refreshNearbyPeers() }
 		} label: {
 			Image(systemName: "arrow.clockwise")
 				.foregroundStyle(AirShipTheme.accentCyan)
 		}
+		.disabled(viewModel.isDiscoveringPeers)
 	}
 
 	private var packageSummaryCard: some View {
@@ -91,6 +92,86 @@ public struct NearbyPeerSelectorView: View {
 
 	@ViewBuilder
 	private var peerSelectionContent: some View {
+		Group {
+			switch viewModel.displayMode {
+			case .radar:
+				radarSelectionContent
+			case .list:
+				listSelectionContent
+			}
+		}
+		.animation(.spring(duration: 0.35, bounce: 0.2), value: viewModel.displayMode)
+	}
+
+	private var radarSelectionContent: some View {
+		VStack(spacing: 14) {
+			Spacer(minLength: 0)
+			PeerRadarView(nearbyPeers: viewModel.nearbyPeers) { selectedPeer in
+				Task { await viewModel.dispatchPackage(to: selectedPeer.id) }
+			}
+			showListModeButton
+			radarStatusSection
+			Spacer(minLength: 0)
+		}
+		.padding(.horizontal)
+	}
+
+	private var showListModeButton: some View {
+		Button {
+			viewModel.showPeerList()
+		} label: {
+			Image(systemName: "ellipsis")
+				.font(.system(size: 18, weight: .semibold))
+				.foregroundStyle(AirShipTheme.accentCyan)
+				.frame(width: 52, height: 36)
+				.glassEffect(.regular.interactive(), in: .capsule)
+		}
+		.buttonStyle(.plain)
+		.accessibilityLabel("Show nearby users in a list")
+	}
+
+	@ViewBuilder
+	private var radarStatusSection: some View {
+		if viewModel.nearbyPeers.isEmpty && viewModel.isDiscoveringPeers {
+			HStack(spacing: 8) {
+				ProgressView()
+					.controlSize(.small)
+					.tint(AirShipTheme.accentCyan)
+				Text("Searching for nearby users...")
+					.font(.subheadline)
+					.foregroundStyle(AirShipTheme.textSecondary)
+			}
+		} else if viewModel.nearbyPeers.isEmpty {
+			emptyRadarStatus
+		} else {
+			Text("Tap a nearby user to send")
+				.font(.subheadline.weight(.medium))
+				.foregroundStyle(AirShipTheme.textSecondary)
+		}
+	}
+
+	private var emptyRadarStatus: some View {
+		VStack(spacing: 8) {
+			Text("No nearby users found")
+				.font(.title3.weight(.semibold))
+				.foregroundStyle(AirShipTheme.textPrimary)
+			Text("Make sure recipients are on the same Wi-Fi network.")
+				.font(.footnote)
+				.foregroundStyle(AirShipTheme.textSecondary)
+				.multilineTextAlignment(.center)
+			scanAgainButton
+		}
+	}
+
+	private var listSelectionContent: some View {
+		VStack(spacing: 14) {
+			listModeBody
+			showRadarModeButton
+		}
+	}
+
+	@ViewBuilder
+	private var listModeBody: some View {
 		if viewModel.isDiscoveringPeers && viewModel.nearbyPeers.isEmpty {
 			scanningPeersView
 		} else if viewModel.nearbyPeers.isEmpty {
@@ -98,6 +179,20 @@ public struct NearbyPeerSelectorView: View {
 		} else {
 			nearbyPeersList
 		}
+	}
+
+	private var showRadarModeButton: some View {
+		Button {
+			viewModel.showPeerRadar()
+		} label: {
+			Label("Radar View", systemImage: "dot.radiowaves.left.and.right")
+				.font(.subheadline.weight(.semibold))
+				.foregroundStyle(AirShipTheme.accentCyan)
+				.padding(.horizontal, 18)
+				.padding(.vertical, 10)
+				.glassEffect(.regular.interactive(), in: .capsule)
+		}
+		.buttonStyle(.plain)
 	}
 
 	private var scanningPeersView: some View {
@@ -132,7 +227,7 @@ public struct NearbyPeerSelectorView: View {
 
 	private var scanAgainButton: some View {
 		Button {
-			Task { await viewModel.loadNearbyPeers() }
+			Task { await viewModel.refreshNearbyPeers() }
 		} label: {
 			Text("Scan Again")
 				.font(.subheadline.weight(.semibold))

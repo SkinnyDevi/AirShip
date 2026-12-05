@@ -72,7 +72,7 @@ public struct ReceiveView: View {
 	private var WaitingContainerView: some View {
 		VStack(spacing: 14) {
 			Spacer(minLength: 0)
-			ReceiveRadarView(nearbyPeers: viewModel.nearbyPeers)
+			PeerRadarView(nearbyPeers: viewModel.nearbyPeers)
 			waitingStatusSection
 			refreshPeersPillButton
 			localIdentityPill

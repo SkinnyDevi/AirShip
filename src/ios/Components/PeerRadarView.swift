@@ -14,7 +14,7 @@ public struct OrbitalPeerOffset: Equatable, Sendable {
 	}
 }
 
-private enum ReceiveRadarMetrics {
+private enum PeerRadarMetrics {
 	static let canvasSize: CGFloat = 310
 	static let centerLogoSize: CGFloat = 104
 	static let innerRingScale: CGFloat = 0.28
@@ -101,14 +101,14 @@ private struct SonarRingsCanvas: View {
 			let center = CGPoint(x: canvasSize.width * 0.5, y: canvasSize.height * 0.5)
 			let minSide = min(canvasSize.width, canvasSize.height)
 			drawCenterGlow(in: &graphicsContext, center: center, minSide: minSide)
-			drawRing(in: &graphicsContext, center: center, radius: minSide * ReceiveRadarMetrics.innerRingScale, alpha: 0.24, width: 1.0)
-			drawRing(in: &graphicsContext, center: center, radius: minSide * ReceiveRadarMetrics.middleRingScale, alpha: 0.16, width: 1.25)
-			drawRing(in: &graphicsContext, center: center, radius: minSide * ReceiveRadarMetrics.outerRingScale, alpha: 0.10, width: 1.5)
+			drawRing(in: &graphicsContext, center: center, radius: minSide * PeerRadarMetrics.innerRingScale, alpha: 0.24, width: 1.0)
+			drawRing(in: &graphicsContext, center: center, radius: minSide * PeerRadarMetrics.middleRingScale, alpha: 0.16, width: 1.25)
+			drawRing(in: &graphicsContext, center: center, radius: minSide * PeerRadarMetrics.outerRingScale, alpha: 0.10, width: 1.5)
 		}
 	}
 
 	private func drawCenterGlow(in graphicsContext: inout GraphicsContext, center: CGPoint, minSide: CGFloat) {
-		let glowRadius = minSide * ReceiveRadarMetrics.innerRingScale
+		let glowRadius = minSide * PeerRadarMetrics.innerRingScale
 		let gradient = Gradient(colors: [
 			AirShipTheme.accentCyan.opacity(0.18),
 			AirShipTheme.accentCyan.opacity(0.0),
@@ -149,10 +149,10 @@ private struct SonarPulseLayer: View {
 		Canvas { graphicsContext, canvasSize in
 			let center = CGPoint(x: canvasSize.width * 0.5, y: canvasSize.height * 0.5)
 			let minSide = min(canvasSize.width, canvasSize.height)
-			for waveOffset in ReceiveRadarMetrics.pulseWaveOffsets {
+			for waveOffset in PeerRadarMetrics.pulseWaveOffsets {
 				let progress = sonarPulseProgress(
 					elapsedSeconds: elapsedSeconds,
-					cycleDuration: ReceiveRadarMetrics.pulseCycleSeconds,
+					cycleDuration: PeerRadarMetrics.pulseCycleSeconds,
 					waveOffset: waveOffset
 				)
 				drawPulseWave(in: &graphicsContext, center: center, minSide: minSide, progress: progress)
@@ -166,10 +166,10 @@ private struct SonarPulseLayer: View {
 		minSide: CGFloat,
 		progress: Double
 	) {
-		let scaleSpan = ReceiveRadarMetrics.pulseMaxRadiusScale - ReceiveRadarMetrics.pulseMinRadiusScale
-		let radiusScale = ReceiveRadarMetrics.pulseMinRadiusScale + (scaleSpan * CGFloat(progress))
+		let scaleSpan = PeerRadarMetrics.pulseMaxRadiusScale - PeerRadarMetrics.pulseMinRadiusScale
+		let radiusScale = PeerRadarMetrics.pulseMinRadiusScale + (scaleSpan * CGFloat(progress))
 		let radius = minSide * radiusScale
-		let opacity = ReceiveRadarMetrics.pulseMaxOpacity * (1.0 - progress)
+		let opacity = PeerRadarMetrics.pulseMaxOpacity * (1.0 - progress)
 		graphicsContext.stroke(
 			ringCirclePath(center: center, radius: radius),
 			with: .color(AirShipTheme.accentCyan.opacity(opacity)),
@@ -181,8 +181,37 @@ private struct SonarPulseLayer: View {
 private struct OrbitalPeerNodeView: View {
 	let peer: PeerBridgeModel
 	let offset: OrbitalPeerOffset
+	let onSelectPeer: ((PeerBridgeModel) -> Void)?
 
 	var body: some View {
+		nodeContainer
+			.offset(x: offset.horizontal, y: offset.vertical)
+			.accessibilityElement(children: .combine)
+			.accessibilityLabel(peerAccessibilityLabel)
+			.transition(.scale.combined(with: .opacity))
+	}
+
+	@ViewBuilder
+	private var nodeContainer: some View {
+		if let onSelectPeer {
+			Button {
+				onSelectPeer(peer)
+			} label: {
+				peerNodeLabel
+					.glassEffect(
+						.regular.interactive(),
+						in: .rect(cornerRadius: PeerRadarMetrics.peerNodeCornerRadius)
+					)
+			}
+			.buttonStyle(.plain)
+			.accessibilityHint("Sends package to this user")
+		} else {
+			peerNodeLabel
+				.glassEffect(.regular, in: .rect(cornerRadius: PeerRadarMetrics.peerNodeCornerRadius))
+		}
+	}
+
+	private var peerNodeLabel: some View {
 		VStack(spacing: 3) {
 			peerAvatarBadge
 			Text(peer.displayAlias)
@@ -190,24 +219,19 @@ private struct OrbitalPeerNodeView: View {
 				.foregroundStyle(AirShipTheme.textPrimary)
 				.lineLimit(1)
 		}
-		.frame(maxWidth: ReceiveRadarMetrics.peerNodeMaxWidth)
+		.frame(maxWidth: PeerRadarMetrics.peerNodeMaxWidth)
 		.padding(.horizontal, 8)
 		.padding(.vertical, 6)
-		.glassEffect(.regular, in: .rect(cornerRadius: ReceiveRadarMetrics.peerNodeCornerRadius))
-		.offset(x: offset.horizontal, y: offset.vertical)
-		.accessibilityElement(children: .combine)
-		.accessibilityLabel(peerAccessibilityLabel)
-		.transition(.scale.combined(with: .opacity))
 	}
 
 	private var peerAvatarBadge: some View {
 		Image(systemName: "person.crop.circle.fill")
-			.font(.system(size: ReceiveRadarMetrics.peerAvatarSize))
+			.font(.system(size: PeerRadarMetrics.peerAvatarSize))
 			.foregroundStyle(AirShipTheme.accentCyan)
 			.overlay(alignment: .topTrailing) {
 				if peer.isTrusted {
 					Image(systemName: "heart.fill")
-						.font(.system(size: ReceiveRadarMetrics.trustedBadgeSize))
+						.font(.system(size: PeerRadarMetrics.trustedBadgeSize))
 						.foregroundStyle(AirShipTheme.accentHeart)
 						.offset(x: 3, y: -2)
 				}
@@ -223,21 +247,26 @@ private struct OrbitalPeerNodeView: View {
 // 4. Composite Sonar Radar View
 // -----------------------------------------------------------------------------
 
-public struct ReceiveRadarView: View {
+public struct PeerRadarView: View {
 	public let nearbyPeers: [PeerBridgeModel]
+	public let onSelectPeer: ((PeerBridgeModel) -> Void)?
 
-	public init(nearbyPeers: [PeerBridgeModel]) {
+	public init(
+		nearbyPeers: [PeerBridgeModel],
+		onSelectPeer: ((PeerBridgeModel) -> Void)? = nil
+	) {
 		self.nearbyPeers = nearbyPeers
+		self.onSelectPeer = onSelectPeer
 	}
 
 	public var body: some View {
 		ZStack {
 			SonarRingsCanvas()
 			SonarPulseLayer()
-			BlimpLogoView(size: ReceiveRadarMetrics.centerLogoSize)
+			BlimpLogoView(size: PeerRadarMetrics.centerLogoSize)
 			orbitalPeerNodes
 		}
-		.frame(width: ReceiveRadarMetrics.canvasSize, height: ReceiveRadarMetrics.canvasSize)
+		.frame(width: PeerRadarMetrics.canvasSize, height: PeerRadarMetrics.canvasSize)
 		.animation(.spring(duration: 0.35, bounce: 0.2), value: nearbyPeers)
 	}
 
@@ -248,10 +277,11 @@ public struct ReceiveRadarView: View {
 				offset: orbitalPeerOffset(
 					atIndex: peerIndex,
 					totalCount: nearbyPeers.count,
-					primaryRadius: ReceiveRadarMetrics.primaryOrbitRadius,
-					secondaryRadius: ReceiveRadarMetrics.secondaryOrbitRadius,
-					primaryRingCapacity: ReceiveRadarMetrics.primaryRingCapacity
-				)
+					primaryRadius: PeerRadarMetrics.primaryOrbitRadius,
+					secondaryRadius: PeerRadarMetrics.secondaryOrbitRadius,
+					primaryRingCapacity: PeerRadarMetrics.primaryRingCapacity
+				),
+				onSelectPeer: onSelectPeer
 			)
 		}
 	}

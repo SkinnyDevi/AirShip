@@ -2,8 +2,13 @@ import Combine
 import Foundation
 
 // -----------------------------------------------------------------------------
-// 1. Pure Outgoing Item Mapping Helpers
+// 1. Display Mode & Pure Outgoing Item Mapping Helpers
 // -----------------------------------------------------------------------------
+
+public enum PeerSelectionDisplayMode: Equatable, Sendable {
+	case radar
+	case list
+}
 
 private func makeOutgoingTransferItem(from stagedItem: StagedItem) -> OutgoingTransferItem {
 	let payloadSource: OutgoingPayloadSource
@@ -54,6 +59,7 @@ private func describeTransferPhase(_ phase: TransferProgressPhase) -> (String, D
 public final class NearbyPeerSelectorViewModel: ObservableObject {
 	@Published public private(set) var nearbyPeers: [PeerBridgeModel] = []
 	@Published public private(set) var isDiscoveringPeers = false
+	@Published public private(set) var displayMode: PeerSelectionDisplayMode = .radar
 	@Published public private(set) var selectedRecipientPeerId: String?
 	@Published public private(set) var transferState: PeerTransferState = .ready
 	@Published public private(set) var transferStatusMessage: String = "Sending package..."
@@ -93,13 +99,32 @@ public final class NearbyPeerSelectorViewModel: ObservableObject {
 	}
 
 	public func startObservingNearbyPeers() async {
-		isDiscoveringPeers = true
-		defer { isDiscoveringPeers = false }
-
 		let stream = coreBridge.observeDiscoveredPeers()
 		for await discoveredPeers in stream {
 			nearbyPeers = discoveredPeers
 		}
+	}
+
+	public func refreshNearbyPeers() async {
+		guard !isDiscoveringPeers else { return }
+		isDiscoveringPeers = true
+		errorMessage = nil
+		defer { isDiscoveringPeers = false }
+
+		do {
+			try await coreBridge.refreshDiscovery()
+			nearbyPeers = try await coreBridge.listPeers()
+		} catch {
+			reportError(error)
+		}
+	}
+
+	public func showPeerList() {
+		displayMode = .list
+	}
+
+	public func showPeerRadar() {
+		displayMode = .radar
 	}
 
 	public func dispatchPackage(to peerId: String) async {

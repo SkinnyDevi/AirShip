@@ -302,6 +302,43 @@ final class AirShipViewModelTests: XCTestCase {
 		XCTAssertFalse(FileManager.default.fileExists(atPath: stagedFileURL.path))
 	}
 
+	func testNearbyPeerSelectorDisplayModeTransitionsAndRefresh() async throws {
+		let bridge = makeMockBridge()
+		let stagingDirectory = try makeTemporaryDirectory(prefix: "AirShipModeStage")
+		let stagingService = LocalAttachmentStagingService(stagingDirectoryURL: stagingDirectory)
+		let sendViewModel = SendViewModel(coreBridge: bridge, stagingService: stagingService)
+		sendViewModel.addTextAttachment(textSnippet: "Radar Payload")
+
+		let selectorViewModel = sendViewModel.makePeerSelectorViewModel()
+		XCTAssertEqual(selectorViewModel.displayMode, .radar)
+
+		selectorViewModel.showPeerList()
+		XCTAssertEqual(selectorViewModel.displayMode, .list)
+
+		selectorViewModel.showPeerRadar()
+		XCTAssertEqual(selectorViewModel.displayMode, .radar)
+
+		await selectorViewModel.refreshNearbyPeers()
+		XCTAssertEqual(bridge.recordedRefreshDiscoveryCallCount(), 1)
+		XCTAssertFalse(selectorViewModel.isDiscoveringPeers)
+		XCTAssertEqual(selectorViewModel.nearbyPeers.count, 1)
+		XCTAssertNil(selectorViewModel.errorMessage)
+	}
+
+	func testNearbyPeerSelectorRefreshFailureReportsError() async throws {
+		let bridge = makeMockBridge()
+		bridge.setSimulatedRefreshError(CoreBridgeError.networkUnavailable)
+		let stagingDirectory = try makeTemporaryDirectory(prefix: "AirShipRefreshFail")
+		let stagingService = LocalAttachmentStagingService(stagingDirectoryURL: stagingDirectory)
+		let sendViewModel = SendViewModel(coreBridge: bridge, stagingService: stagingService)
+		sendViewModel.addTextAttachment(textSnippet: "Radar Payload")
+
+		let selectorViewModel = sendViewModel.makePeerSelectorViewModel()
+		await selectorViewModel.refreshNearbyPeers()
+		XCTAssertFalse(selectorViewModel.isDiscoveringPeers)
+		XCTAssertEqual(selectorViewModel.errorMessage, CoreBridgeError.networkUnavailable.errorDescription)
+	}
+
 	// -------------------------------------------------------------------------
 	// Receive ViewModel: Waiting -> Package Received -> Downloading
 	// -------------------------------------------------------------------------
