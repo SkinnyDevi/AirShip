@@ -572,3 +572,34 @@ final class SettingsViewModelProfileSyncTests: XCTestCase {
 		XCTAssertEqual(recorder.identityChangeCount, 1)
 	}
 }
+
+// -----------------------------------------------------------------------------
+// 7. App Version Formatting Tests
+// -----------------------------------------------------------------------------
+
+final class AppVersionFormattingTests: XCTestCase {
+	func testFormatsVersionWithShortVersionAndBuildNumber() {
+		let infoDictionary: [String: Any] = [
+			"CFBundleShortVersionString": " 1.2.3 ",
+			"CFBundleVersion": " 42 ",
+		]
+
+		let formatted = formattedAppVersionDescription(from: infoDictionary)
+		XCTAssertEqual(formatted, "AirShip v1.2.3 (42)")
+	}
+
+	func testFormatsVersionWithoutBuildNumberWhenMissingOrBlank() {
+		let infoWithoutBuild: [String: Any] = [
+			"CFBundleShortVersionString": "2.0.0",
+			"CFBundleVersion": "   ",
+		]
+
+		let formatted = formattedAppVersionDescription(from: infoWithoutBuild)
+		XCTAssertEqual(formatted, "AirShip v2.0.0")
+	}
+
+	func testFormatsFallbackVersionWhenInfoDictionaryMissing() {
+		XCTAssertEqual(formattedAppVersionDescription(from: nil), "AirShip v1.0.0")
+		XCTAssertEqual(formattedAppVersionDescription(from: [:]), "AirShip v1.0.0")
+	}
+}

@@ -1,15 +1,45 @@
 import SwiftUI
 
 // -----------------------------------------------------------------------------
-// 1. Redesigned Root Settings View
+// 1. App Version Formatting Helpers
+// -----------------------------------------------------------------------------
+
+private enum AppVersionDisplayDefaults {
+	static let fallbackShortVersion = "1.0.0"
+	static let shortVersionKey = "CFBundleShortVersionString"
+	static let buildNumberKey = "CFBundleVersion"
+}
+
+private func normalizedBundleValue(_ rawValue: Any?) -> String? {
+	guard let stringValue = rawValue as? String else { return nil }
+	let trimmedValue = stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+	return trimmedValue.isEmpty ? nil : trimmedValue
+}
+
+public func formattedAppVersionDescription(from infoDictionary: [String: Any]?) -> String {
+	let shortVersion = normalizedBundleValue(infoDictionary?[AppVersionDisplayDefaults.shortVersionKey])
+		?? AppVersionDisplayDefaults.fallbackShortVersion
+	guard let buildNumber = normalizedBundleValue(infoDictionary?[AppVersionDisplayDefaults.buildNumberKey]) else {
+		return "AirShip v\(shortVersion)"
+	}
+	return "AirShip v\(shortVersion) (\(buildNumber))"
+}
+
+// -----------------------------------------------------------------------------
+// 2. Redesigned Root Settings View
 // -----------------------------------------------------------------------------
 
 public struct SettingsView: View {
 	@ObservedObject public var viewModel: SettingsViewModel
+	private let appVersionDescription: String
 	@State private var isEmojiPickerPresented = false
 
-	public init(viewModel: SettingsViewModel) {
+	public init(
+		viewModel: SettingsViewModel,
+		appVersionDescription: String = formattedAppVersionDescription(from: Bundle.main.infoDictionary)
+	) {
 		self.viewModel = viewModel
+		self.appVersionDescription = appVersionDescription
 	}
 
 	public var body: some View {
@@ -41,11 +71,19 @@ public struct SettingsView: View {
 				headerTitle
 				profileHeaderSection
 				settingsNavigationList
-				Spacer()
+				Spacer(minLength: 0)
+				appVersionFooter
 			}
 			.padding(.top)
 			.padding(.horizontal)
 		}
+	}
+
+	private var appVersionFooter: some View {
+		Text(appVersionDescription)
+			.font(.footnote)
+			.foregroundStyle(AirShipTheme.textSecondary)
+			.padding(.bottom, 12)
 	}
 
 	private var headerTitle: some View {
@@ -67,7 +105,7 @@ public struct SettingsView: View {
 	}
 
 	private var settingsNavigationList: some View {
-		VStack(spacing: 14) {
+		VStack(spacing: 24) {
 			NavigationLink {
 				UserSettingsView(viewModel: viewModel.userSettingsViewModel)
 			} label: {
