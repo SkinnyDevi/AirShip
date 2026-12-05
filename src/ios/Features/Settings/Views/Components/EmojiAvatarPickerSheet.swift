@@ -138,7 +138,7 @@ public struct EmojiAvatarPickerSheet: View {
 			submitEmojiSelection(customEmojiInput)
 		}
 		.font(.subheadline.weight(.semibold))
-		.foregroundStyle(AirShipTheme.primaryDarkBackground)
+		.foregroundStyle(AirShipTheme.onAccentForeground)
 		.padding(.horizontal, 16)
 		.padding(.vertical, 10)
 		.glassEffect(.regular.tint(AirShipTheme.accentCyan).interactive(), in: .capsule)

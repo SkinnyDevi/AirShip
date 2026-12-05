@@ -120,7 +120,7 @@ public struct FloatingBottomBar: View {
 
 	private var activeSelectionPill: some View {
 		Capsule()
-			.fill(Color.white.opacity(FloatingBottomBarMetrics.activePillHighlightOpacity))
+			.fill(AirShipTheme.selectionHighlight)
 			.matchedGeometryEffect(
 				id: FloatingBottomBarMetrics.activeSelectionIdentifier,
 				in: selectionNamespace

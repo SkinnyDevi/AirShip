@@ -48,7 +48,7 @@ public struct TrustListView: View {
 				} label: {
 					Image(systemName: viewModel.isAddDrawerExpanded ? "xmark" : "plus")
 						.font(.system(size: 18, weight: .bold))
-						.foregroundStyle(AirShipTheme.primaryDarkBackground)
+						.foregroundStyle(AirShipTheme.onAccentForeground)
 						.frame(width: 44, height: 44)
 						.glassEffect(.regular.tint(AirShipTheme.accentCyan).interactive(), in: .circle)
 				}
@@ -73,7 +73,7 @@ public struct TrustListView: View {
 			} label: {
 				Text("Add User")
 					.font(.headline)
-					.foregroundStyle(AirShipTheme.primaryDarkBackground)
+					.foregroundStyle(AirShipTheme.onAccentForeground)
 					.frame(maxWidth: .infinity)
 					.padding(.vertical, 10)
 					.glassEffect(.regular.tint(AirShipTheme.accentCyan).interactive(), in: .capsule)

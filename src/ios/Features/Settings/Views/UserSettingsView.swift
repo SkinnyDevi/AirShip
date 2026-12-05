@@ -170,7 +170,7 @@ public struct UserSettingsView: View {
 		Button(action: action) {
 			Text(title)
 				.font(.subheadline.weight(.semibold))
-				.foregroundStyle(AirShipTheme.primaryDarkBackground)
+				.foregroundStyle(AirShipTheme.onAccentForeground)
 				.frame(maxWidth: .infinity)
 				.padding(.vertical, 12)
 				.glassEffect(.regular.tint(AirShipTheme.accentCyan).interactive(), in: .capsule)

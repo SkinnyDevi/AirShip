@@ -87,7 +87,7 @@ public struct SegmentedToggleView: View {
 
 	private var activeSelectionPill: some View {
 		Capsule()
-			.fill(Color.white.opacity(SegmentedToggleMetrics.activePillHighlightOpacity))
+			.fill(AirShipTheme.selectionHighlight)
 			.matchedGeometryEffect(
 				id: SegmentedToggleMetrics.activeSelectionIdentifier,
 				in: selectionNamespace

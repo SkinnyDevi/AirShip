@@ -97,7 +97,7 @@ internal struct TextAttachmentSheet: View {
 		} label: {
 			Text("Add Text")
 				.font(.subheadline.weight(.semibold))
-				.foregroundStyle(AirShipTheme.primaryDarkBackground)
+				.foregroundStyle(AirShipTheme.onAccentForeground)
 				.padding(.horizontal, 18)
 				.padding(.vertical, 10)
 				.glassEffect(

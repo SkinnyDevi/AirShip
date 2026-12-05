@@ -68,7 +68,7 @@ public struct ProfileEmojiAvatarView: View {
 	private var editBadgeView: some View {
 		Image(systemName: "pencil")
 			.font(.system(size: 12, weight: .bold))
-			.foregroundStyle(AirShipTheme.primaryDarkBackground)
+			.foregroundStyle(AirShipTheme.onAccentForeground)
 			.frame(
 				width: ProfileEmojiAvatarMetrics.editBadgeSize,
 				height: ProfileEmojiAvatarMetrics.editBadgeSize

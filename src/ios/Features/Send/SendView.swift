@@ -179,7 +179,7 @@ public struct SendView: View {
 		} label: {
 			Label(sendActionButtonTitle, systemImage: "paperplane.fill")
 				.font(.headline)
-				.foregroundStyle(AirShipTheme.primaryDarkBackground)
+				.foregroundStyle(AirShipTheme.onAccentForeground)
 				.frame(maxWidth: .infinity)
 				.padding(.vertical, 14)
 				.glassEffect(.regular.tint(AirShipTheme.accentCyan).interactive(), in: .capsule)

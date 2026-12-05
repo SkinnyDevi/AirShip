@@ -171,7 +171,7 @@ public struct PermissionsView: View {
 			Task { await viewModel.handlePrimaryAction(for: item) }
 		}
 		.font(.caption.weight(.semibold))
-		.foregroundStyle(AirShipTheme.primaryDarkBackground)
+		.foregroundStyle(AirShipTheme.onAccentForeground)
 		.padding(.horizontal, 12)
 		.padding(.vertical, 7)
 		.glassEffect(.regular.tint(AirShipTheme.accentCyan).interactive(), in: .capsule)

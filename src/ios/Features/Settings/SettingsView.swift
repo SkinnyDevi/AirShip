@@ -90,6 +90,8 @@ public struct SettingsView: View {
 				)
 			}
 			.buttonStyle(.plain)
+
+			AppearanceModeSelectorRow(viewModel: viewModel.appearanceViewModel)
 		}
 	}
 

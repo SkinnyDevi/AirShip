@@ -38,7 +38,7 @@ public struct AirShipApp: App {
 		WindowGroup {
 			navigationTabView
 				.tint(AirShipTheme.accentCyan)
-				.preferredColorScheme(.dark)
+				.preferredColorScheme(settingsViewModel.preferredColorScheme)
 				.task {
 					await startNetworkingAndListener()
 				}

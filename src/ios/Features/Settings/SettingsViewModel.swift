@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import SwiftUI
 
 // -----------------------------------------------------------------------------
 // 1. State Mapping, Thread-Safe State Box & Callback Relay
@@ -41,6 +42,7 @@ private final class SettingsCoordinatorRelay {
 	var onUserIdentityChanged: @MainActor () -> Void = {}
 	var onNetworkStateChanged: @MainActor (NetworkInterfaceState) -> Void = { _ in }
 	var onNetworkIdentityReset: @MainActor () -> Void = {}
+	var onAppearanceModeChanged: @MainActor (AppearanceMode) -> Void = { _ in }
 }
 
 // -----------------------------------------------------------------------------
@@ -51,6 +53,7 @@ private final class SettingsCoordinatorRelay {
 public final class SettingsViewModel: ObservableObject {
 	@Published public private(set) var displayUsername: String
 	@Published public private(set) var avatarEmoji: String
+	@Published public private(set) var selectedAppearanceMode: AppearanceMode
 	@Published public var deviceAlias: String
 	@Published public var downloadDestinationPath: String
 	@Published public private(set) var networkInterfaceState: NetworkInterfaceState
@@ -60,9 +63,14 @@ public final class SettingsViewModel: ObservableObject {
 	@Published public private(set) var isReconnectingInterface: Bool = false
 	@Published public private(set) var networkActionMessage: String?
 
+	public var preferredColorScheme: ColorScheme? {
+		selectedAppearanceMode.preferredColorScheme
+	}
+
 	public let userSettingsViewModel: UserSettingsViewModel
 	public let permissionsViewModel: PermissionsViewModel
 	public let localNetworkDiscoveryViewModel: LocalNetworkDiscoveryViewModel
+	public let appearanceViewModel: AppearanceSettingsViewModel
 
 	private let coreBridge: AirShipCoreBridgeProtocol
 	private let interfaceStateBox: InterfaceStateSnapshotBox
@@ -73,6 +81,7 @@ public final class SettingsViewModel: ObservableObject {
 		accountStore: (any UserAccountStoring)? = nil,
 		permissionInspector: (any PermissionStatusInspecting)? = nil,
 		settingsOpener: (any SystemSettingsOpening)? = nil,
+		appearanceStore: (any AppearancePreferencesStoring)? = nil,
 		onIdentityChanged: @escaping @MainActor () -> Void = {}
 	) {
 		let initialAlias = coreBridge.getLocalDisplayAlias()
@@ -83,21 +92,24 @@ public final class SettingsViewModel: ObservableObject {
 		let resolvedOpener = settingsOpener ?? ApplicationSystemSettingsOpener()
 		let resolvedInspector = permissionInspector
 			?? SystemPermissionInspector(localNetworkStatusProvider: { stateBox.readState() })
-		let resolvedStore = accountStore
+		let resolvedAccountStore = accountStore
 			?? LocalUserAccountStore(defaultUsernameProvider: { coreBridge.getLocalDisplayAlias() })
+		let resolvedAppearanceStore = appearanceStore ?? LocalAppearancePreferencesStore()
+		let appearanceChild = Self.buildAppearanceViewModel(store: resolvedAppearanceStore, relay: relay)
 
 		self.coreBridge = coreBridge
 		self.interfaceStateBox = stateBox
 		self.onIdentityChanged = onIdentityChanged
 		self.displayUsername = initialAlias
 		self.avatarEmoji = UserAccountDefaults.defaultAvatarEmoji
+		self.selectedAppearanceMode = appearanceChild.selectedMode
 		self.deviceAlias = initialAlias
 		self.downloadDestinationPath = "Files / AirShip / Received"
 		self.networkStatusDescription = initialStatus
 		self.networkInterfaceState = initialState
 		self.certificateFingerprint = coreBridge.getLocalFingerprint()
 		self.userSettingsViewModel = Self.buildUserSettingsViewModel(
-			store: resolvedStore,
+			store: resolvedAccountStore,
 			coreBridge: coreBridge,
 			relay: relay
 		)
@@ -111,6 +123,7 @@ public final class SettingsViewModel: ObservableObject {
 			settingsOpener: resolvedOpener,
 			relay: relay
 		)
+		self.appearanceViewModel = appearanceChild
 
 		bindRelay(relay)
 	}
@@ -204,6 +217,16 @@ public final class SettingsViewModel: ObservableObject {
 		)
 	}
 
+	private static func buildAppearanceViewModel(
+		store: any AppearancePreferencesStoring,
+		relay: SettingsCoordinatorRelay
+	) -> AppearanceSettingsViewModel {
+		AppearanceSettingsViewModel(
+			preferencesStore: store,
+			onModeChanged: { updatedMode in relay.onAppearanceModeChanged(updatedMode) }
+		)
+	}
+
 	private func bindRelay(_ relay: SettingsCoordinatorRelay) {
 		relay.onProfileChanged = { [weak self] updatedProfile in
 			self?.applySyncedProfile(updatedProfile)
@@ -216,6 +239,9 @@ public final class SettingsViewModel: ObservableObject {
 		}
 		relay.onNetworkIdentityReset = { [weak self] in
 			self?.handleNetworkIdentityReset()
+		}
+		relay.onAppearanceModeChanged = { [weak self] updatedMode in
+			self?.selectedAppearanceMode = updatedMode
 		}
 	}
 
