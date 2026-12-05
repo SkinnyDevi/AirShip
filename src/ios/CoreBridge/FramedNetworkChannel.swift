@@ -142,7 +142,9 @@ public actor NetworkFramedChannel: FramedByteChannel {
 			let remainingCount = requestedCount - collectedBytes.count
 			let chunk = try await receiveChunk(maximumLength: remainingCount)
 			guard !chunk.isEmpty else {
-				throw CoreBridgeError.transferFailed("Connection closed unexpectedly")
+				throw isClosed
+					? CoreBridgeError.transferCancelled
+					: CoreBridgeError.transferFailed("Connection closed unexpectedly")
 			}
 			collectedBytes.append(chunk)
 		}
@@ -153,6 +155,18 @@ public actor NetworkFramedChannel: FramedByteChannel {
 		guard !isClosed else {
 			throw CoreBridgeError.transferCancelled
 		}
+
+		do {
+			return try await awaitConnectionReceive(maximumLength: maximumLength)
+		} catch {
+			if isClosed {
+				throw CoreBridgeError.transferCancelled
+			}
+			throw error
+		}
+	}
+
+	private func awaitConnectionReceive(maximumLength: Int) async throws -> Data {
 		return try await withCheckedThrowingContinuation {
 			(continuation: CheckedContinuation<Data, Error>) in
 			connection.receive(

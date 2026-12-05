@@ -36,8 +36,10 @@ private actor LiveCoreBridgeCoordinator {
 	private var storedTrustPeersById: [String: PeerBridgeModel] = [:]
 	private var peerContinuations: [UUID: AsyncStream<[PeerBridgeModel]>.Continuation] = [:]
 	private var statusContinuations: [UUID: AsyncStream<NetworkInterfaceState>.Continuation] = [:]
-	private var incomingContinuations: [UUID: AsyncStream<IncomingPackageOffer>.Continuation] = [:]
+	private var incomingContinuations: [UUID: AsyncStream<IncomingPackageEvent>.Continuation] = [:]
 	private var activeOutgoingChannel: (any FramedByteChannel)?
+	private var isOutgoingChannelReady = false
+	private var didCancelActiveOutgoingTransfer = false
 	private var activeIncomingSession: IncomingPackageSession?
 
 	init(
@@ -167,7 +169,7 @@ private actor LiveCoreBridgeCoordinator {
 
 	func registerIncomingObserver(
 		id: UUID,
-		continuation: AsyncStream<IncomingPackageOffer>.Continuation
+		continuation: AsyncStream<IncomingPackageEvent>.Continuation
 	) {
 		incomingContinuations[id] = continuation
 	}
@@ -223,9 +225,12 @@ private actor LiveCoreBridgeCoordinator {
 		}
 		let channel = NetworkFramedChannel(endpoint: endpoint, parameters: makeAirShipTcpParameters())
 		activeOutgoingChannel = channel
+		isOutgoingChannelReady = false
+		didCancelActiveOutgoingTransfer = false
 		let backgroundToken = await backgroundAssertion.begin(name: "AirShipOutgoingTransfer")
 
 		defer {
+			clearOutgoingChannelIfMatching(channel)
 			Task {
 				await channel.close()
 				await backgroundAssertion.end(backgroundToken)
@@ -233,20 +238,48 @@ private actor LiveCoreBridgeCoordinator {
 		}
 
 		onProgress(TransferProgressUpdate(phase: .connecting))
-		try await channel.connectAndAwaitReady()
-		try await transferClient.sendPackage(
-			channel: channel,
-			senderIdentity: localIdentity,
-			items: items,
-			onProgress: onProgress
-		)
-		activeOutgoingChannel = nil
+		do {
+			try await channel.connectAndAwaitReady()
+			isOutgoingChannelReady = true
+			try await transferClient.sendPackage(
+				channel: channel,
+				senderIdentity: localIdentity,
+				items: items,
+				onProgress: onProgress
+			)
+		} catch {
+			if didCancelActiveOutgoingTransfer {
+				throw CoreBridgeError.transferCancelled
+			}
+			throw error
+		}
 	}
 
 	func cancelOutgoingTransfer() async {
 		guard let channel = activeOutgoingChannel else { return }
+		didCancelActiveOutgoingTransfer = true
+		let shouldSendCancelFrame = isOutgoingChannelReady
 		activeOutgoingChannel = nil
+		isOutgoingChannelReady = false
+		if shouldSendCancelFrame,
+			let cancelFrame = try? encodeWireFrame(
+				type: .transferError,
+				payload: WireErrorPayload(message: TransferCancellationConstants.wireCancelledBySenderMessage)
+			)
+		{
+			try? await channel.writeFrame(cancelFrame)
+		}
 		await channel.close()
+	}
+
+	private func clearOutgoingChannelIfMatching(_ channel: any FramedByteChannel) {
+		guard let currentChannel = activeOutgoingChannel,
+			(currentChannel as AnyObject) === (channel as AnyObject)
+		else {
+			return
+		}
+		activeOutgoingChannel = nil
+		isOutgoingChannelReady = false
 	}
 
 	func downloadIncomingItems(
@@ -411,14 +444,40 @@ private actor LiveCoreBridgeCoordinator {
 		do {
 			let (session, offer) = try await IncomingPackageSession.open(
 				channel: channel,
-				downloadsDirectoryURL: downloadsDirectoryURL
+				downloadsDirectoryURL: downloadsDirectoryURL,
+				onClosed: { [weak self] packageId, senderAlias, closeReason in
+					Task {
+						await self?.handleIncomingSessionClosed(
+							packageId: packageId,
+							senderAlias: senderAlias,
+							reason: closeReason
+						)
+					}
+				}
 			)
 			activeIncomingSession = session
-			for continuation in incomingContinuations.values {
-				continuation.yield(offer)
-			}
+			broadcastIncomingEvent(.offerReceived(offer))
 		} catch {
 			await channel.close()
+		}
+	}
+
+	private func handleIncomingSessionClosed(
+		packageId: String,
+		senderAlias: String,
+		reason: IncomingSessionCloseReason
+	) {
+		if activeIncomingSession?.manifest.packageId == packageId {
+			activeIncomingSession = nil
+		}
+		if reason == .cancelledBySender {
+			broadcastIncomingEvent(.cancelledBySender(packageId: packageId, senderAlias: senderAlias))
+		}
+	}
+
+	private func broadcastIncomingEvent(_ event: IncomingPackageEvent) {
+		for continuation in incomingContinuations.values {
+			continuation.yield(event)
 		}
 	}
 }
@@ -570,7 +629,7 @@ public final class LiveAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecked 
 		await coordinator.cancelOutgoingTransfer()
 	}
 
-	public func observeIncomingPackages() -> AsyncStream<IncomingPackageOffer> {
+	public func observeIncomingPackageEvents() -> AsyncStream<IncomingPackageEvent> {
 		let subscriptionId = UUID()
 		return AsyncStream { continuation in
 			Task {

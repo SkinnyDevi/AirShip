@@ -70,6 +70,7 @@ public final class NearbyPeerSelectorViewModel: ObservableObject {
 
 	private let coreBridge: AirShipCoreBridgeProtocol
 	private let onTransferCompleted: @MainActor () -> Void
+	private var isCancellingTransfer = false
 
 	public var totalStagedByteSize: Int64 {
 		stagedItems.reduce(0) { accumulated, nextItem in
@@ -129,6 +130,7 @@ public final class NearbyPeerSelectorViewModel: ObservableObject {
 
 	public func dispatchPackage(to peerId: String) async {
 		guard !stagedItems.isEmpty else { return }
+		isCancellingTransfer = false
 		selectedRecipientPeerId = peerId
 		transferState = .sending
 		transferProgressFraction = nil
@@ -143,7 +145,13 @@ public final class NearbyPeerSelectorViewModel: ObservableObject {
 			}
 			transferProgressFraction = 1.0
 			transferState = .completed
+		} catch let bridgeError as CoreBridgeError where bridgeError == .transferCancelled {
+			resetCancelledTransferState()
 		} catch {
+			if isCancellingTransfer {
+				resetCancelledTransferState()
+				return
+			}
 			let message = resolvedErrorMessage(error)
 			transferProgressFraction = nil
 			transferState = .failed(message)
@@ -152,6 +160,7 @@ public final class NearbyPeerSelectorViewModel: ObservableObject {
 	}
 
 	public func cancelActiveTransfer() async {
+		isCancellingTransfer = true
 		await coreBridge.cancelOutgoingTransfer()
 	}
 
@@ -160,6 +169,14 @@ public final class NearbyPeerSelectorViewModel: ObservableObject {
 	}
 
 	public func dismissError() {
+		errorMessage = nil
+	}
+
+	private func resetCancelledTransferState() {
+		isCancellingTransfer = false
+		selectedRecipientPeerId = nil
+		transferProgressFraction = nil
+		transferState = .ready
 		errorMessage = nil
 	}
 

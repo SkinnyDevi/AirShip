@@ -142,6 +142,11 @@ public struct IncomingPackageOffer: Identifiable, Equatable, Sendable {
 	}
 }
 
+public enum IncomingPackageEvent: Equatable, Sendable {
+	case offerReceived(IncomingPackageOffer)
+	case cancelledBySender(packageId: String, senderAlias: String)
+}
+
 public struct DownloadedItemResult: Equatable, Sendable {
 	public let itemId: String
 	public let savedFileURL: URL?
@@ -214,7 +219,7 @@ public protocol AirShipCoreBridgeProtocol: Sendable {
 		onProgress: @escaping @Sendable (TransferProgressUpdate) -> Void
 	) async throws
 	func cancelOutgoingTransfer() async
-	func observeIncomingPackages() -> AsyncStream<IncomingPackageOffer>
+	func observeIncomingPackageEvents() -> AsyncStream<IncomingPackageEvent>
 	func downloadIncomingItems(
 		packageId: String,
 		itemIds: [String],
@@ -237,8 +242,10 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 	private var networkInterfaceState: NetworkInterfaceState = .active
 	private var peerContinuations: [UUID: AsyncStream<[PeerBridgeModel]>.Continuation] = [:]
 	private var statusContinuations: [UUID: AsyncStream<NetworkInterfaceState>.Continuation] = [:]
-	private var incomingContinuations: [UUID: AsyncStream<IncomingPackageOffer>.Continuation] = [:]
+	private var incomingContinuations: [UUID: AsyncStream<IncomingPackageEvent>.Continuation] = [:]
 	private var configuredSendError: Error?
+	private var configuredSendDelay: Duration?
+	private var configuredDownloadError: Error?
 	private var configuredDownloadResultsByItemId: [String: DownloadedItemResult] = [:]
 	private var rejectedPackageReasons: [String: String] = [:]
 	private var finishedPackageIds: [String] = []
@@ -391,6 +398,10 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 		items: [OutgoingTransferItem],
 		onProgress: @escaping @Sendable (TransferProgressUpdate) -> Void
 	) async throws {
+		let sendDelay = lock.withLock { configuredSendDelay }
+		if let sendDelay {
+			try? await Task.sleep(for: sendDelay)
+		}
 		let pendingError = lock.withLock { configuredSendError }
 		if let pendingError {
 			throw pendingError
@@ -413,7 +424,7 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 		}
 	}
 
-	public func observeIncomingPackages() -> AsyncStream<IncomingPackageOffer> {
+	public func observeIncomingPackageEvents() -> AsyncStream<IncomingPackageEvent> {
 		let subscriptionId = UUID()
 		return AsyncStream { continuation in
 			self.registerIncomingContinuation(id: subscriptionId, continuation: continuation)
@@ -428,6 +439,11 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 		itemIds: [String],
 		onProgress: @escaping @Sendable (TransferProgressUpdate) -> Void
 	) async throws -> [DownloadedItemResult] {
+		let pendingError = lock.withLock { configuredDownloadError }
+		if let pendingError {
+			throw pendingError
+		}
+
 		onProgress(TransferProgressUpdate(phase: .transferring(completedBytes: 1, totalBytes: 1)))
 		onProgress(TransferProgressUpdate(phase: .completed))
 		return lock.withLock {
@@ -455,6 +471,10 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 		lock.withLock { configuredSendError = error }
 	}
 
+	public func setSimulatedSendDelay(_ delay: Duration?) {
+		lock.withLock { configuredSendDelay = delay }
+	}
+
 	public func setSimulatedRefreshError(_ error: Error?) {
 		lock.withLock { configuredRefreshError = error }
 	}
@@ -476,14 +496,26 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 		broadcastNetworkStatusSnapshot()
 	}
 
+	public func setSimulatedDownloadError(_ error: Error?) {
+		lock.withLock { configuredDownloadError = error }
+	}
+
 	public func setSimulatedDownloadResult(_ result: DownloadedItemResult) {
 		lock.withLock { configuredDownloadResultsByItemId[result.itemId] = result }
 	}
 
 	public func emitIncomingOffer(_ offer: IncomingPackageOffer) {
+		broadcastIncomingEvent(.offerReceived(offer))
+	}
+
+	public func emitIncomingPackageCancellation(packageId: String, senderAlias: String = "") {
+		broadcastIncomingEvent(.cancelledBySender(packageId: packageId, senderAlias: senderAlias))
+	}
+
+	private func broadcastIncomingEvent(_ event: IncomingPackageEvent) {
 		let continuations = lock.withLock { Array(incomingContinuations.values) }
 		for continuation in continuations {
-			continuation.yield(offer)
+			continuation.yield(event)
 		}
 	}
 
@@ -517,7 +549,7 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 
 	private func registerIncomingContinuation(
 		id: UUID,
-		continuation: AsyncStream<IncomingPackageOffer>.Continuation
+		continuation: AsyncStream<IncomingPackageEvent>.Continuation
 	) {
 		lock.withLock { incomingContinuations[id] = continuation }
 	}

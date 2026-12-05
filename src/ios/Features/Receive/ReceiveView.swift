@@ -46,12 +46,12 @@ public struct ReceiveView: View {
 		.task {
 			await viewModel.startObservingNearbyPeers()
 		}
-		.alert("Receive Error", isPresented: errorAlertBinding) {
+		.alert(activeAlertTitle, isPresented: activeAlertBinding) {
 			Button("OK", role: .cancel) {
-				viewModel.dismissError()
+				dismissActiveAlert()
 			}
 		} message: {
-			Text(viewModel.errorMessage ?? "")
+			Text(activeAlertMessage)
 		}
 	}
 
@@ -353,15 +353,31 @@ public struct ReceiveView: View {
 		.padding(.horizontal)
 	}
 
-	private var errorAlertBinding: Binding<Bool> {
+	private var activeAlertTitle: String {
+		viewModel.cancellationAlertMessage != nil ? "Transfer Cancelled" : "Receive Error"
+	}
+
+	private var activeAlertMessage: String {
+		viewModel.cancellationAlertMessage ?? viewModel.errorMessage ?? ""
+	}
+
+	private var activeAlertBinding: Binding<Bool> {
 		Binding(
-			get: { viewModel.errorMessage != nil },
+			get: { viewModel.cancellationAlertMessage != nil || viewModel.errorMessage != nil },
 			set: { isPresented in
 				if !isPresented {
-					viewModel.dismissError()
+					dismissActiveAlert()
 				}
 			}
 		)
+	}
+
+	private func dismissActiveAlert() {
+		if viewModel.cancellationAlertMessage != nil {
+			viewModel.dismissCancellationAlert()
+			return
+		}
+		viewModel.dismissError()
 	}
 
 	private func copyStringToPasteboard(_ text: String) {

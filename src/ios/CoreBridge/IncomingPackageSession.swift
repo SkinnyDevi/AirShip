@@ -1,6 +1,56 @@
 import CryptoKit
 import Foundation
 
+public enum IncomingSessionCloseReason: Equatable, Sendable {
+	case finishedByReceiver
+	case rejectedByReceiver
+	case cancelledBySender
+	case failedByRemote
+}
+
+public typealias IncomingSessionClosedHandler = @Sendable (
+	_ packageId: String,
+	_ senderAlias: String,
+	_ reason: IncomingSessionCloseReason
+) -> Void
+
+private actor IncomingFrameBuffer {
+	private var queuedFrames: [WireFrame] = []
+	private var terminalError: Error?
+	private var pendingWaiter: CheckedContinuation<WireFrame, Error>?
+
+	func enqueue(_ frame: WireFrame) {
+		guard terminalError == nil else { return }
+		if let waiter = pendingWaiter {
+			pendingWaiter = nil
+			waiter.resume(returning: frame)
+			return
+		}
+		queuedFrames.append(frame)
+	}
+
+	func fail(with error: Error) {
+		guard terminalError == nil else { return }
+		terminalError = error
+		queuedFrames.removeAll()
+		guard let waiter = pendingWaiter else { return }
+		pendingWaiter = nil
+		waiter.resume(throwing: error)
+	}
+
+	func nextFrame() async throws -> WireFrame {
+		if !queuedFrames.isEmpty {
+			return queuedFrames.removeFirst()
+		}
+		if let terminalError {
+			throw terminalError
+		}
+		return try await withCheckedThrowingContinuation { continuation in
+			pendingWaiter = continuation
+		}
+	}
+}
+
 private func buildIncomingOffer(from manifest: WirePackageManifest) -> IncomingPackageOffer {
 	let mappedItems = manifest.items.map { wireItem in
 		IncomingPackageItemBridgeModel(
@@ -30,22 +80,28 @@ public actor IncomingPackageSession {
 	private let channel: any FramedByteChannel
 	public let manifest: WirePackageManifest
 	private let downloadsDirectoryURL: URL
+	private let frameBuffer = IncomingFrameBuffer()
+	private let onClosed: IncomingSessionClosedHandler
 	private var downloadedItemIds: Set<String> = []
 	private var isSessionClosed = false
+	private var readerTask: Task<Void, Never>?
 
 	private init(
 		channel: any FramedByteChannel,
 		manifest: WirePackageManifest,
-		downloadsDirectoryURL: URL
+		downloadsDirectoryURL: URL,
+		onClosed: @escaping IncomingSessionClosedHandler
 	) {
 		self.channel = channel
 		self.manifest = manifest
 		self.downloadsDirectoryURL = downloadsDirectoryURL
+		self.onClosed = onClosed
 	}
 
 	public static func open(
 		channel: any FramedByteChannel,
-		downloadsDirectoryURL: URL = defaultReceivedDownloadsDirectoryURL()
+		downloadsDirectoryURL: URL = defaultReceivedDownloadsDirectoryURL(),
+		onClosed: @escaping IncomingSessionClosedHandler = { _, _, _ in }
 	) async throws -> (IncomingPackageSession, IncomingPackageOffer) {
 		let firstFrame = try await channel.readFrame()
 		guard firstFrame.frameType == .manifestOffer else {
@@ -65,8 +121,10 @@ public actor IncomingPackageSession {
 		let session = IncomingPackageSession(
 			channel: channel,
 			manifest: manifest,
-			downloadsDirectoryURL: downloadsDirectoryURL
+			downloadsDirectoryURL: downloadsDirectoryURL,
+			onClosed: onClosed
 		)
+		await session.startFrameReader()
 		return (session, buildIncomingOffer(from: manifest))
 	}
 
@@ -111,7 +169,7 @@ public actor IncomingPackageSession {
 		if let completeFrame = try? WireFrame(frameType: .transferComplete) {
 			try? await channel.writeFrame(completeFrame)
 		}
-		await channel.close()
+		await finalizeSessionClosure(error: CoreBridgeError.transferCancelled, reason: .finishedByReceiver)
 	}
 
 	public func rejectSession(reason: String) async {
@@ -123,7 +181,78 @@ public actor IncomingPackageSession {
 		) {
 			try? await channel.writeFrame(rejectFrame)
 		}
+		await finalizeSessionClosure(error: CoreBridgeError.transferCancelled, reason: .rejectedByReceiver)
+	}
+
+	private func startFrameReader() {
+		let channelRef = channel
+		readerTask = Task { [weak self] in
+			while !Task.isCancelled {
+				do {
+					let frame = try await channelRef.readFrame()
+					guard let self else { return }
+					let shouldContinue = await self.handleIncomingFrame(frame)
+					if !shouldContinue { return }
+				} catch {
+					await self?.handleReaderTermination()
+					return
+				}
+			}
+		}
+	}
+
+	private func handleIncomingFrame(_ frame: WireFrame) async -> Bool {
+		guard !isSessionClosed else { return false }
+		switch frame.frameType {
+		case .transferError:
+			await handleRemoteErrorFrame(frame)
+			return false
+		case .transferRejected:
+			await closeFromRemoteCancellation()
+			return false
+		default:
+			await frameBuffer.enqueue(frame)
+			return true
+		}
+	}
+
+	private func handleRemoteErrorFrame(_ frame: WireFrame) async {
+		let message = (try? decodeWirePayload(WireErrorPayload.self, from: frame).message) ?? ""
+		if message == TransferCancellationConstants.wireCancelledBySenderMessage {
+			await closeFromRemoteCancellation()
+			return
+		}
+		let errorMessage = message.isEmpty ? "Remote transfer error" : message
+		await closeWithRemoteFailure(
+			error: CoreBridgeError.transferFailed(errorMessage),
+			reason: .failedByRemote
+		)
+	}
+
+	private func handleReaderTermination() async {
+		guard !isSessionClosed else { return }
+		await closeFromRemoteCancellation()
+	}
+
+	private func closeFromRemoteCancellation() async {
+		await closeWithRemoteFailure(
+			error: CoreBridgeError.transferCancelled,
+			reason: .cancelledBySender
+		)
+	}
+
+	private func closeWithRemoteFailure(error: Error, reason: IncomingSessionCloseReason) async {
+		guard !isSessionClosed else { return }
+		isSessionClosed = true
+		await finalizeSessionClosure(error: error, reason: reason)
+	}
+
+	private func finalizeSessionClosure(error: Error, reason: IncomingSessionCloseReason) async {
+		readerTask?.cancel()
+		readerTask = nil
+		await frameBuffer.fail(with: error)
 		await channel.close()
+		onClosed(manifest.packageId, manifest.senderAlias, reason)
 	}
 
 	private func receiveRequestedItems(
@@ -158,7 +287,7 @@ public actor IncomingPackageSession {
 		requestedTotalBytes: Int64,
 		onProgress: @escaping @Sendable (TransferProgressUpdate) -> Void
 	) async throws -> (DownloadedItemResult, Int64) {
-		let headerFrame = try await channel.readFrame()
+		let headerFrame = try await frameBuffer.nextFrame()
 		guard headerFrame.frameType == .itemHeader else {
 			throw CoreBridgeError.transferFailed("Expected item header frame")
 		}
@@ -220,7 +349,7 @@ public actor IncomingPackageSession {
 		var itemBytes: Int64 = 0
 
 		while true {
-			let nextFrame = try await channel.readFrame()
+			let nextFrame = try await frameBuffer.nextFrame()
 			switch nextFrame.frameType {
 			case .itemChunk:
 				try fileHandle.write(contentsOf: nextFrame.payloadBytes)

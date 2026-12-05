@@ -20,6 +20,11 @@ public enum TransferProtocolConstants {
 	public static let txtVersionKey = "ver"
 }
 
+public enum TransferCancellationConstants {
+	public static let wireCancelledBySenderMessage = "Transfer cancelled by sender"
+	public static let receiverCancelledBySenderAlert = "The transfer was cancelled by the sender."
+}
+
 public enum WireFrameType: UInt8, Equatable, Sendable {
 	case manifestOffer = 0x01
 	case manifestPending = 0x02

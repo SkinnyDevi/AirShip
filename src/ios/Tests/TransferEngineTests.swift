@@ -414,6 +414,62 @@ final class TransferEngineTests: XCTestCase {
 		}
 	}
 
+	func testLoopbackSenderCancellationNotifiesIncomingSession() async throws {
+		let (listener, state, port) = try await startLoopbackServer()
+		defer { listener.cancel() }
+
+		let clientChannel = try await connectLoopbackClient(port: port)
+		let serverChannel = try await state.nextAcceptedChannel()
+		let downloadsDirectory = try makeTempDirectory(prefix: "AirShipSenderCancelDest")
+
+		let transferClient = PackageTransferClient()
+		let outgoing = [
+			OutgoingTransferItem(
+				id: "note-1",
+				name: "Note",
+				byteSize: 5,
+				mimeType: "text/plain",
+				isTextSnippet: true,
+				payloadSource: .textContent("Hello")
+			)
+		]
+
+		let senderIdentity = makeSampleIdentity()
+		let sendTask = Task {
+			try await transferClient.sendPackage(
+				channel: clientChannel,
+				senderIdentity: senderIdentity,
+				items: outgoing
+			) { _ in }
+		}
+
+		let closeExpectation = expectation(description: "Receiver notified of sender cancellation")
+		let (session, _) = try await IncomingPackageSession.open(
+			channel: serverChannel,
+			downloadsDirectoryURL: downloadsDirectory,
+			onClosed: { _, _, reason in
+				if reason == .cancelledBySender {
+					closeExpectation.fulfill()
+				}
+			}
+		)
+		_ = session
+
+		let cancelFrame = try encodeWireFrame(
+			type: .transferError,
+			payload: WireErrorPayload(message: TransferCancellationConstants.wireCancelledBySenderMessage)
+		)
+		try await clientChannel.writeFrame(cancelFrame)
+		await clientChannel.close()
+
+		await fulfillment(of: [closeExpectation], timeout: 5.0)
+		do {
+			try await sendTask.value
+		} catch {
+			XCTAssertEqual(error as? CoreBridgeError, .transferCancelled)
+		}
+	}
+
 	// -------------------------------------------------------------------------
 	// ViewModel Integration Tests
 	// -------------------------------------------------------------------------

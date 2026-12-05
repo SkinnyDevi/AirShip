@@ -82,6 +82,7 @@ public final class ReceiveViewModel: ObservableObject {
 	@Published public private(set) var downloadProgressFraction: Double?
 	@Published public private(set) var savedItems: [ReceivedPackageItem] = []
 	@Published public private(set) var errorMessage: String?
+	@Published public private(set) var cancellationAlertMessage: String?
 
 	private let coreBridge: AirShipCoreBridgeProtocol
 	private var activePackageId: String?
@@ -98,9 +99,9 @@ public final class ReceiveViewModel: ObservableObject {
 	}
 
 	public func startListeningForIncomingPackages() async {
-		let offerStream = coreBridge.observeIncomingPackages()
-		for await offer in offerStream {
-			applyIncomingOffer(offer)
+		let eventStream = coreBridge.observeIncomingPackageEvents()
+		for await incomingEvent in eventStream {
+			handleIncomingPackageEvent(incomingEvent)
 		}
 	}
 
@@ -169,7 +170,10 @@ public final class ReceiveViewModel: ObservableObject {
 			let allDownloaded = updatedItems.allSatisfy { $0.isDownloaded }
 			savedItems = updatedItems.filter { $0.isDownloaded }
 			screenState = allDownloaded ? .completed : .packageReceived(items: updatedItems)
+		} catch let bridgeError as CoreBridgeError where bridgeError == .transferCancelled {
+			handleSenderCancellation(for: packageId)
 		} catch {
+			guard activePackageId == packageId else { return }
 			reportError(error)
 			screenState = .packageReceived(items: currentItems)
 		}
@@ -194,7 +198,10 @@ public final class ReceiveViewModel: ObservableObject {
 			let updatedItems = applyDownloadResults(results, to: currentItems)
 			savedItems = updatedItems
 			screenState = .completed
+		} catch let bridgeError as CoreBridgeError where bridgeError == .transferCancelled {
+			handleSenderCancellation(for: packageId)
 		} catch {
+			guard activePackageId == packageId else { return }
 			reportError(error)
 			screenState = .packageReceived(items: currentItems)
 		}
@@ -218,12 +225,34 @@ public final class ReceiveViewModel: ObservableObject {
 		errorMessage = nil
 	}
 
+	public func dismissCancellationAlert() {
+		cancellationAlertMessage = nil
+	}
+
+	private func handleIncomingPackageEvent(_ event: IncomingPackageEvent) {
+		switch event {
+		case .offerReceived(let offer):
+			applyIncomingOffer(offer)
+		case .cancelledBySender(let packageId, _):
+			handleSenderCancellation(for: packageId)
+		}
+	}
+
 	private func applyIncomingOffer(_ offer: IncomingPackageOffer) {
 		activePackageId = offer.id
 		senderAlias = offer.senderAlias
 		savedItems = []
 		downloadProgressFraction = nil
+		errorMessage = nil
+		cancellationAlertMessage = nil
 		screenState = .packageReceived(items: mapOfferItems(offer))
+	}
+
+	private func handleSenderCancellation(for packageId: String) {
+		guard activePackageId == packageId, screenState != .completed else { return }
+		clearActivePackageState()
+		errorMessage = nil
+		cancellationAlertMessage = TransferCancellationConstants.receiverCancelledBySenderAlert
 	}
 
 	private func downloadItemsWithProgress(
