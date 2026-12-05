@@ -523,3 +523,52 @@ final class UserSettingsViewModelTests: XCTestCase {
 		XCTAssertNil(context.viewModel.errorMessage)
 	}
 }
+
+// -----------------------------------------------------------------------------
+// 6. Root SettingsViewModel Profile Synchronization Tests
+// -----------------------------------------------------------------------------
+
+@MainActor
+final class SettingsViewModelProfileSyncTests: XCTestCase {
+	func testSettingsViewModelLoadsAndSynchronizesChildProfileUpdates() async {
+		let bridge = MockCoreBridge()
+		let store = InMemoryUserAccountStore()
+		let recorder = CallbackInvocationRecorder()
+		let settingsViewModel = SettingsViewModel(
+			coreBridge: bridge,
+			accountStore: store,
+			onIdentityChanged: { recorder.recordIdentityChange() }
+		)
+
+		await settingsViewModel.loadUserProfile()
+		XCTAssertEqual(settingsViewModel.displayUsername, UserSettingsTestFixtures.initialUsername)
+		XCTAssertEqual(settingsViewModel.avatarEmoji, UserSettingsTestFixtures.initialEmoji)
+
+		settingsViewModel.userSettingsViewModel.usernameDraft = UserSettingsTestFixtures.updatedUsername
+		await settingsViewModel.userSettingsViewModel.saveUsername()
+		await settingsViewModel.userSettingsViewModel.selectAvatarEmoji(UserSettingsTestFixtures.updatedEmoji)
+
+		XCTAssertEqual(settingsViewModel.displayUsername, UserSettingsTestFixtures.updatedUsername)
+		XCTAssertEqual(settingsViewModel.avatarEmoji, UserSettingsTestFixtures.updatedEmoji)
+		XCTAssertEqual(bridge.getLocalDisplayAlias(), UserSettingsTestFixtures.updatedUsername)
+		XCTAssertEqual(recorder.identityChangeCount, 1)
+	}
+
+	func testSettingsViewModelSynchronizesAccountDeletion() async {
+		let bridge = MockCoreBridge()
+		let store = InMemoryUserAccountStore()
+		let recorder = CallbackInvocationRecorder()
+		let settingsViewModel = SettingsViewModel(
+			coreBridge: bridge,
+			accountStore: store,
+			onIdentityChanged: { recorder.recordIdentityChange() }
+		)
+
+		await settingsViewModel.loadUserProfile()
+		await settingsViewModel.userSettingsViewModel.deleteAccount()
+
+		XCTAssertEqual(settingsViewModel.displayUsername, UserSettingsTestFixtures.defaultUsername)
+		XCTAssertEqual(settingsViewModel.avatarEmoji, UserAccountDefaults.defaultAvatarEmoji)
+		XCTAssertEqual(recorder.identityChangeCount, 1)
+	}
+}

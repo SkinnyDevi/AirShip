@@ -1,37 +1,26 @@
 import SwiftUI
 
-private func interfaceStatusColor(for state: NetworkInterfaceState) -> Color {
-	switch state {
-	case .active:
-		return .green
-	case .starting, .waitingForPermission, .reconnecting:
-		return .orange
-	case .failed, .stopped:
-		return .red
-	}
-}
+// -----------------------------------------------------------------------------
+// 1. Redesigned Root Settings View
+// -----------------------------------------------------------------------------
 
 public struct SettingsView: View {
 	@ObservedObject public var viewModel: SettingsViewModel
+	@State private var isEmojiPickerPresented = false
 
 	public init(viewModel: SettingsViewModel) {
 		self.viewModel = viewModel
 	}
 
 	public var body: some View {
-		ZStack {
-			AirShipTheme.primaryDarkBackground.ignoresSafeArea()
-
-			VStack(spacing: 20) {
-				Text("Settings")
-					.font(.title2.bold())
-					.foregroundStyle(AirShipTheme.textPrimary)
-
-				settingsForm
-
-				Spacer()
-			}
-			.padding(.top)
+		NavigationStack {
+			rootContent
+				#if os(iOS)
+					.toolbar(.hidden, for: .navigationBar)
+				#endif
+		}
+		.task {
+			await viewModel.loadUserProfile()
 		}
 		.task {
 			await viewModel.startObservingNetworkStatus()
@@ -39,119 +28,76 @@ public struct SettingsView: View {
 		.onAppear {
 			viewModel.refreshNetworkStatus()
 		}
-	}
-
-	private var settingsForm: some View {
-		Form {
-			deviceConfigurationSection
-			storageSection
-			networkSecuritySection
+		.sheet(isPresented: $isEmojiPickerPresented) {
+			emojiPickerSheet
 		}
-		.scrollContentBackground(.hidden)
 	}
 
-	private var deviceConfigurationSection: some View {
-		Section(
-			header: Text("Device Configuration").foregroundStyle(AirShipTheme.accentCyan)
-		) {
-			HStack {
-				Text("Device Alias")
+	private var rootContent: some View {
+		ZStack {
+			AirShipTheme.primaryDarkBackground.ignoresSafeArea()
+
+			VStack(spacing: 28) {
+				headerTitle
+				profileHeaderSection
+				settingsNavigationList
 				Spacer()
-				TextField("Alias", text: $viewModel.deviceAlias)
-					.multilineTextAlignment(.trailing)
-					.onSubmit {
-						viewModel.saveAlias()
-					}
 			}
-
-			Button {
-				viewModel.saveAlias()
-			} label: {
-				Text("Save Alias")
-					.foregroundStyle(AirShipTheme.accentCyan)
-			}
-
-			if let statusBanner = viewModel.statusBannerMessage {
-				Text(statusBanner)
-					.font(.caption)
-					.foregroundStyle(AirShipTheme.textSecondary)
-			}
+			.padding(.top)
+			.padding(.horizontal)
 		}
-		.listRowBackground(AirShipTheme.secondaryCardBackground)
 	}
 
-	private var storageSection: some View {
-		Section(
-			header: Text("Storage & Permissions").foregroundStyle(AirShipTheme.accentCyan)
-		) {
-			HStack {
-				Text("Save Location")
-				Spacer()
-				Text(viewModel.downloadDestinationPath)
-					.foregroundStyle(AirShipTheme.textSecondary)
-			}
-		}
-		.listRowBackground(AirShipTheme.secondaryCardBackground)
+	private var headerTitle: some View {
+		Text("Settings")
+			.font(.title2.bold())
+			.foregroundStyle(AirShipTheme.textPrimary)
 	}
 
-	private var networkSecuritySection: some View {
-		Section(
-			header: Text("Network & Security").foregroundStyle(AirShipTheme.accentCyan)
-		) {
-			HStack {
-				Text("Interface Status")
-				Spacer()
-				Text(viewModel.networkStatusDescription)
-					.foregroundStyle(interfaceStatusColor(for: viewModel.networkInterfaceState))
-					.multilineTextAlignment(.trailing)
+	private var profileHeaderSection: some View {
+		VStack(spacing: 12) {
+			ProfileEmojiAvatarView(emoji: viewModel.avatarEmoji) {
+				isEmojiPickerPresented = true
 			}
 
-			Button {
-				viewModel.reconnectNetworkInterface()
-			} label: {
-				restartInterfaceButtonLabel
-			}
-			.disabled(viewModel.isReconnectingInterface)
-
-			if let networkActionMessage = viewModel.networkActionMessage {
-				Text(networkActionMessage)
-					.font(.caption)
-					.foregroundStyle(AirShipTheme.textSecondary)
-			}
-
-			VStack(alignment: .leading, spacing: 4) {
-				Text("Certificate Fingerprint")
-					.font(.caption)
-					.foregroundStyle(AirShipTheme.textSecondary)
-				Text(viewModel.certificateFingerprint)
-					.font(.system(size: 11, design: .monospaced))
-					.foregroundStyle(AirShipTheme.textPrimary)
-			}
-
-			Button(role: .destructive) {
-				viewModel.resetCertificateIdentity()
-			} label: {
-				Text("Reset Identity Certificate")
-			}
+			Text(viewModel.displayUsername)
+				.font(.title3.weight(.semibold))
+				.foregroundStyle(AirShipTheme.textPrimary)
 		}
-		.listRowBackground(AirShipTheme.secondaryCardBackground)
 	}
 
-	private var restartInterfaceButtonLabel: some View {
-		HStack(spacing: 8) {
-			if viewModel.isReconnectingInterface {
-				ProgressView()
-					.tint(AirShipTheme.accentCyan)
-			} else {
-				Image(systemName: "arrow.clockwise")
-					.foregroundStyle(AirShipTheme.accentCyan)
+	private var settingsNavigationList: some View {
+		VStack(spacing: 14) {
+			NavigationLink {
+				UserSettingsView(viewModel: viewModel.userSettingsViewModel)
+			} label: {
+				SettingsNavigationRow(
+					title: "User Settings",
+					iconKind: .personWithGear
+				)
 			}
-			Text(
-				viewModel.isReconnectingInterface
-					? "Reconnecting Interface..."
-					: "Restart Network Interface"
-			)
-			.foregroundStyle(AirShipTheme.accentCyan)
+			.buttonStyle(.plain)
+
+			NavigationLink {
+				LocalNetworkDiscoveryView(viewModel: viewModel)
+			} label: {
+				SettingsNavigationRow(
+					title: "Permissions",
+					subtitle: viewModel.networkStatusDescription,
+					iconKind: .systemSymbol("checkmark.shield")
+				)
+			}
+			.buttonStyle(.plain)
+		}
+	}
+
+	private var emojiPickerSheet: some View {
+		EmojiAvatarPickerSheet(
+			currentEmoji: viewModel.avatarEmoji,
+			errorMessage: viewModel.userSettingsViewModel.errorMessage
+		) { selectedEmoji in
+			await viewModel.userSettingsViewModel.selectAvatarEmoji(selectedEmoji)
+			return viewModel.userSettingsViewModel.errorMessage == nil
 		}
 	}
 }
