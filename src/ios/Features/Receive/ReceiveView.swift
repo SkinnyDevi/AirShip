@@ -43,6 +43,9 @@ public struct ReceiveView: View {
 			ReceiveStateContainer
 			Spacer()
 		}
+		.task {
+			await viewModel.startObservingNearbyPeers()
+		}
 		.alert("Receive Error", isPresented: errorAlertBinding) {
 			Button("OK", role: .cancel) {
 				viewModel.dismissError()
@@ -67,17 +70,64 @@ public struct ReceiveView: View {
 	}
 
 	private var WaitingContainerView: some View {
-		VStack(spacing: 20) {
-			Spacer()
-			BlimpLogoView(size: 130)
+		VStack(spacing: 14) {
+			Spacer(minLength: 0)
+			ReceiveRadarView(nearbyPeers: viewModel.nearbyPeers)
+			waitingStatusSection
+			refreshPeersPillButton
+			localIdentityPill
+			Spacer(minLength: 0)
+		}
+		.padding(.horizontal)
+	}
+
+	@ViewBuilder
+	private var waitingStatusSection: some View {
+		if viewModel.nearbyPeers.isEmpty {
+			VStack(spacing: 6) {
+				Text("No nearby users found")
+					.font(.title3.weight(.semibold))
+					.foregroundStyle(AirShipTheme.textPrimary)
+				Text("Make sure devices are on the same Wi-Fi network.")
+					.font(.footnote)
+					.foregroundStyle(AirShipTheme.textSecondary)
+					.multilineTextAlignment(.center)
+			}
+		} else {
 			Text("Waiting for your package...")
 				.font(.title3.weight(.medium))
 				.foregroundStyle(AirShipTheme.textPrimary)
-			ProgressView()
-				.tint(AirShipTheme.accentCyan)
-			localIdentityPill
-			Spacer()
 		}
+	}
+
+	private var refreshPeersPillButton: some View {
+		Button {
+			Task { await viewModel.refreshNearbyPeers() }
+		} label: {
+			refreshPeersPillLabel
+		}
+		.buttonStyle(.plain)
+		.disabled(viewModel.isRefreshingPeers)
+	}
+
+	private var refreshPeersPillLabel: some View {
+		HStack(spacing: 8) {
+			if viewModel.isRefreshingPeers {
+				ProgressView()
+					.controlSize(.small)
+					.tint(AirShipTheme.accentCyan)
+			} else {
+				Image(systemName: "arrow.clockwise")
+					.font(.system(size: 14, weight: .semibold))
+					.foregroundStyle(AirShipTheme.accentCyan)
+			}
+			Text(viewModel.isRefreshingPeers ? "Searching..." : "Refresh")
+				.font(.subheadline.weight(.semibold))
+				.foregroundStyle(AirShipTheme.accentCyan)
+		}
+		.padding(.horizontal, 18)
+		.padding(.vertical, 10)
+		.glassEffect(.regular.interactive(), in: .capsule)
 	}
 
 	private var localIdentityPill: some View {

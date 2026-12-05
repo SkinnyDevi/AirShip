@@ -199,6 +199,7 @@ public protocol AirShipCoreBridgeProtocol: Sendable {
 	func resetLocalIdentity() async throws
 	func startBroadcasting() async throws
 	func stopBroadcasting() async throws
+	func refreshDiscovery() async throws
 	func listPeers() async throws -> [PeerBridgeModel]
 	func observeDiscoveredPeers() -> AsyncStream<[PeerBridgeModel]>
 	func setPeerTrust(peerIdentifier: String, isTrusted: Bool) async throws
@@ -238,6 +239,8 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 	private var rejectedPackageReasons: [String: String] = [:]
 	private var finishedPackageIds: [String] = []
 	private var didCancelOutgoingTransfer = false
+	private var refreshDiscoveryCallCount = 0
+	private var configuredRefreshError: Error?
 
 	public init(
 		localUserNameId: String = "USER_SWIFT_DEVICE",
@@ -285,6 +288,15 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 	public func startBroadcasting() async throws {}
 
 	public func stopBroadcasting() async throws {}
+
+	public func refreshDiscovery() async throws {
+		let pendingError = lock.withLock { configuredRefreshError }
+		if let pendingError {
+			throw pendingError
+		}
+
+		lock.withLock { refreshDiscoveryCallCount += 1 }
+	}
 
 	public func listPeers() async throws -> [PeerBridgeModel] {
 		lock.withLock { peers }
@@ -359,7 +371,9 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 		}
 		let totalBytes = items.reduce(Int64(0)) { $0 + $1.byteSize }
 		onProgress(TransferProgressUpdate(phase: .connecting))
-		onProgress(TransferProgressUpdate(phase: .transferring(completedBytes: totalBytes, totalBytes: totalBytes)))
+		onProgress(
+			TransferProgressUpdate(
+				phase: .transferring(completedBytes: totalBytes, totalBytes: totalBytes)))
 		onProgress(TransferProgressUpdate(phase: .completed))
 	}
 
@@ -409,6 +423,14 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 	// Test helper hooks for stubbing behavior in ViewModel unit tests.
 	public func setSimulatedSendError(_ error: Error?) {
 		lock.withLock { configuredSendError = error }
+	}
+
+	public func setSimulatedRefreshError(_ error: Error?) {
+		lock.withLock { configuredRefreshError = error }
+	}
+
+	public func recordedRefreshDiscoveryCallCount() -> Int {
+		lock.withLock { refreshDiscoveryCallCount }
 	}
 
 	public func setSimulatedDownloadResult(_ result: DownloadedItemResult) {

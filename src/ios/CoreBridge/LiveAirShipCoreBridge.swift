@@ -87,6 +87,19 @@ private actor LiveCoreBridgeCoordinator {
 		broadcastCurrentPeers()
 	}
 
+	func refreshDiscovery() async throws {
+		guard isRunning else {
+			try await startServices()
+			return
+		}
+
+		discoveredPeers = []
+		broadcastCurrentPeers()
+		await browser.startBrowsing(localUserNameId: localIdentity.userNameId) { [weak self] records in
+			Task { await self?.handleDiscoveredRecords(records) }
+		}
+	}
+
 	func currentPeerSnapshot() -> [PeerBridgeModel] {
 		return mergedPeerList()
 	}
@@ -347,6 +360,12 @@ public final class LiveAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecked 
 
 	public func stopBroadcasting() async throws {
 		await coordinator.stopServices()
+		let status = await coordinator.currentNetworkStatus()
+		cachedIdentityLock.withLock { cachedNetworkStatus = status }
+	}
+
+	public func refreshDiscovery() async throws {
+		try await coordinator.refreshDiscovery()
 		let status = await coordinator.currentNetworkStatus()
 		cachedIdentityLock.withLock { cachedNetworkStatus = status }
 	}

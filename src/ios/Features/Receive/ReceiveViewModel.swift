@@ -76,6 +76,8 @@ public final class ReceiveViewModel: ObservableObject {
 	@Published public private(set) var screenState: ReceiveScreenState = .waiting
 	@Published public private(set) var localDisplayAlias: String
 	@Published public private(set) var localUserNameId: String
+	@Published public private(set) var nearbyPeers: [PeerBridgeModel] = []
+	@Published public private(set) var isRefreshingPeers: Bool = false
 	@Published public private(set) var senderAlias: String?
 	@Published public private(set) var downloadProgressFraction: Double?
 	@Published public private(set) var savedItems: [ReceivedPackageItem] = []
@@ -99,6 +101,27 @@ public final class ReceiveViewModel: ObservableObject {
 		let offerStream = coreBridge.observeIncomingPackages()
 		for await offer in offerStream {
 			applyIncomingOffer(offer)
+		}
+	}
+
+	public func startObservingNearbyPeers() async {
+		let peerStream = coreBridge.observeDiscoveredPeers()
+		for await discoveredPeers in peerStream {
+			nearbyPeers = discoveredPeers
+		}
+	}
+
+	public func refreshNearbyPeers() async {
+		guard !isRefreshingPeers else { return }
+		isRefreshingPeers = true
+		errorMessage = nil
+		defer { isRefreshingPeers = false }
+
+		do {
+			try await coreBridge.refreshDiscovery()
+			nearbyPeers = try await coreBridge.listPeers()
+		} catch {
+			reportError(error)
 		}
 	}
 

@@ -332,6 +332,79 @@ final class AirShipViewModelTests: XCTestCase {
 		XCTAssertEqual(viewModel.screenState, .completed)
 	}
 
+	func testReceiveRadarOrbitalPositioning() {
+		XCTAssertEqual(orbitalPeerOffset(atIndex: 0, totalCount: 0), OrbitalPeerOffset(horizontal: 0, vertical: 0))
+
+		let singleOffset = orbitalPeerOffset(atIndex: 0, totalCount: 1, primaryRadius: 116)
+		XCTAssertEqual(singleOffset.horizontal, 0, accuracy: 0.01)
+		XCTAssertEqual(singleOffset.vertical, -116, accuracy: 0.01)
+
+		let eastOffset = orbitalPeerOffset(atIndex: 1, totalCount: 4, primaryRadius: 116)
+		XCTAssertEqual(eastOffset.horizontal, 116, accuracy: 0.01)
+		XCTAssertEqual(eastOffset.vertical, 0, accuracy: 0.01)
+
+		let overflowOffsets = (0..<8).map { peerIndex in
+			orbitalPeerOffset(
+				atIndex: peerIndex,
+				totalCount: 8,
+				primaryRadius: 116,
+				secondaryRadius: 138,
+				primaryRingCapacity: 6
+			)
+		}
+		let firstRingDistance = hypot(overflowOffsets[0].horizontal, overflowOffsets[0].vertical)
+		let secondRingDistance = hypot(overflowOffsets[6].horizontal, overflowOffsets[6].vertical)
+		XCTAssertEqual(firstRingDistance, 116, accuracy: 0.01)
+		XCTAssertEqual(secondRingDistance, 138, accuracy: 0.01)
+		XCTAssertNotEqual(overflowOffsets[6], overflowOffsets[7])
+	}
+
+	func testReceiveRadarSonarPulsePhase() {
+		XCTAssertEqual(sonarPulseProgress(elapsedSeconds: 1.0, cycleDuration: 0, waveOffset: 0), 0)
+		XCTAssertEqual(sonarPulseProgress(elapsedSeconds: 0.0, cycleDuration: 2.0, waveOffset: 0.0), 0.0, accuracy: 0.001)
+		XCTAssertEqual(sonarPulseProgress(elapsedSeconds: 1.0, cycleDuration: 2.0, waveOffset: 0.0), 0.5, accuracy: 0.001)
+		XCTAssertEqual(sonarPulseProgress(elapsedSeconds: 1.0, cycleDuration: 2.0, waveOffset: 0.5), 0.0, accuracy: 0.001)
+
+		let negativeElapsedPhase = sonarPulseProgress(elapsedSeconds: -0.5, cycleDuration: 2.0, waveOffset: 0.0)
+		XCTAssertEqual(negativeElapsedPhase, 0.75, accuracy: 0.001)
+	}
+
+	func testReceiveViewModelObservesNearbyPeersAndRefreshes() async throws {
+		let bridge = makeMockBridge()
+		let viewModel = ReceiveViewModel(coreBridge: bridge)
+		let observerTask = Task { await viewModel.startObservingNearbyPeers() }
+		defer { observerTask.cancel() }
+
+		try await Task.sleep(for: .milliseconds(30))
+		XCTAssertEqual(viewModel.nearbyPeers.count, 1)
+		XCTAssertEqual(viewModel.nearbyPeers.first?.displayAlias, "Alice Phone")
+
+		let updatedPeer = PeerBridgeModel(
+			id: "USER_BOB",
+			displayAlias: "Bob iPad",
+			fingerprintHex: String(repeating: "2", count: 64),
+			isTrusted: true
+		)
+		bridge.emitPeerSnapshot([updatedPeer])
+		try await Task.sleep(for: .milliseconds(30))
+		XCTAssertEqual(viewModel.nearbyPeers, [updatedPeer])
+
+		await viewModel.refreshNearbyPeers()
+		XCTAssertEqual(bridge.recordedRefreshDiscoveryCallCount(), 1)
+		XCTAssertFalse(viewModel.isRefreshingPeers)
+		XCTAssertNil(viewModel.errorMessage)
+	}
+
+	func testReceiveViewModelRefreshFailureReportsError() async {
+		let bridge = makeMockBridge()
+		bridge.setSimulatedRefreshError(CoreBridgeError.networkUnavailable)
+		let viewModel = ReceiveViewModel(coreBridge: bridge)
+
+		await viewModel.refreshNearbyPeers()
+		XCTAssertFalse(viewModel.isRefreshingPeers)
+		XCTAssertEqual(viewModel.errorMessage, CoreBridgeError.networkUnavailable.errorDescription)
+	}
+
 	// -------------------------------------------------------------------------
 	// Trust List ViewModel: Search, Heart Toggle & Removal
 	// -------------------------------------------------------------------------
