@@ -406,6 +406,56 @@ final class AirShipViewModelTests: XCTestCase {
 		XCTAssertEqual(negativeElapsedPhase, 0.75, accuracy: 0.001)
 	}
 
+	func testReceiveRadarPeerDisplayLabelMasksUnresolvedPeerId() {
+		let resolvedPeer = PeerBridgeModel(
+			id: "USER_A1B2C3D4",
+			displayAlias: "Alice Phone",
+			fingerprintHex: "",
+			isTrusted: false
+		)
+		XCTAssertEqual(radarPeerDisplayLabel(for: resolvedPeer), "Alice Phone")
+
+		let exactMatchPeer = PeerBridgeModel(
+			id: "USER_A1B2C3D4",
+			displayAlias: "USER_A1B2C3D4",
+			fingerprintHex: "",
+			isTrusted: false
+		)
+		XCTAssertEqual(radarPeerDisplayLabel(for: exactMatchPeer), "Loading...")
+
+		let caseInsensitiveMatchPeer = PeerBridgeModel(
+			id: "USER_A1B2C3D4",
+			displayAlias: "user_a1b2c3d4",
+			fingerprintHex: "",
+			isTrusted: false
+		)
+		XCTAssertEqual(radarPeerDisplayLabel(for: caseInsensitiveMatchPeer), "Loading...")
+
+		let emptyAliasPeer = PeerBridgeModel(
+			id: "USER_A1B2C3D4",
+			displayAlias: "",
+			fingerprintHex: "",
+			isTrusted: false
+		)
+		XCTAssertEqual(radarPeerDisplayLabel(for: emptyAliasPeer), "Loading...")
+
+		let whitespaceAliasPeer = PeerBridgeModel(
+			id: "USER_A1B2C3D4",
+			displayAlias: "   ",
+			fingerprintHex: "",
+			isTrusted: false
+		)
+		XCTAssertEqual(radarPeerDisplayLabel(for: whitespaceAliasPeer), "Loading...")
+
+		let paddedAliasPeer = PeerBridgeModel(
+			id: "USER_A1B2C3D4",
+			displayAlias: "  Alice Phone  ",
+			fingerprintHex: "",
+			isTrusted: false
+		)
+		XCTAssertEqual(radarPeerDisplayLabel(for: paddedAliasPeer), "Alice Phone")
+	}
+
 	func testReceiveViewModelObservesNearbyPeersAndRefreshes() async throws {
 		let bridge = makeMockBridge()
 		let viewModel = ReceiveViewModel(coreBridge: bridge)

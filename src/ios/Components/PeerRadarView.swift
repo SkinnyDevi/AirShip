@@ -34,9 +34,22 @@ private enum PeerRadarMetrics {
 	static let pulseWaveOffsets: [Double] = [0.0, 0.5]
 }
 
+private enum PeerRadarCopy {
+	static let loadingPeerLabel: String = "Loading..."
+}
+
 // -----------------------------------------------------------------------------
-// 2. Pure Geometry & Animation Helpers
+// 2. Pure Geometry, Label & Animation Helpers
 // -----------------------------------------------------------------------------
+
+public func radarPeerDisplayLabel(for peer: PeerBridgeModel) -> String {
+	let trimmedAlias = peer.displayAlias.trimmingCharacters(in: .whitespacesAndNewlines)
+	let trimmedPeerId = peer.id.trimmingCharacters(in: .whitespacesAndNewlines)
+	let isUnresolvedAlias =
+		trimmedAlias.isEmpty
+		|| trimmedAlias.caseInsensitiveCompare(trimmedPeerId) == .orderedSame
+	return isUnresolvedAlias ? PeerRadarCopy.loadingPeerLabel : trimmedAlias
+}
 
 private func radialOffset(angleRadians: Double, radius: CGFloat) -> OrbitalPeerOffset {
 	OrbitalPeerOffset(
@@ -214,7 +227,7 @@ private struct OrbitalPeerNodeView: View {
 	private var peerNodeLabel: some View {
 		VStack(spacing: 3) {
 			peerAvatarBadge
-			Text(peer.displayAlias)
+			Text(radarPeerDisplayLabel(for: peer))
 				.font(.caption2.weight(.medium))
 				.foregroundStyle(AirShipTheme.textPrimary)
 				.lineLimit(1)
@@ -239,7 +252,8 @@ private struct OrbitalPeerNodeView: View {
 	}
 
 	private var peerAccessibilityLabel: String {
-		peer.isTrusted ? "\(peer.displayAlias), trusted" : peer.displayAlias
+		let resolvedLabel = radarPeerDisplayLabel(for: peer)
+		return peer.isTrusted ? "\(resolvedLabel), trusted" : resolvedLabel
 	}
 }
 
