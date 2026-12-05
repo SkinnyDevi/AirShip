@@ -9,7 +9,7 @@ public protocol PeerAdvertiserProtocol: Sendable {
 	func startAdvertising(
 		identity: LocalDeviceIdentity,
 		onIncomingChannel: @escaping @Sendable (any FramedByteChannel) -> Void,
-		onStatusChange: @escaping @Sendable (String) -> Void
+		onStateChange: @escaping @Sendable (NetworkInterfaceState) -> Void
 	) async throws
 	func stopAdvertising() async
 	func currentListeningPort() async -> UInt16?
@@ -26,6 +26,7 @@ private func buildTxtRecord(for identity: LocalDeviceIdentity) -> NWTXTRecord {
 
 public actor BonjourPeerAdvertiser: PeerAdvertiserProtocol {
 	private let listenerQueue = DispatchQueue(label: "com.skdvcsm.airship.bonjour.listener")
+	private let sessionGate = SessionTokenGate()
 	private var activeListener: NWListener?
 
 	public init() {}
@@ -33,9 +34,10 @@ public actor BonjourPeerAdvertiser: PeerAdvertiserProtocol {
 	public func startAdvertising(
 		identity: LocalDeviceIdentity,
 		onIncomingChannel: @escaping @Sendable (any FramedByteChannel) -> Void,
-		onStatusChange: @escaping @Sendable (String) -> Void
+		onStateChange: @escaping @Sendable (NetworkInterfaceState) -> Void
 	) async throws {
 		await stopAdvertising()
+		let sessionToken = sessionGate.activateNewSession()
 
 		let listener = try NWListener(using: makeAirShipTcpParameters())
 		let txtRecord = buildTxtRecord(for: identity)
@@ -47,14 +49,16 @@ public actor BonjourPeerAdvertiser: PeerAdvertiserProtocol {
 		)
 		configureHandlers(
 			on: listener,
+			sessionToken: sessionToken,
 			onIncomingChannel: onIncomingChannel,
-			onStatusChange: onStatusChange
+			onStateChange: onStateChange
 		)
 		activeListener = listener
 		listener.start(queue: listenerQueue)
 	}
 
 	public func stopAdvertising() async {
+		sessionGate.invalidate()
 		guard let listener = activeListener else { return }
 		activeListener = nil
 		listener.stateUpdateHandler = nil
@@ -68,12 +72,13 @@ public actor BonjourPeerAdvertiser: PeerAdvertiserProtocol {
 
 	private func configureHandlers(
 		on listener: NWListener,
+		sessionToken: UUID,
 		onIncomingChannel: @escaping @Sendable (any FramedByteChannel) -> Void,
-		onStatusChange: @escaping @Sendable (String) -> Void
+		onStateChange: @escaping @Sendable (NetworkInterfaceState) -> Void
 	) {
-		listener.stateUpdateHandler = { newState in
-			let statusText = Self.describeListenerState(newState)
-			onStatusChange(statusText)
+		listener.stateUpdateHandler = { [sessionGate] newState in
+			guard sessionGate.isCurrent(sessionToken) else { return }
+			onStateChange(classifyListenerState(newState))
 		}
 		listener.newConnectionHandler = { incomingConnection in
 			Task {
@@ -88,21 +93,6 @@ public actor BonjourPeerAdvertiser: PeerAdvertiserProtocol {
 					await channel.close()
 				}
 			}
-		}
-	}
-
-	private static func describeListenerState(_ state: NWListener.State) -> String {
-		switch state {
-		case .ready:
-			return "Wi-Fi LAN Active"
-		case .waiting:
-			return "Waiting for Local Network Permission"
-		case .failed(let networkError):
-			return "Listener Error: \(networkError.localizedDescription)"
-		case .cancelled:
-			return "Stopped"
-		default:
-			return "Starting Local Network..."
 		}
 	}
 }

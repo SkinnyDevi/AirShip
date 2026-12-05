@@ -20,7 +20,8 @@ public struct DiscoveredPeerRecord: Equatable, Sendable {
 public protocol PeerBrowserProtocol: Sendable {
 	func startBrowsing(
 		localUserNameId: String,
-		onPeersChanged: @escaping @Sendable ([DiscoveredPeerRecord]) -> Void
+		onPeersChanged: @escaping @Sendable ([DiscoveredPeerRecord]) -> Void,
+		onFailure: @escaping @Sendable (NetworkInterfaceState) -> Void
 	) async
 	func stopBrowsing() async
 	func currentDiscoveredPeers() async -> [DiscoveredPeerRecord]
@@ -106,6 +107,7 @@ private func sortedPeerRecords(_ recordsById: [String: DiscoveredPeerRecord])
 
 public actor BonjourPeerBrowser: PeerBrowserProtocol {
 	private let browserQueue = DispatchQueue(label: "com.skdvcsm.airship.bonjour.browser")
+	private let sessionGate = SessionTokenGate()
 	private var activeBrowser: NWBrowser?
 	private var discoveredById: [String: DiscoveredPeerRecord] = [:]
 	private var localUserNameId: String = ""
@@ -114,27 +116,30 @@ public actor BonjourPeerBrowser: PeerBrowserProtocol {
 
 	public func startBrowsing(
 		localUserNameId: String,
-		onPeersChanged: @escaping @Sendable ([DiscoveredPeerRecord]) -> Void
+		onPeersChanged: @escaping @Sendable ([DiscoveredPeerRecord]) -> Void,
+		onFailure: @escaping @Sendable (NetworkInterfaceState) -> Void
 	) async {
 		await stopBrowsing()
 		self.localUserNameId = localUserNameId
+		let sessionToken = sessionGate.activateNewSession()
 
 		let descriptor = NWBrowser.Descriptor.bonjourWithTXTRecord(
 			type: TransferProtocolConstants.bonjourServiceType,
 			domain: nil
 		)
 		let browser = NWBrowser(for: descriptor, using: makeAirShipTcpParameters())
-		browser.browseResultsChangedHandler = { [weak self] updatedResults, _ in
-			guard let self else { return }
-			Task {
-				await self.handleBrowseResults(updatedResults, onPeersChanged: onPeersChanged)
-			}
-		}
+		configureBrowserHandlers(
+			on: browser,
+			sessionToken: sessionToken,
+			onPeersChanged: onPeersChanged,
+			onFailure: onFailure
+		)
 		activeBrowser = browser
 		browser.start(queue: browserQueue)
 	}
 
 	public func stopBrowsing() async {
+		sessionGate.invalidate()
 		if let browser = activeBrowser {
 			activeBrowser = nil
 			browser.browseResultsChangedHandler = nil
@@ -152,10 +157,36 @@ public actor BonjourPeerBrowser: PeerBrowserProtocol {
 		return discoveredById[peerId]?.endpoint
 	}
 
+	private func configureBrowserHandlers(
+		on browser: NWBrowser,
+		sessionToken: UUID,
+		onPeersChanged: @escaping @Sendable ([DiscoveredPeerRecord]) -> Void,
+		onFailure: @escaping @Sendable (NetworkInterfaceState) -> Void
+	) {
+		browser.browseResultsChangedHandler = { [weak self, sessionGate] updatedResults, _ in
+			guard sessionGate.isCurrent(sessionToken) else { return }
+			Task {
+				await self?.handleBrowseResults(
+					updatedResults,
+					sessionToken: sessionToken,
+					onPeersChanged: onPeersChanged
+				)
+			}
+		}
+		browser.stateUpdateHandler = { [sessionGate] updatedState in
+			guard sessionGate.isCurrent(sessionToken) else { return }
+			if let failureState = classifyBrowserFailure(updatedState) {
+				onFailure(failureState)
+			}
+		}
+	}
+
 	private func handleBrowseResults(
 		_ results: Set<NWBrowser.Result>,
+		sessionToken: UUID,
 		onPeersChanged: @escaping @Sendable ([DiscoveredPeerRecord]) -> Void
 	) {
+		guard sessionGate.isCurrent(sessionToken) else { return }
 		discoveredById = deduplicatedSortedPeers(from: results, localUserNameId: localUserNameId)
 		onPeersChanged(sortedPeerRecords(discoveredById))
 	}

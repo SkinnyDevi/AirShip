@@ -1,20 +1,41 @@
 import Foundation
 import Network
 
+private final class SynchronizedNetworkStateBox: @unchecked Sendable {
+	private let lock = NSLock()
+	private var storedState: NetworkInterfaceState
+
+	init(initialValue: NetworkInterfaceState) {
+		self.storedState = initialValue
+	}
+
+	func currentState() -> NetworkInterfaceState {
+		return lock.withLock { storedState }
+	}
+
+	func update(_ updatedState: NetworkInterfaceState) {
+		lock.withLock { storedState = updatedState }
+	}
+}
+
 private actor LiveCoreBridgeCoordinator {
 	private let identityStore: any DeviceIdentityStoring
 	private let advertiser: any PeerAdvertiserProtocol
 	private let browser: any PeerBrowserProtocol
 	private let transferClient: any PackageTransferSending
 	private let backgroundAssertion: any BackgroundTaskAsserting
+	private let recoveryWorker: NetworkInterfaceRecoveryWorker
+	private let statusBox: SynchronizedNetworkStateBox
 	private let downloadsDirectoryURL: URL
 
 	private var localIdentity: LocalDeviceIdentity
-	private var networkStatusText: String = "Starting Local Network..."
+	private var interfaceState: NetworkInterfaceState = .starting
 	private var isRunning = false
+	private var serviceGeneration: UInt64 = 0
 	private var discoveredPeers: [PeerBridgeModel] = []
 	private var storedTrustPeersById: [String: PeerBridgeModel] = [:]
 	private var peerContinuations: [UUID: AsyncStream<[PeerBridgeModel]>.Continuation] = [:]
+	private var statusContinuations: [UUID: AsyncStream<NetworkInterfaceState>.Continuation] = [:]
 	private var incomingContinuations: [UUID: AsyncStream<IncomingPackageOffer>.Continuation] = [:]
 	private var activeOutgoingChannel: (any FramedByteChannel)?
 	private var activeIncomingSession: IncomingPackageSession?
@@ -25,6 +46,8 @@ private actor LiveCoreBridgeCoordinator {
 		browser: any PeerBrowserProtocol,
 		transferClient: any PackageTransferSending,
 		backgroundAssertion: any BackgroundTaskAsserting,
+		recoveryWorker: NetworkInterfaceRecoveryWorker,
+		statusBox: SynchronizedNetworkStateBox,
 		downloadsDirectoryURL: URL
 	) {
 		self.identityStore = identityStore
@@ -32,6 +55,8 @@ private actor LiveCoreBridgeCoordinator {
 		self.browser = browser
 		self.transferClient = transferClient
 		self.backgroundAssertion = backgroundAssertion
+		self.recoveryWorker = recoveryWorker
+		self.statusBox = statusBox
 		self.downloadsDirectoryURL = downloadsDirectoryURL
 		self.localIdentity = identityStore.loadOrCreateIdentity()
 	}
@@ -40,8 +65,8 @@ private actor LiveCoreBridgeCoordinator {
 		return localIdentity
 	}
 
-	func currentNetworkStatus() -> String {
-		return networkStatusText
+	func currentNetworkState() -> NetworkInterfaceState {
+		return interfaceState
 	}
 
 	func updateAlias(_ updatedAlias: String) async throws {
@@ -59,32 +84,42 @@ private actor LiveCoreBridgeCoordinator {
 	}
 
 	func startServices() async throws {
-		guard !isRunning else { return }
-		isRunning = true
-
-		try await advertiser.startAdvertising(
-			identity: localIdentity,
-			onIncomingChannel: { [weak self] channel in
-				Task { await self?.acceptIncomingChannel(channel) }
-			},
-			onStatusChange: { [weak self] statusText in
-				Task { await self?.updateNetworkStatus(statusText) }
-			}
-		)
-
-		await browser.startBrowsing(localUserNameId: localIdentity.userNameId) { [weak self] records in
-			Task { await self?.handleDiscoveredRecords(records) }
+		if isRunning {
+			guard interfaceState.requiresRestartOnResume else { return }
+			try await restartNetworkInterface()
+			return
 		}
+		isRunning = true
+		await startRecoveryWorkerMonitoring()
+		serviceGeneration += 1
+		let expectedGeneration = serviceGeneration
+		publishInterfaceState(.starting)
+		try await launchTransportOrPublishFailure(expectedGeneration: expectedGeneration)
 	}
 
 	func stopServices() async {
 		guard isRunning else { return }
+		serviceGeneration += 1
 		isRunning = false
+		await recoveryWorker.stopMonitoring()
 		await advertiser.stopAdvertising()
 		await browser.stopBrowsing()
 		discoveredPeers = []
-		networkStatusText = "Stopped"
 		broadcastCurrentPeers()
+		publishInterfaceState(.stopped)
+	}
+
+	func restartNetworkInterface() async throws {
+		await recoveryWorker.resetBackoffAndCancelPending()
+		let wasStopped = !isRunning
+		isRunning = true
+		if wasStopped {
+			await startRecoveryWorkerMonitoring()
+		}
+		serviceGeneration += 1
+		let expectedGeneration = serviceGeneration
+		publishInterfaceState(.starting)
+		try await launchTransportOrPublishFailure(expectedGeneration: expectedGeneration)
 	}
 
 	func refreshDiscovery() async throws {
@@ -92,12 +127,14 @@ private actor LiveCoreBridgeCoordinator {
 			try await startServices()
 			return
 		}
+		guard interfaceState.isHealthy else {
+			try await restartNetworkInterface()
+			return
+		}
 
 		discoveredPeers = []
 		broadcastCurrentPeers()
-		await browser.startBrowsing(localUserNameId: localIdentity.userNameId) { [weak self] records in
-			Task { await self?.handleDiscoveredRecords(records) }
-		}
+		await startBrowser(expectedGeneration: serviceGeneration)
 	}
 
 	func currentPeerSnapshot() -> [PeerBridgeModel] {
@@ -114,6 +151,18 @@ private actor LiveCoreBridgeCoordinator {
 
 	func removePeerObserver(id: UUID) {
 		peerContinuations.removeValue(forKey: id)
+	}
+
+	func registerStatusObserver(
+		id: UUID,
+		continuation: AsyncStream<NetworkInterfaceState>.Continuation
+	) {
+		statusContinuations[id] = continuation
+		continuation.yield(interfaceState)
+	}
+
+	func removeStatusObserver(id: UUID) {
+		statusContinuations.removeValue(forKey: id)
 	}
 
 	func registerIncomingObserver(
@@ -232,15 +281,90 @@ private actor LiveCoreBridgeCoordinator {
 	}
 
 	private func restartServices() async throws {
-		await stopServices()
-		try await startServices()
+		try await restartNetworkInterface()
 	}
 
-	private func updateNetworkStatus(_ statusText: String) {
-		networkStatusText = statusText
+	private func startRecoveryWorkerMonitoring() async {
+		await recoveryWorker.startMonitoring { [weak self] attempt in
+			try await self?.performAutomaticRecovery(attempt: attempt)
+		}
 	}
 
-	private func handleDiscoveredRecords(_ records: [DiscoveredPeerRecord]) {
+	private func performAutomaticRecovery(attempt: Int) async throws {
+		guard isRunning else { return }
+		serviceGeneration += 1
+		let expectedGeneration = serviceGeneration
+		publishInterfaceState(.reconnecting(attempt: attempt))
+		try await launchTransportOrPublishFailure(expectedGeneration: expectedGeneration)
+	}
+
+	private func launchTransportOrPublishFailure(expectedGeneration: UInt64) async throws {
+		do {
+			try await relaunchTransport(expectedGeneration: expectedGeneration)
+		} catch {
+			let failedState = NetworkInterfaceState.failed(
+				reason: error.localizedDescription,
+				isRecoverable: true
+			)
+			publishInterfaceState(failedState)
+			await recoveryWorker.handleInterfaceStateChange(failedState)
+			throw error
+		}
+	}
+
+	private func relaunchTransport(expectedGeneration: UInt64) async throws {
+		await advertiser.stopAdvertising()
+		await browser.stopBrowsing()
+		guard serviceGeneration == expectedGeneration && isRunning else { return }
+
+		try await advertiser.startAdvertising(
+			identity: localIdentity,
+			onIncomingChannel: { [weak self] channel in
+				Task { await self?.acceptIncomingChannel(channel) }
+			},
+			onStateChange: { [weak self] updatedState in
+				Task { await self?.handleAdvertiserState(updatedState, generation: expectedGeneration) }
+			}
+		)
+		guard serviceGeneration == expectedGeneration && isRunning else { return }
+		await startBrowser(expectedGeneration: expectedGeneration)
+	}
+
+	private func startBrowser(expectedGeneration: UInt64) async {
+		await browser.startBrowsing(
+			localUserNameId: localIdentity.userNameId,
+			onPeersChanged: { [weak self] records in
+				Task { await self?.handleDiscoveredRecords(records, generation: expectedGeneration) }
+			},
+			onFailure: { [weak self] failureState in
+				Task { await self?.handleBrowserFailure(failureState, generation: expectedGeneration) }
+			}
+		)
+	}
+
+	private func handleAdvertiserState(_ updatedState: NetworkInterfaceState, generation: UInt64) async {
+		guard generation == serviceGeneration else { return }
+		guard isRunning || updatedState == .stopped else { return }
+		publishInterfaceState(updatedState)
+		await recoveryWorker.handleInterfaceStateChange(updatedState)
+	}
+
+	private func handleBrowserFailure(_ failureState: NetworkInterfaceState, generation: UInt64) async {
+		guard generation == serviceGeneration && isRunning else { return }
+		publishInterfaceState(failureState)
+		await recoveryWorker.handleInterfaceStateChange(failureState)
+	}
+
+	private func publishInterfaceState(_ updatedState: NetworkInterfaceState) {
+		interfaceState = updatedState
+		statusBox.update(updatedState)
+		for continuation in statusContinuations.values {
+			continuation.yield(updatedState)
+		}
+	}
+
+	private func handleDiscoveredRecords(_ records: [DiscoveredPeerRecord], generation: UInt64) {
+		guard generation == serviceGeneration else { return }
 		discoveredPeers = records.map { $0.peerModel }
 		broadcastCurrentPeers()
 	}
@@ -302,8 +426,8 @@ private actor LiveCoreBridgeCoordinator {
 public final class LiveAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendable {
 	private let coordinator: LiveCoreBridgeCoordinator
 	private let cachedIdentityLock = NSLock()
+	private let statusBox: SynchronizedNetworkStateBox
 	private var cachedIdentity: LocalDeviceIdentity
-	private var cachedNetworkStatus: String = "Starting Local Network..."
 
 	public init(
 		identityStore: any DeviceIdentityStoring = UserDefaultsIdentityStore(),
@@ -311,15 +435,28 @@ public final class LiveAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecked 
 		browser: any PeerBrowserProtocol = BonjourPeerBrowser(),
 		transferClient: any PackageTransferSending = PackageTransferClient(),
 		backgroundAssertion: any BackgroundTaskAsserting = BackgroundTransferAssertion(),
+		pathMonitor: any NetworkPathMonitoring = LiveNetworkPathMonitor(),
+		recoveryDelayScheduler: any RecoveryDelayScheduling = LiveRecoveryDelayScheduler(),
+		recoveryPolicy: NetworkRecoveryPolicy = .standard,
 		downloadsDirectoryURL: URL = defaultReceivedDownloadsDirectoryURL()
 	) {
-		self.cachedIdentity = identityStore.loadOrCreateIdentity()
+		let initialIdentity = identityStore.loadOrCreateIdentity()
+		let sharedStatusBox = SynchronizedNetworkStateBox(initialValue: .starting)
+		let worker = NetworkInterfaceRecoveryWorker(
+			policy: recoveryPolicy,
+			pathMonitor: pathMonitor,
+			delayScheduler: recoveryDelayScheduler
+		)
+		self.cachedIdentity = initialIdentity
+		self.statusBox = sharedStatusBox
 		self.coordinator = LiveCoreBridgeCoordinator(
 			identityStore: identityStore,
 			advertiser: advertiser,
 			browser: browser,
 			transferClient: transferClient,
 			backgroundAssertion: backgroundAssertion,
+			recoveryWorker: worker,
+			statusBox: sharedStatusBox,
 			downloadsDirectoryURL: downloadsDirectoryURL
 		)
 	}
@@ -337,7 +474,7 @@ public final class LiveAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecked 
 	}
 
 	public func getNetworkStatusDescription() -> String {
-		cachedIdentityLock.withLock { cachedNetworkStatus }
+		statusBox.currentState().statusDescription
 	}
 
 	public func updateLocalAlias(_ updatedAlias: String) async throws {
@@ -354,25 +491,34 @@ public final class LiveAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecked 
 
 	public func startBroadcasting() async throws {
 		try await coordinator.startServices()
-		let status = await coordinator.currentNetworkStatus()
-		cachedIdentityLock.withLock { cachedNetworkStatus = status }
 	}
 
 	public func stopBroadcasting() async throws {
 		await coordinator.stopServices()
-		let status = await coordinator.currentNetworkStatus()
-		cachedIdentityLock.withLock { cachedNetworkStatus = status }
+	}
+
+	public func restartNetworkInterface() async throws {
+		try await coordinator.restartNetworkInterface()
 	}
 
 	public func refreshDiscovery() async throws {
 		try await coordinator.refreshDiscovery()
-		let status = await coordinator.currentNetworkStatus()
-		cachedIdentityLock.withLock { cachedNetworkStatus = status }
+	}
+
+	public func observeNetworkStatus() -> AsyncStream<NetworkInterfaceState> {
+		let subscriptionId = UUID()
+		return AsyncStream { continuation in
+			Task {
+				await coordinator.registerStatusObserver(id: subscriptionId, continuation: continuation)
+			}
+			continuation.onTermination = { [weak self] _ in
+				guard let self else { return }
+				Task { await self.coordinator.removeStatusObserver(id: subscriptionId) }
+			}
+		}
 	}
 
 	public func listPeers() async throws -> [PeerBridgeModel] {
-		let status = await coordinator.currentNetworkStatus()
-		cachedIdentityLock.withLock { cachedNetworkStatus = status }
 		return await coordinator.currentPeerSnapshot()
 	}
 

@@ -109,7 +109,7 @@ public struct AirShipApp: App {
 				.padding(.top)
 			}
 			#if os(iOS)
-			.toolbar(.hidden, for: .navigationBar)
+				.toolbar(.hidden, for: .navigationBar)
 			#endif
 		}
 	}
@@ -121,6 +121,16 @@ public struct AirShipApp: App {
 	}
 
 	private func handleScenePhaseChange(_ phase: ScenePhase) {
+		#if os(iOS)
+			if phase == .background {
+				Task {
+					try? await coreBridge.stopBroadcasting()
+					settingsViewModel.refreshNetworkStatus()
+				}
+				return
+			}
+		#endif
+
 		guard phase == .active else { return }
 		Task {
 			try? await coreBridge.startBroadcasting()

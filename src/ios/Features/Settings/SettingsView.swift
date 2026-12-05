@@ -1,5 +1,16 @@
 import SwiftUI
 
+private func interfaceStatusColor(for state: NetworkInterfaceState) -> Color {
+	switch state {
+	case .active:
+		return .green
+	case .starting, .waitingForPermission, .reconnecting:
+		return .orange
+	case .failed, .stopped:
+		return .red
+	}
+}
+
 public struct SettingsView: View {
 	@ObservedObject public var viewModel: SettingsViewModel
 
@@ -21,6 +32,9 @@ public struct SettingsView: View {
 				Spacer()
 			}
 			.padding(.top)
+		}
+		.task {
+			await viewModel.startObservingNetworkStatus()
 		}
 		.onAppear {
 			viewModel.refreshNetworkStatus()
@@ -88,7 +102,21 @@ public struct SettingsView: View {
 				Text("Interface Status")
 				Spacer()
 				Text(viewModel.networkStatusDescription)
-					.foregroundStyle(Color.green)
+					.foregroundStyle(interfaceStatusColor(for: viewModel.networkInterfaceState))
+					.multilineTextAlignment(.trailing)
+			}
+
+			Button {
+				viewModel.reconnectNetworkInterface()
+			} label: {
+				restartInterfaceButtonLabel
+			}
+			.disabled(viewModel.isReconnectingInterface)
+
+			if let networkActionMessage = viewModel.networkActionMessage {
+				Text(networkActionMessage)
+					.font(.caption)
+					.foregroundStyle(AirShipTheme.textSecondary)
 			}
 
 			VStack(alignment: .leading, spacing: 4) {
@@ -107,5 +135,23 @@ public struct SettingsView: View {
 			}
 		}
 		.listRowBackground(AirShipTheme.secondaryCardBackground)
+	}
+
+	private var restartInterfaceButtonLabel: some View {
+		HStack(spacing: 8) {
+			if viewModel.isReconnectingInterface {
+				ProgressView()
+					.tint(AirShipTheme.accentCyan)
+			} else {
+				Image(systemName: "arrow.clockwise")
+					.foregroundStyle(AirShipTheme.accentCyan)
+			}
+			Text(
+				viewModel.isReconnectingInterface
+					? "Reconnecting Interface..."
+					: "Restart Network Interface"
+			)
+			.foregroundStyle(AirShipTheme.accentCyan)
+		}
 	}
 }

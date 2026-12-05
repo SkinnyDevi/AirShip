@@ -199,7 +199,9 @@ public protocol AirShipCoreBridgeProtocol: Sendable {
 	func resetLocalIdentity() async throws
 	func startBroadcasting() async throws
 	func stopBroadcasting() async throws
+	func restartNetworkInterface() async throws
 	func refreshDiscovery() async throws
+	func observeNetworkStatus() -> AsyncStream<NetworkInterfaceState>
 	func listPeers() async throws -> [PeerBridgeModel]
 	func observeDiscoveredPeers() -> AsyncStream<[PeerBridgeModel]>
 	func setPeerTrust(peerIdentifier: String, isTrusted: Bool) async throws
@@ -232,7 +234,9 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 	private var localUserNameId: String
 	private var localDisplayAlias: String
 	private var localFingerprint: String
+	private var networkInterfaceState: NetworkInterfaceState = .active
 	private var peerContinuations: [UUID: AsyncStream<[PeerBridgeModel]>.Continuation] = [:]
+	private var statusContinuations: [UUID: AsyncStream<NetworkInterfaceState>.Continuation] = [:]
 	private var incomingContinuations: [UUID: AsyncStream<IncomingPackageOffer>.Continuation] = [:]
 	private var configuredSendError: Error?
 	private var configuredDownloadResultsByItemId: [String: DownloadedItemResult] = [:]
@@ -241,6 +245,8 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 	private var didCancelOutgoingTransfer = false
 	private var refreshDiscoveryCallCount = 0
 	private var configuredRefreshError: Error?
+	private var restartInterfaceCallCount = 0
+	private var configuredRestartError: Error?
 
 	public init(
 		localUserNameId: String = "USER_SWIFT_DEVICE",
@@ -267,7 +273,7 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 	}
 
 	public func getNetworkStatusDescription() -> String {
-		"Wi-Fi LAN Active"
+		lock.withLock { networkInterfaceState.statusDescription }
 	}
 
 	public func updateLocalAlias(_ updatedAlias: String) async throws {
@@ -289,6 +295,18 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 
 	public func stopBroadcasting() async throws {}
 
+	public func restartNetworkInterface() async throws {
+		let pendingError = lock.withLock { configuredRestartError }
+		if let pendingError {
+			throw pendingError
+		}
+		lock.withLock {
+			restartInterfaceCallCount += 1
+			networkInterfaceState = .active
+		}
+		broadcastNetworkStatusSnapshot()
+	}
+
 	public func refreshDiscovery() async throws {
 		let pendingError = lock.withLock { configuredRefreshError }
 		if let pendingError {
@@ -296,6 +314,18 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 		}
 
 		lock.withLock { refreshDiscoveryCallCount += 1 }
+	}
+
+	public func observeNetworkStatus() -> AsyncStream<NetworkInterfaceState> {
+		let subscriptionId = UUID()
+		let currentStatus = lock.withLock { networkInterfaceState }
+		return AsyncStream { continuation in
+			self.registerStatusContinuation(id: subscriptionId, continuation: continuation)
+			continuation.yield(currentStatus)
+			continuation.onTermination = { [weak self] _ in
+				self?.removeStatusContinuation(id: subscriptionId)
+			}
+		}
 	}
 
 	public func listPeers() async throws -> [PeerBridgeModel] {
@@ -433,6 +463,19 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 		lock.withLock { refreshDiscoveryCallCount }
 	}
 
+	public func setSimulatedRestartError(_ error: Error?) {
+		lock.withLock { configuredRestartError = error }
+	}
+
+	public func recordedRestartInterfaceCallCount() -> Int {
+		lock.withLock { restartInterfaceCallCount }
+	}
+
+	public func emitNetworkStatus(_ state: NetworkInterfaceState) {
+		lock.withLock { networkInterfaceState = state }
+		broadcastNetworkStatusSnapshot()
+	}
+
 	public func setSimulatedDownloadResult(_ result: DownloadedItemResult) {
 		lock.withLock { configuredDownloadResultsByItemId[result.itemId] = result }
 	}
@@ -481,6 +524,26 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 
 	private func removeIncomingContinuation(id: UUID) {
 		_ = lock.withLock { incomingContinuations.removeValue(forKey: id) }
+	}
+
+	private func registerStatusContinuation(
+		id: UUID,
+		continuation: AsyncStream<NetworkInterfaceState>.Continuation
+	) {
+		lock.withLock { statusContinuations[id] = continuation }
+	}
+
+	private func removeStatusContinuation(id: UUID) {
+		_ = lock.withLock { statusContinuations.removeValue(forKey: id) }
+	}
+
+	private func broadcastNetworkStatusSnapshot() {
+		let (currentStatus, continuations) = lock.withLock {
+			(networkInterfaceState, Array(statusContinuations.values))
+		}
+		for continuation in continuations {
+			continuation.yield(currentStatus)
+		}
 	}
 
 	private func broadcastPeerSnapshot() {
