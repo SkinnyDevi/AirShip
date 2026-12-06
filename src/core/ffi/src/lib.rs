@@ -134,11 +134,7 @@ mod tests {
             FfiTransferDecision::AutoDownloadDirectly { status_code: 200 }
         );
         assert_eq!(
-            controller.evaluate_sender_trust(
-                "USER_REMOTE".to_string(),
-                "2".repeat(64),
-                true
-            )?,
+            controller.evaluate_sender_trust("USER_REMOTE".to_string(), "2".repeat(64), true)?,
             FfiTransferDecision::RequireManualApproval { status_code: 202 }
         );
 
@@ -158,7 +154,10 @@ mod tests {
 
         let sender = AirShipCoreController::new(
             sender_storage.to_string_lossy().to_string(),
-            sender_storage.join("Received").to_string_lossy().to_string(),
+            sender_storage
+                .join("Received")
+                .to_string_lossy()
+                .to_string(),
             "Sender Device".to_string(),
         )?;
         let receiver = AirShipCoreController::new(

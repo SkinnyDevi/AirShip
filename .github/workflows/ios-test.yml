@@ -22,10 +22,22 @@ jobs:
         with:
           xcode-version: latest-stable
 
+      - name: Install Rust toolchain & Apple targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,aarch64-apple-darwin
+
+      - name: Cache Cargo dependencies and build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build Rust Core XCFramework & Swift Bindings
+        run: ./scripts/build-ios-rust.sh
+
       - name: Print toolchain versions
         run: |
           xcodebuild -version
           swift --version
+          rustc --version
 
       - name: Cache SwiftPM build artifacts
         uses: actions/cache@v4
@@ -43,6 +55,19 @@ jobs:
         working-directory: src/ios
         run: swift test
 
+      - name: Ensure placeholder GoogleService-Info.plist for CI build
+        working-directory: src/ios
+        run: |
+          if [ ! -f GoogleService-Info.plist ]; then
+            cat <<'EOF' > GoogleService-Info.plist
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict/>
+          </plist>
+          EOF
+          fi
+
       - name: Build iOS App target (Simulator)
         working-directory: src/ios
         run: |
@@ -50,4 +75,6 @@ jobs:
             -project AirShip.xcodeproj \
             -scheme AirShip \
             -destination 'generic/platform=iOS Simulator' \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=YES \
             CODE_SIGNING_ALLOWED=NO

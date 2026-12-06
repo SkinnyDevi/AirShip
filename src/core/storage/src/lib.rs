@@ -78,10 +78,8 @@ mod tests {
 
     #[test]
     fn test_file_storage_engine_persists_across_reload() -> Result<(), AirShipError> {
-        let temp_dir = std::env::temp_dir().join(format!(
-            "airship_file_storage_test_{}",
-            std::process::id()
-        ));
+        let temp_dir =
+            std::env::temp_dir().join(format!("airship_file_storage_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&temp_dir);
 
         let engine = FileStorageEngine::open(temp_dir.clone())?;
@@ -99,7 +97,10 @@ mod tests {
         );
         engine.save_peer(peer_bob)?;
         engine.save_peer(peer_alice)?;
-        engine.update_trust_level(&PeerId::new("USER_ALICE".to_string())?, TrustLevel::TrustedAutoDownload)?;
+        engine.update_trust_level(
+            &PeerId::new("USER_ALICE".to_string())?,
+            TrustLevel::TrustedAutoDownload,
+        )?;
         engine.append_transfer_record(TransferRecord::new(
             "rec_1".to_string(),
             "pkg_1".to_string(),

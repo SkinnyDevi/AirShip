@@ -208,8 +208,10 @@ mod tests {
             manifest
         );
 
-        let pending_frame =
-            encode_json_frame(WireFrameKind::ManifestPending, &WireStatusPayload { status: 202 })?;
+        let pending_frame = encode_json_frame(
+            WireFrameKind::ManifestPending,
+            &WireStatusPayload { status: 202 },
+        )?;
         assert_eq!(
             decode_json_payload::<WireStatusPayload>(&pending_frame)?.status,
             202
@@ -337,7 +339,10 @@ mod tests {
             receiver_progress.clone(),
         )?;
         assert_eq!(first_batch.len(), 1);
-        assert_eq!(first_batch[0].text_content.as_deref(), Some("Hello AirShip"));
+        assert_eq!(
+            first_batch[0].text_content.as_deref(),
+            Some("Hello AirShip")
+        );
 
         let second_batch = receiver.download_incoming_items(
             &offer.package_id,
