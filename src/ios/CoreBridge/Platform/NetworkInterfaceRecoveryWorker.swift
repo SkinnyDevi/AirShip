@@ -1,10 +1,6 @@
 import Foundation
 import Network
 
-// -----------------------------------------------------------------------------
-// 1. Constants & Primitive Types
-// -----------------------------------------------------------------------------
-
 public enum NetworkErrorCodeConstants {
 	public static let dnsDefunctConnection: Int32 = -65569
 	public static let dnsPolicyDenied: Int32 = -65570
@@ -103,10 +99,6 @@ internal final class SessionTokenGate: @unchecked Sendable {
 	}
 }
 
-// -----------------------------------------------------------------------------
-// 2. Pure Helper Functions
-// -----------------------------------------------------------------------------
-
 public func isDefunctConnectionError(_ networkError: NWError) -> Bool {
 	guard case .dns(let dnsCode) = networkError else {
 		return false
@@ -182,10 +174,6 @@ public func computeRecoveryBackoffNanoseconds(
 	return min(scaledDelay, maximumDelay)
 }
 
-// -----------------------------------------------------------------------------
-// 3. Protocols (DIP)
-// -----------------------------------------------------------------------------
-
 public protocol NetworkPathMonitoring: Sendable {
 	func startMonitoring(onEvent: @escaping @Sendable (NetworkPathEvent) -> Void) async
 	func stopMonitoring() async
@@ -194,10 +182,6 @@ public protocol NetworkPathMonitoring: Sendable {
 public protocol RecoveryDelayScheduling: Sendable {
 	func sleep(nanoseconds: UInt64) async throws
 }
-
-// -----------------------------------------------------------------------------
-// 4. Concrete Path Monitor & Recovery Worker
-// -----------------------------------------------------------------------------
 
 public struct LiveRecoveryDelayScheduler: RecoveryDelayScheduling {
 	public init() {}

@@ -1,9 +1,16 @@
 import Combine
 import Foundation
 
-// -----------------------------------------------------------------------------
-// 1. UserSettingsViewModel (Account Profile, Validation & Deletion Flow)
-// -----------------------------------------------------------------------------
+public enum UserSettingsDisplayCopy {
+	public static let guestAliasSectionTitle = "Local Device Alias"
+	public static let signedInAliasSectionTitle = "Username"
+	public static let guestAliasSaveButtonTitle = "Save Device Alias"
+	public static let signedInAliasSaveButtonTitle = "Save Username"
+	public static let guestModeFootnote =
+		"Offline mode: your device alias and avatar emoji are stored locally for LAN discovery. Sign in to sync your profile and Trust List."
+	public static let signedInModeFootnote =
+		"Synced with your AirShip cloud account and broadcast as your LAN device alias."
+}
 
 @MainActor
 public final class UserSettingsViewModel: ObservableObject {
@@ -14,15 +21,45 @@ public final class UserSettingsViewModel: ObservableObject {
 	@Published public private(set) var statusMessage: String?
 	@Published public private(set) var errorMessage: String?
 	@Published public private(set) var didDeleteAccount: Bool = false
+	@Published public private(set) var authSessionState: AuthSessionState
+
+	public var isAuthenticated: Bool {
+		authSessionState.isAuthenticated
+	}
+
+	public var showsCloudAccountControls: Bool {
+		isAuthenticated
+	}
+
+	public var aliasSectionTitle: String {
+		isAuthenticated
+			? UserSettingsDisplayCopy.signedInAliasSectionTitle
+			: UserSettingsDisplayCopy.guestAliasSectionTitle
+	}
+
+	public var aliasSaveButtonTitle: String {
+		isAuthenticated
+			? UserSettingsDisplayCopy.signedInAliasSaveButtonTitle
+			: UserSettingsDisplayCopy.guestAliasSaveButtonTitle
+	}
+
+	public var accountModeFootnote: String {
+		isAuthenticated
+			? UserSettingsDisplayCopy.signedInModeFootnote
+			: UserSettingsDisplayCopy.guestModeFootnote
+	}
 
 	private let accountStore: any UserAccountStoring
 	private let identitySynchronizer: any LocalIdentitySynchronizing
+	private let authSessionProvider: any AuthSessionProviding
 	private let onProfileChanged: @MainActor (UserAccountProfile) -> Void
 	private let onIdentityChanged: @MainActor () -> Void
 
 	public init(
 		accountStore: any UserAccountStoring,
 		identitySynchronizer: any LocalIdentitySynchronizing,
+		authSessionProvider: any AuthSessionProviding = InMemoryAuthSessionProvider(
+			initialSession: .signedOut),
 		onProfileChanged: @escaping @MainActor (UserAccountProfile) -> Void = { _ in },
 		onIdentityChanged: @escaping @MainActor () -> Void = {}
 	) {
@@ -33,11 +70,19 @@ public final class UserSettingsViewModel: ObservableObject {
 		)
 		self.accountStore = accountStore
 		self.identitySynchronizer = identitySynchronizer
+		self.authSessionProvider = authSessionProvider
 		self.onProfileChanged = onProfileChanged
 		self.onIdentityChanged = onIdentityChanged
 		self.profile = initialProfile
 		self.usernameDraft = initialProfile.username
 		self.emailDraft = initialProfile.email
+		self.authSessionState = authSessionProvider.currentSession()
+	}
+
+	public func startObservingAuthSession() async {
+		for await session in authSessionProvider.observeSession() {
+			applyAuthSessionState(session)
+		}
 	}
 
 	public func loadProfile() async {
@@ -59,7 +104,8 @@ public final class UserSettingsViewModel: ObservableObject {
 			let validatedUsername = try validateAccountUsername(usernameDraft).get()
 			let updatedProfile = try await accountStore.updateUsername(validatedUsername)
 			try await identitySynchronizer.syncDeviceAlias(updatedProfile.username)
-			applySuccess(profile: updatedProfile, message: "Username updated")
+			let successMessage = isAuthenticated ? "Username updated" : "Device alias updated"
+			applySuccess(profile: updatedProfile, message: successMessage)
 			onIdentityChanged()
 		} catch {
 			recordFailure(error)
@@ -67,7 +113,7 @@ public final class UserSettingsViewModel: ObservableObject {
 	}
 
 	public func saveEmail() async {
-		guard !isSaving else { return }
+		guard requireAuthenticatedSession(), !isSaving else { return }
 		isSaving = true
 		defer { isSaving = false }
 
@@ -95,7 +141,7 @@ public final class UserSettingsViewModel: ObservableObject {
 	}
 
 	public func deleteAccount() async {
-		guard !isSaving else { return }
+		guard requireAuthenticatedSession(), !isSaving else { return }
 		isSaving = true
 		defer { isSaving = false }
 
@@ -115,6 +161,17 @@ public final class UserSettingsViewModel: ObservableObject {
 	public func dismissFeedback() {
 		statusMessage = nil
 		errorMessage = nil
+	}
+
+	private func requireAuthenticatedSession() -> Bool {
+		guard !isAuthenticated else { return true }
+		statusMessage = nil
+		errorMessage = AuthError.authenticationRequired.errorDescription
+		return false
+	}
+
+	private func applyAuthSessionState(_ session: AuthSessionState) {
+		authSessionState = session
 	}
 
 	private func applyProfile(_ updatedProfile: UserAccountProfile) {

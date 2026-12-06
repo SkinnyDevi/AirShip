@@ -1,4 +1,5 @@
 import AirShipKit
+import FirebaseCore
 import SwiftUI
 
 @main
@@ -15,14 +16,23 @@ public struct AirShipApp: App {
 	@State private var activeTab: NavigationTab = .transfer
 
 	public init() {
-		let bridge = LiveAirShipCoreBridge()
+		FirebaseApp.configure()
+
+		let bridge = RustAirShipCoreBridge()
 		self.coreBridge = bridge
+		let authSessionProvider = InMemoryAuthSessionProvider(initialSession: .signedOut)
 
 		let homeModel = HomeViewModel(coreBridge: bridge)
 		let sendModel = SendViewModel(coreBridge: bridge)
 		let receiveModel = ReceiveViewModel(coreBridge: bridge)
-		let trustModel = TrustListViewModel(coreBridge: bridge)
-		let settingsModel = SettingsViewModel(coreBridge: bridge) {
+		let trustModel = TrustListViewModel(
+			coreBridge: bridge,
+			authSessionProvider: authSessionProvider
+		)
+		let settingsModel = SettingsViewModel(
+			coreBridge: bridge,
+			authSessionProvider: authSessionProvider
+		) {
 			homeModel.refreshIdentity()
 			receiveModel.refreshIdentity()
 		}

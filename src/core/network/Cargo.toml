@@ -9,3 +9,7 @@ license.workspace = true
 airship-primitives = { workspace = true }
 airship-domain = { workspace = true }
 airship-crypto = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+uuid = { workspace = true }

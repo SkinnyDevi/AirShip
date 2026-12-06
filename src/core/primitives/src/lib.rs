@@ -53,4 +53,29 @@ mod tests {
         let invalid_chars = PeerId::new("USER!@#".to_string());
         assert!(invalid_chars.is_err());
     }
+
+    #[test]
+    fn test_sha256_bytes_and_file_hashing() {
+        let empty_digest = crate::cryptohash::compute_bytes_sha256_hex(b"");
+        assert_eq!(
+            empty_digest,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+
+        let hello_digest = crate::cryptohash::compute_bytes_sha256_hex(b"abc");
+        assert_eq!(
+            hello_digest,
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+
+        let temp_file_path = std::env::temp_dir().join(format!(
+            "airship_primitives_hash_test_{}.bin",
+            std::process::id()
+        ));
+        std::fs::write(&temp_file_path, b"abc").expect("temp file write should succeed");
+        let file_digest = crate::cryptohash::compute_file_sha256_hex(&temp_file_path)
+            .expect("file hashing should succeed");
+        let _ = std::fs::remove_file(&temp_file_path);
+        assert_eq!(file_digest, hello_digest);
+    }
 }

@@ -50,7 +50,7 @@ fn validate_payload_length(byte_count: usize) -> Result<u32, AirShipError> {
     Ok(payload_length)
 }
 
-fn decode_wire_header(
+pub fn decode_wire_header(
     header_bytes: [u8; WIRE_HEADER_BYTE_LENGTH],
 ) -> Result<(WireFrameKind, usize), AirShipError> {
     let frame_kind = WireFrameKind::try_from(header_bytes[0])?;
@@ -60,12 +60,14 @@ fn decode_wire_header(
         header_bytes[3],
         header_bytes[4],
     ];
+
     let payload_length = u32::from_be_bytes(length_bytes);
     if payload_length > MAX_WIRE_FRAME_PAYLOAD_BYTES {
         return Err(AirShipError::NetworkFailure {
             message: format!("Incoming frame exceeds limit: {payload_length} bytes"),
         });
     }
+
     Ok((frame_kind, payload_length as usize))
 }
 

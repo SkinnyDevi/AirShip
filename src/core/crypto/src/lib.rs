@@ -1,8 +1,10 @@
 //! Cryptographic keypair generation, X.509 certificate pinning, and TLS 1.3 configurations.
 
 pub mod constants;
+pub mod device_identity_store;
 pub mod generator;
 pub mod identity;
+pub mod identity_store;
 
 // -----------------------------------------------------------------------------
 // Unit Tests
@@ -15,10 +17,12 @@ mod tests {
         bytebuffer::ByteBuffer, constants::ED25519_PUBLIC_KEY_LENGTH, errors::AirShipError,
     };
 
+    use crate::device_identity_store::DeviceIdentityStore;
     use crate::generator::{
-        CertificateValidator, IdentityKeyGenerator, MockCertificateValidator,
-        MockIdentityKeyGenerator,
+        CertificateValidator, Ed25519IdentityGenerator, IdentityKeyGenerator,
+        MockCertificateValidator, MockIdentityKeyGenerator,
     };
+    use crate::identity_store::FileDeviceIdentityStore;
 
     #[test]
     fn test_mock_key_generation() -> Result<(), AirShipError> {
@@ -44,6 +48,45 @@ mod tests {
         let dummy_cert = ByteBuffer::new(vec![0x30, 0x82, 0x01]);
         let is_valid = validator.validate_peer_certificate(&peer, &dummy_cert)?;
         assert!(is_valid);
+        Ok(())
+    }
+
+    #[test]
+    fn test_ed25519_generation_and_file_persistence() -> Result<(), AirShipError> {
+        let generator = Ed25519IdentityGenerator::new();
+        let first_key = generator.generate_persistent_identity("Ignored")?;
+        assert_eq!(
+            first_key.public_key_bytes().len(),
+            ED25519_PUBLIC_KEY_LENGTH
+        );
+        assert!(first_key.derived_peer_id().as_str().starts_with("USER_"));
+        assert_eq!(first_key.derived_peer_id().as_str().len(), 13);
+
+        let temp_dir = std::env::temp_dir().join(format!(
+            "airship_identity_store_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&temp_dir);
+
+        let store = FileDeviceIdentityStore::new(temp_dir.clone());
+        let created = store.load_or_create_identity("My iPhone")?;
+        assert_eq!(created.display_alias(), "My iPhone");
+
+        let reloaded_store = FileDeviceIdentityStore::new(temp_dir.clone());
+        let reloaded = reloaded_store.load_or_create_identity("Other Alias")?;
+        assert_eq!(reloaded.user_name_id(), created.user_name_id());
+        assert_eq!(reloaded.fingerprint_hex(), created.fingerprint_hex());
+        assert_eq!(reloaded.display_alias(), "My iPhone");
+
+        let renamed = reloaded_store.update_display_alias("Work iPad")?;
+        assert_eq!(renamed.display_alias(), "Work iPad");
+        assert_eq!(renamed.user_name_id(), created.user_name_id());
+
+        let regenerated = reloaded_store.regenerate_identity("Fallback")?;
+        assert_eq!(regenerated.display_alias(), "Work iPad");
+        assert_ne!(regenerated.fingerprint_hex(), created.fingerprint_hex());
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
         Ok(())
     }
 }

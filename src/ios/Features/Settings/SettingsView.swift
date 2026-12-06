@@ -1,9 +1,5 @@
 import SwiftUI
 
-// -----------------------------------------------------------------------------
-// 1. App Version Formatting Helpers
-// -----------------------------------------------------------------------------
-
 private enum AppVersionDisplayDefaults {
 	static let fallbackShortVersion = "1.0.0"
 	static let shortVersionKey = "CFBundleShortVersionString"
@@ -25,21 +21,20 @@ public func formattedAppVersionDescription(from infoDictionary: [String: Any]?) 
 	return "AirShip v\(shortVersion) (\(buildNumber))"
 }
 
-// -----------------------------------------------------------------------------
-// 2. Redesigned Root Settings View
-// -----------------------------------------------------------------------------
-
 public struct SettingsView: View {
 	@ObservedObject public var viewModel: SettingsViewModel
 	private let appVersionDescription: String
+	private let onRequestSignIn: () -> Void
 	@State private var isEmojiPickerPresented = false
 
 	public init(
 		viewModel: SettingsViewModel,
-		appVersionDescription: String = formattedAppVersionDescription(from: Bundle.main.infoDictionary)
+		appVersionDescription: String = formattedAppVersionDescription(from: Bundle.main.infoDictionary),
+		onRequestSignIn: @escaping () -> Void = {}
 	) {
 		self.viewModel = viewModel
 		self.appVersionDescription = appVersionDescription
+		self.onRequestSignIn = onRequestSignIn
 	}
 
 	public var body: some View {
@@ -51,6 +46,9 @@ public struct SettingsView: View {
 		}
 		.task {
 			await viewModel.loadUserProfile()
+		}
+		.task {
+			await viewModel.startObservingAuthSession()
 		}
 		.task {
 			await viewModel.startObservingNetworkStatus()
@@ -67,15 +65,17 @@ public struct SettingsView: View {
 		ZStack {
 			AirShipTheme.primaryDarkBackground.ignoresSafeArea()
 
-			VStack(spacing: 28) {
-				headerTitle
-				profileHeaderSection
-				settingsNavigationList
-				Spacer(minLength: 0)
-				appVersionFooter
+			ScrollView(showsIndicators: false) {
+				VStack(spacing: 24) {
+					headerTitle
+					profileHeaderSection
+					guestAccountCardIfNeeded
+					settingsNavigationList
+					appVersionFooter
+				}
+				.padding(.top)
+				.padding(.horizontal)
 			}
-			.padding(.top)
-			.padding(.horizontal)
 		}
 	}
 
@@ -83,6 +83,7 @@ public struct SettingsView: View {
 		Text(appVersionDescription)
 			.font(.footnote)
 			.foregroundStyle(AirShipTheme.textSecondary)
+			.padding(.top, 8)
 			.padding(.bottom, 12)
 	}
 
@@ -93,7 +94,7 @@ public struct SettingsView: View {
 	}
 
 	private var profileHeaderSection: some View {
-		VStack(spacing: 12) {
+		VStack(spacing: 10) {
 			ProfileEmojiAvatarView(emoji: viewModel.avatarEmoji) {
 				isEmojiPickerPresented = true
 			}
@@ -101,36 +102,70 @@ public struct SettingsView: View {
 			Text(viewModel.displayUsername)
 				.font(.title3.weight(.semibold))
 				.foregroundStyle(AirShipTheme.textPrimary)
+
+			accountStatusBadge
+		}
+	}
+
+	@ViewBuilder
+	private var accountStatusBadge: some View {
+		if viewModel.isAuthenticated {
+			Text(viewModel.accountStatusSubtitle)
+				.font(.caption)
+				.foregroundStyle(AirShipTheme.textSecondary)
+		} else {
+			Text(viewModel.accountStatusSubtitle)
+				.font(.caption.weight(.medium))
+				.foregroundStyle(AirShipTheme.textSecondary)
+				.padding(.horizontal, 12)
+				.padding(.vertical, 5)
+				.glassEffect(.regular, in: .capsule)
+		}
+	}
+
+	@ViewBuilder
+	private var guestAccountCardIfNeeded: some View {
+		if viewModel.showsGuestSignInPrompt {
+			SettingsGuestAccountCard(onRequestSignIn: onRequestSignIn)
 		}
 	}
 
 	private var settingsNavigationList: some View {
-		VStack(spacing: 24) {
-			NavigationLink {
-				UserSettingsView(viewModel: viewModel.userSettingsViewModel)
-			} label: {
-				SettingsNavigationRow(
-					title: "User Settings",
-					iconKind: .personWithGear
-				)
-			}
-			.buttonStyle(.plain)
-
-			NavigationLink {
-				PermissionsView(
-					viewModel: viewModel.permissionsViewModel,
-					localNetworkViewModel: viewModel.localNetworkDiscoveryViewModel
-				)
-			} label: {
-				SettingsNavigationRow(
-					title: "Permissions",
-					iconKind: .systemSymbol("checkmark.shield")
-				)
-			}
-			.buttonStyle(.plain)
-
+		VStack(spacing: 20) {
+			userSettingsNavigationLink
+			permissionsNavigationLink
 			AppearanceModeSelectorRow(viewModel: viewModel.appearanceViewModel)
 		}
+	}
+
+	private var userSettingsNavigationLink: some View {
+		NavigationLink {
+			UserSettingsView(
+				viewModel: viewModel.userSettingsViewModel,
+				onRequestSignIn: onRequestSignIn
+			)
+		} label: {
+			SettingsNavigationRow(
+				title: "User Settings",
+				iconKind: .personWithGear
+			)
+		}
+		.buttonStyle(.plain)
+	}
+
+	private var permissionsNavigationLink: some View {
+		NavigationLink {
+			PermissionsView(
+				viewModel: viewModel.permissionsViewModel,
+				localNetworkViewModel: viewModel.localNetworkDiscoveryViewModel
+			)
+		} label: {
+			SettingsNavigationRow(
+				title: "Permissions",
+				iconKind: .systemSymbol("checkmark.shield")
+			)
+		}
+		.buttonStyle(.plain)
 	}
 
 	private var emojiPickerSheet: some View {

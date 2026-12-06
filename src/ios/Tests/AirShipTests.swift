@@ -497,7 +497,13 @@ final class AirShipViewModelTests: XCTestCase {
 	// -------------------------------------------------------------------------
 
 	func testTrustListPeerToggleAndFilter() async {
-		let viewModel = TrustListViewModel(coreBridge: makeMockBridge())
+		let authenticatedProvider = InMemoryAuthSessionProvider(
+			initialSession: .signedIn(AuthenticatedAccount(uid: "test-uid", email: "test@example.com"))
+		)
+		let viewModel = TrustListViewModel(
+			coreBridge: makeMockBridge(),
+			authSessionProvider: authenticatedProvider
+		)
 		await viewModel.loadPeers()
 		XCTAssertEqual(viewModel.peers.count, 1)
 		XCTAssertFalse(viewModel.peers[0].isTrusted)
