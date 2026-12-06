@@ -93,7 +93,7 @@ class SendViewModel(
         isObservingPeers = true
         viewModelScope.launch {
             coreBridge.observePeers().collect { peers ->
-                _uiState.update { it.copy(nearbyPeers = peers) }
+                _uiState.update { it.copy(nearbyPeers = peers.filter { peer -> peer.isNearby }) }
             }
         }
     }
@@ -107,7 +107,7 @@ class SendViewModel(
             val remainingMillis = (1_000L - elapsedMillis).coerceAtLeast(0L)
             if (remainingMillis > 0L) delay(remainingMillis)
             val peers = when (val result = coreBridge.listPeers()) {
-                is BridgeResult.Success -> result.value
+                is BridgeResult.Success -> result.value.filter { peer -> peer.isNearby }
                 is BridgeResult.Failure -> _uiState.value.nearbyPeers
             }
             _uiState.update { it.copy(nearbyPeers = peers, isRefreshingPeers = false) }

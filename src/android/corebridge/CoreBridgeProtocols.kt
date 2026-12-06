@@ -14,7 +14,9 @@ data class PeerBridgeModel(
     val identifier: String,
     val displayAlias: String,
     val fingerprintHex: String,
-    val isTrusted: Boolean
+    val isTrusted: Boolean,
+    val isNearby: Boolean = false,
+    val isSaved: Boolean = false
 )
 
 data class ManifestItemBridgeModel(
@@ -74,6 +76,7 @@ sealed class BridgeResult<out T> {
 
 interface AirShipCoreBridge {
     fun getLocalUserNameId(): String
+    fun getLocalDisplayAlias(): String
     fun getLocalFingerprint(): String
     fun getNetworkState(): NetworkInterfaceState
     fun observeNetworkState(): Flow<NetworkInterfaceState>
@@ -114,7 +117,11 @@ class MockCoreBridge(
     initialNetworkState: NetworkInterfaceState = NetworkInterfaceState.Active
 ) : AirShipCoreBridge {
 
-    private val peerStateFlow = MutableStateFlow(initialPeers)
+    private val peerStateFlow = MutableStateFlow(
+        initialPeers.map { peer ->
+            if (!peer.isNearby && !peer.isSaved) peer.copy(isSaved = true) else peer
+        }
+    )
     private val networkStateFlow = MutableStateFlow(initialNetworkState)
     private val incomingPackagesFlow = MutableSharedFlow<IncomingPackageBridgeModel>(extraBufferCapacity = 4)
     private val incomingEventsFlow = MutableSharedFlow<IncomingPackageEvent>(extraBufferCapacity = 8)
@@ -135,6 +142,8 @@ class MockCoreBridge(
     }
 
     override fun getLocalUserNameId(): String = localUserNameId
+
+    override fun getLocalDisplayAlias(): String = localUserNameId
 
     override fun getLocalFingerprint(): String = localFingerprint
 
@@ -174,7 +183,7 @@ class MockCoreBridge(
 
     override suspend fun setPeerTrust(peerIdentifier: String, isTrusted: Boolean): BridgeResult<Unit> {
         val updatedList = peerStateFlow.value.map { peer ->
-            if (peer.identifier == peerIdentifier) peer.copy(isTrusted = isTrusted) else peer
+            if (peer.identifier == peerIdentifier) peer.copy(isTrusted = isTrusted, isSaved = true) else peer
         }
         peerStateFlow.value = updatedList
         return BridgeResult.Success(Unit)
@@ -186,7 +195,7 @@ class MockCoreBridge(
         fingerprintHex: String,
         isTrusted: Boolean
     ): BridgeResult<Unit> {
-        val newPeer = PeerBridgeModel(identifier, alias, fingerprintHex, isTrusted)
+        val newPeer = PeerBridgeModel(identifier, alias, fingerprintHex, isTrusted, isNearby = false, isSaved = true)
         peerStateFlow.value = peerStateFlow.value + newPeer
         return BridgeResult.Success(Unit)
     }

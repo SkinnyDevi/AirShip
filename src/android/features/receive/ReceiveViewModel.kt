@@ -37,6 +37,7 @@ data class ReceiveUiState(
     val screenStatus: ReceiveScreenStatus = ReceiveScreenStatus.Waiting,
     val selectedMode: TransferModeOption = TransferModeOption.Receive,
     val localUserNameId: String = "",
+    val localDisplayAlias: String = "",
     val nearbyPeers: List<PeerBridgeModel> = emptyList(),
     val isRefreshingPeers: Boolean = false,
     val activePackageId: String? = null,
@@ -51,7 +52,10 @@ class ReceiveViewModel(
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
-        ReceiveUiState(localUserNameId = coreBridge.getLocalUserNameId())
+        ReceiveUiState(
+            localUserNameId = coreBridge.getLocalUserNameId(),
+            localDisplayAlias = coreBridge.getLocalDisplayAlias()
+        )
     )
     val uiState: StateFlow<ReceiveUiState> = _uiState.asStateFlow()
 
@@ -62,13 +66,22 @@ class ReceiveViewModel(
         isObserving = true
         viewModelScope.launch {
             coreBridge.observePeers().collect { discoveredPeers ->
-                _uiState.update { it.copy(nearbyPeers = discoveredPeers) }
+                _uiState.update { it.copy(nearbyPeers = discoveredPeers.filter { peer -> peer.isNearby }) }
             }
         }
         viewModelScope.launch {
             coreBridge.observeIncomingPackageEvents().collect { incomingEvent ->
                 handleIncomingPackageEvent(incomingEvent)
             }
+        }
+    }
+
+    fun refreshLocalIdentity() {
+        _uiState.update {
+            it.copy(
+                localUserNameId = coreBridge.getLocalUserNameId(),
+                localDisplayAlias = coreBridge.getLocalDisplayAlias()
+            )
         }
     }
 
@@ -81,7 +94,7 @@ class ReceiveViewModel(
             val remainingMillis = (1_000L - elapsedMillis).coerceAtLeast(0L)
             if (remainingMillis > 0L) delay(remainingMillis)
             val peers = when (val result = coreBridge.listPeers()) {
-                is BridgeResult.Success -> result.value
+                is BridgeResult.Success -> result.value.filter { peer -> peer.isNearby }
                 is BridgeResult.Failure -> _uiState.value.nearbyPeers
             }
             _uiState.update { it.copy(nearbyPeers = peers, isRefreshingPeers = false) }

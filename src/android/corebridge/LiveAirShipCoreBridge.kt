@@ -193,6 +193,8 @@ class LiveAirShipCoreBridge(
 
     override fun getLocalUserNameId(): String = localUserNameId
 
+    override fun getLocalDisplayAlias(): String = localDisplayAlias
+
     override fun getLocalFingerprint(): String = localFingerprint
 
     override fun getNetworkState(): NetworkInterfaceState = recoveryWorker.stateFlow.value
@@ -287,7 +289,7 @@ class LiveAirShipCoreBridge(
         val basePeer = storedPeersFlow.value[peerIdentifier]
             ?: nsdDiscovery.findPeerEndpoint(peerIdentifier)?.peer
             ?: return BridgeResult.Failure("Peer not found: $peerIdentifier")
-        storedPeersFlow.update { it + (peerIdentifier to basePeer.copy(isTrusted = isTrusted)) }
+        storedPeersFlow.update { it + (peerIdentifier to basePeer.copy(isTrusted = isTrusted, isSaved = true)) }
         return BridgeResult.Success(Unit)
     }
 
@@ -297,7 +299,7 @@ class LiveAirShipCoreBridge(
         fingerprintHex: String,
         isTrusted: Boolean
     ): BridgeResult<Unit> {
-        val peer = PeerBridgeModel(identifier, alias, fingerprintHex, isTrusted)
+        val peer = PeerBridgeModel(identifier, alias, fingerprintHex, isTrusted, isNearby = false, isSaved = true)
         storedPeersFlow.update { it + (identifier to peer) }
         return BridgeResult.Success(Unit)
     }
@@ -392,11 +394,18 @@ class LiveAirShipCoreBridge(
     ): List<PeerBridgeModel> {
         val merged = linkedMapOf<String, PeerBridgeModel>()
         discovered.forEach { peer ->
-            val trusted = stored[peer.identifier]?.isTrusted ?: peer.isTrusted
-            merged[peer.identifier] = peer.copy(isTrusted = trusted)
+            val storedPeer = stored[peer.identifier]
+            val trusted = storedPeer?.isTrusted ?: peer.isTrusted
+            merged[peer.identifier] = peer.copy(
+                isTrusted = trusted,
+                isNearby = true,
+                isSaved = storedPeer != null
+            )
         }
         stored.forEach { (id, storedPeer) ->
-            if (!merged.containsKey(id)) merged[id] = storedPeer
+            if (!merged.containsKey(id)) {
+                merged[id] = storedPeer.copy(isNearby = false, isSaved = true)
+            }
         }
         return merged.values.sortedBy { it.displayAlias.lowercase() }
     }

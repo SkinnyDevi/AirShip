@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
@@ -49,6 +50,7 @@ import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -65,7 +67,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -267,8 +268,46 @@ private fun ReceivedTextPreviewSheet(
 }
 
 @Composable
+private fun LocalDeviceIdentityPill(deviceName: String) {
+    Surface(
+        shape = CircleShape,
+        color = AirShipColors.SecondaryCardBackground,
+        tonalElevation = 0.dp,
+        shadowElevation = 2.dp,
+        border = BorderStroke(1.dp, AirShipColors.CardBorder)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Smartphone,
+                contentDescription = "Your device",
+                tint = AirShipColors.AccentCyan,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = "Your device:",
+                color = AirShipColors.TextSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = deviceName,
+                color = AirShipColors.TextPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
 private fun WaitingState(
-    localUserNameId: String,
+    localDeviceName: String,
     nearbyPeers: List<PeerBridgeModel>,
     isRefreshing: Boolean,
     onRefreshPeers: () -> Unit,
@@ -302,16 +341,8 @@ private fun WaitingState(
             )
         }
         RefreshPeersPillButton(isRefreshing = isRefreshing, onRefresh = onRefreshPeers)
-        if (localUserNameId.isNotBlank()) {
-            Text(
-                text = localUserNameId,
-                color = AirShipColors.AccentCyan,
-                fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace,
-                modifier = Modifier
-                    .airShipGlassSurface(shape = CircleShape, shadowElevation = 4.dp)
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            )
+        if (localDeviceName.isNotBlank()) {
+            LocalDeviceIdentityPill(deviceName = localDeviceName)
         }
     }
 }
@@ -523,6 +554,11 @@ private fun CompletedState(
             modifier = Modifier.size(ReceiveScreenMetrics.CompletedIconSize)
         )
         Text(text = "All Items Saved!", color = AirShipColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(
+            text = "Saved to Downloads › AirShip",
+            color = AirShipColors.TextSecondary,
+            fontSize = 12.sp
+        )
         if (savedItems.isNotEmpty()) {
             LazyColumn(
                 modifier = Modifier
@@ -627,6 +663,7 @@ fun ReceiveScreen(
     }
 
     LaunchedEffect(Unit) {
+        viewModel.refreshLocalIdentity()
         viewModel.startObserving()
     }
 
@@ -669,7 +706,7 @@ fun ReceiveScreen(
             )
             when (val status = uiState.screenStatus) {
                 is ReceiveScreenStatus.Waiting -> WaitingState(
-                    localUserNameId = uiState.localUserNameId,
+                    localDeviceName = uiState.localDisplayAlias,
                     nearbyPeers = uiState.nearbyPeers,
                     isRefreshing = uiState.isRefreshingPeers,
                     onRefreshPeers = viewModel::refreshNearbyPeers,
