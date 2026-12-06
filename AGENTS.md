@@ -26,14 +26,14 @@ All agent-generated code must strictly follow this three-folder root architectur
 * **src/core/storage**: SQLite or redb embedded persistence for trusted peer fingerprints and transfer logs.
 * **src/core/ffi**: Thin UniFFI boundary exposing thread-safe controllers and callbacks to Swift and Kotlin.
 
-* **src/ios**: Native Xcode project following MVVM + Clean Architecture.
-* **src/ios/CoreBridge**: Generated UniFFI Swift bindings and reactive Combine/AsyncStream wrappers.
+* **src/ios**: Native Xcode project following MVVM + Clean Architecture (Domain/Ports in `Models` & `Protocols`, Infrastructure adapters in `Services` & `CoreBridge`, Presentation in `ViewModels` & `Views`, wired at the `AirShipApp.swift` composition root).
+* **src/ios/CoreBridge**: Generated UniFFI Swift bindings, reactive Combine/AsyncStream wrappers, and local/LAN infrastructure adapters.
 * **src/ios/Components**: Reusable UI primitives including the blimp logo, segmented toggles, and floating bottom bar.
 * **src/ios/Features/Home**: Identity display screen showing the local user ID and primary mode switcher.
 * **src/ios/Features/Send**: Package builder supporting Photos, Camera, Files, and Text inputs.
 * **src/ios/Features/Receive**: Listener view handling waiting states and incoming package queues.
 * **src/ios/Features/TrustList**: Peer search, manual user addition, heart trust toggles, and peer deletion.
-* **src/ios/Features/Settings**: Device alias configuration, storage path rules, and certificate reset.
+* **src/ios/Features/Settings**: Modular feature layout (`Models`, `Protocols`, `Services`, `ViewModels`, `Views`) for account/cloud auth, device alias configuration, permissions, appearance, and network diagnostics.
 
 * **src/android**: Native Android Studio project following MVVM + Unidirectional Data Flow (UDF).
 * **src/android/corebridge**: Generated UniFFI Kotlin bindings wrapped in Kotlin Coroutines and `Flow<T>`.
@@ -58,8 +58,8 @@ AirShip operates entirely offline over local area networks (Wi-Fi LAN, Hotspot, 
 
 1. **Handshake & Verification**: All connections upgrade to mutual TLS (mTLS) 1.3 where both peers validate each other's Ed25519-signed X.509 certificates against local storage.
 2. **Manifest Exchange**: The sender transmits an encrypted JSON package manifest listing file names, byte sizes, MIME types (Photos, Camera media, Files, or Pasted Text), and SHA-256 checksums.
-3. **Trusted Peer Fast-Path (Auto-Download)**: If the sender's verified public key fingerprint has an active trust flag (solid heart icon in the Trust List), **src/core** returns `HTTP 200 OK` and streams the payload directly to local storage.
-4. **Untrusted Peer Gatekeeping (Manual Approval)**: If the sender is not trusted (outlined heart icon or unknown peer), **src/core** returns `HTTP 202 Accepted (Pending Approval)` and pauses the stream.
+3. **Trusted Peer Fast-Path (Auto-Download)**: If the local user has an active authenticated Firebase session and the sender's verified public key fingerprint has an active trust flag (solid heart icon in the Trust List), **src/core** returns `HTTP 200 OK` and streams the payload directly to local storage.
+4. **Untrusted / Unauthenticated Gatekeeping (Manual Approval)**: If the local user is not signed in with Firebase, or if the sender is not trusted (outlined heart icon or unknown peer), **src/core** returns `HTTP 202 Accepted (Pending Approval)` and pauses the stream. Adding trusted peers and authorizing automatic downloads are strictly gated behind an authenticated Firebase account.
 5. **User Resolution**: The receiver UI transitions to "Package Received!" displaying the manifest items with individual download buttons and a "Download All" button.
 
 ## 4. UI Architecture & Screen Specifications
@@ -81,8 +81,9 @@ Both **src/ios** and **src/android** must implement a unified layout driven by s
 * Transitions to "Package Received!" upon manifest arrival, rendering each file or pasted text snippet with an individual download icon button and a bottom "Download All" button.
 
 * **Trust List & User Management Screen (Tab 2)**:
-* Includes a top search input with a `+` button that expands an inline secondary input drawer to query and add remote users by `USER_NAME_ID`.
-* Renders each user row with an avatar icon, username, a heart icon toggle (solid heart = Trusted / Auto-Download enabled; outlined heart = Untrusted / Prompt required), and a trash icon to remove the user.
+* Requires an authenticated Firebase session to add trusted peers or enable automatic downloads; unauthenticated users see a sign-in gate/prompt instead of trust-mutation controls.
+* Includes a top search input with a `+` button that expands an inline secondary input drawer to query and add remote users by `USER_NAME_ID` (resolving public metadata via `peerDirectory/{userNameId}`).
+* Renders each user row with an avatar icon/emoji, username, a heart icon toggle (solid heart = Trusted / Auto-Download enabled; outlined heart = Untrusted / Prompt required), and a trash icon to remove the user.
 
 * **Settings Screen (Tab 3)**: Houses local device alias customization, destination folder permissions, and network interface status.
 
@@ -94,6 +95,17 @@ All code across Rust, Swift, and Kotlin must strictly enforce the following arch
 
 * **File-Level Ordering**: Every source file must be ordered from lowest complexity to highest complexity: constants and primitive types first, pure helper functions second, domain structs/classes third, and complex orchestrators last.
 * **Module-Level Ordering**: Build and import dependencies strictly upward from leaf primitives (`primitives` -> `domain` -> `crypto` -> `network` -> `ffi` -> `ViewModel` -> `View`). Lower layers must never import higher layers.
+
+**Modular & Decoupled Architecture (Ports & Adapters / Clean Layers)**
+
+Keep every layer cleanly separated so business rules, UI, and external SDKs can evolve, test, and swap independently:
+
+* **Domain Layer (Pure Models, Rules & Ports)**: Holds domain entities, value objects, state machines, validation helpers, and narrow port interfaces (`protocol` / `trait` / `interface`), such as `src/core/domain` and feature `Models/` + `Protocols/`. Must have zero dependencies on UI frameworks (`SwiftUI`, `Compose`), cloud SDKs (`FirebaseAuth`, `FirebaseFirestore`), or OS persistence/networking APIs.
+* **Application Layer (Use Cases, Coordinators & ViewModels)**: Coordinates workflows and UI state by depending *only* on domain models and port abstractions injected via initializers. Application types must never instantiate concrete infrastructure adapters (`Firebase...`, `UserDefaults...`, raw sockets) directly.
+* **Infrastructure Layer (Adapters & External Integrations)**: Implements domain ports for specific technologies—Firebase Auth/Firestore services, `UserDefaults`/Keychain stores, mDNS/Bonjour discovery, socket transport, and `CoreBridge` adapters. Translate third-party SDK types and errors into domain models and domain errors at the adapter boundary so SDK types never leak upward.
+* **Composition Root (`App` Entry Point)**: Centralize concrete dependency creation and wiring solely at the app boundary (`AirShipApp.swift`, Android DI/application entry, `src/core/ffi`).
+* **Feature-Internal Layering & Cross-Feature Isolation**: Structure non-trivial features into dedicated sub-folders (`Models/`, `Protocols/`, `Services/`, `ViewModels/`, `Views/`) rather than mixing networking, persistence, and UI in one file. Features must never reach into another feature's internal state or services directly—coordinate cross-feature interactions via shared domain protocols, streams, or callbacks wired at the composition root.
+* **SDK & Vendor Isolation**: Always wrap external SDKs (Firebase, UniFFI, system permission/media frameworks) behind project-owned interfaces so offline mode, unit tests (`swift test`, `cargo test`, `testDebugUnitTest`), and future backend swaps require changing only the adapter.
 
 **Function Granularity & Control Flow**
 
@@ -146,3 +158,63 @@ All code across Rust, Swift, and Kotlin must strictly enforce the following arch
 * **Core Unit & Integration Tests**: Every module in **src/core** requires unit tests covering both trusted (auto-accept) and untrusted (manual accept) state transitions using in-memory loopback TLS streams before binding generation.
 * **ViewModel State Tests**: Both **src/ios** and **src/android** ViewModels must test state transitions (Empty -> Staged -> Sending -> Completed, and Waiting -> Package Received -> Downloading) using fake UniFFI protocol stubs.
 * **Pre-Commit Verification**: Code agents must verify `cargo clippy -- -D warnings`, `cargo test`, `swift test`, and `./gradlew testDebugUnitTest` pass with zero warnings before completing any task.
+
+## 8. Firebase Authentication & Firestore Cloud Sync
+
+AirShip uses **Firebase Authentication** (Email/Password) and **Cloud Firestore** to back user profiles, cloud-synced Trust Lists, and `USER_NAME_ID` directory lookup while keeping LAN P2P data transfers 100% offline.
+
+**Authentication Gate & Offline Behavior**
+
+* **Provider & App Config**: Email/Password sign-in is enabled in Firebase Auth (`FirebaseAuth`). On iOS, `FirebaseApp.configure()` runs in `src/ios/AirShipApp.swift` with `GoogleService-Info.plist` and `FirebaseAppCheck` (Debug provider for development/Simulator, App Attest for release).
+* **Gated Capabilities**: Anonymous/signed-out users may still send and receive files over LAN with **manual approval required** on every incoming package. **Adding trusted peers, toggling trust (`isTrusted`), and authorizing automatic downloads are strictly locked behind an authenticated Firebase account.**
+* **Sign-Out & Deletion**: Signing out or deleting an account must revoke active cloud-synced trust/auto-download privileges locally so an unauthenticated session cannot auto-accept incoming packages. Account deletion must re-authenticate the user before removing Firestore data and deleting the Firebase Auth user; email updates must follow Firebase's verification-before-update flow (`sendEmailVerification(beforeUpdatingEmail:)`).
+* **Clean Architecture Boundary**: Keep `AirShipKit` (`src/ios/Package.swift`) protocol-driven (`UserAccountStoring`, trust sync protocols) with no direct Firebase dependency inside unit-tested domain/ViewModel protocols unless explicitly migrated; inject concrete Firebase/Firestore adapters at the app composition root (`AirShipApp.swift`) so `swift test` continues running deterministically with mocks.
+
+**Firestore Data Structure**
+
+```text
+firestore-root/
+├── users/{uid}                              # Private account profile & preferences
+│   ├── devices/{userNameId}                 # User's registered devices & public fingerprints
+│   └── trustedContacts/{peerIdentifier}     # Subcollection for Trust List peers
+└── peerDirectory/{userNameId}               # Minimal public lookup index for "+" Add User
+```
+
+* **`users/{uid}` (Document — keyed by Firebase Auth `uid`)**:
+  * `username` (`string`, 2–32 chars, mirrors `UserAccountProfile.username`)
+  * `email` (`string`, normalized lowercase email)
+  * `avatarEmoji` (`string`, single emoji character, default `"😊"`)
+  * `preferredAppearance` (`string`, optional `"system"` / `"light"` / `"dark"`)
+  * `createdAt`, `updatedAt` (`timestamp`, `FieldValue.serverTimestamp()`)
+* **`users/{uid}/trustedContacts/{peerIdentifier}` (Subcollection — 1:1 with `PeerBridgeModel`)**:
+  * `peerIdentifier` (`string`, target `USER_NAME_ID`, matches document ID)
+  * `displayAlias` (`string`)
+  * `avatarEmoji` (`string`, cached for Trust List UI rendering)
+  * `fingerprintHex` (`string`, 64-char SHA-256 hex of peer's Ed25519 public key)
+  * `isTrusted` (`boolean`, `true` = solid heart / auto-download enabled, `false` = outlined heart / prompt required)
+  * `linkedUid` (`string?`, optional owner `uid` resolved from `peerDirectory`)
+  * `addedAt`, `updatedAt` (`timestamp`)
+* **`users/{uid}/devices/{userNameId}` (Subcollection — per-device cryptographic identity)**:
+  * `userNameId` (`string`, e.g. `"USER_A1B2C3D4"`, matches document ID)
+  * `displayAlias` (`string`, device alias broadcast over mDNS/Bonjour)
+  * `fingerprintHex` (`string`, 64-char SHA-256 hex)
+  * `publicKeyBase64` (`string`, Ed25519 public key only)
+  * `platform` (`string`, `"ios"` or `"android"`)
+  * `updatedAt` (`timestamp`)
+* **`peerDirectory/{userNameId}` (Top-level exact-ID lookup index)**:
+  * `ownerUid` (`string`, Firebase Auth `uid` of the device owner)
+  * `userNameId` (`string`, matches document ID)
+  * `displayAlias` (`string`)
+  * `avatarEmoji` (`string`)
+  * `fingerprintHex` (`string`)
+  * `updatedAt` (`timestamp`)
+
+**Security Rules & Data Exclusion Mandates**
+
+* **Deployed Firestore Rules Contract**:
+  * `users/{uid}` and its `trustedContacts` and `devices` subcollections allow `read, write` only when `request.auth != null && request.auth.uid == uid`.
+  * `peerDirectory/{userNameId}` allows `get` for signed-in users (`request.auth != null`), explicitly denies `list` (`allow list: if false;` to prevent user enumeration/scraping), allows `create, update` only when `request.resource.data.ownerUid == request.auth.uid`, and allows `delete` only when `resource.data.ownerUid == request.auth.uid`.
+* **Never Store in Firestore**:
+  * Ed25519 **private keys** (must remain local on-device).
+  * Ephemeral LAN IP addresses or socket ports (discovered dynamically via mDNS / UDP port 53317).
+  * Transferred file bytes or pasted text payloads (always streamed directly P2P over LAN).
