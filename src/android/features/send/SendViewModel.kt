@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.util.UUID
 
 private object StagedAttachmentDefaults {
@@ -98,8 +99,12 @@ class SendViewModel(
 
     fun refreshNearbyPeers() {
         viewModelScope.launch {
+            val startedAtMillis = System.currentTimeMillis()
             _uiState.update { it.copy(isRefreshingPeers = true) }
             coreBridge.refreshDiscovery()
+            val elapsedMillis = System.currentTimeMillis() - startedAtMillis
+            val remainingMillis = (1_000L - elapsedMillis).coerceAtLeast(0L)
+            if (remainingMillis > 0L) delay(remainingMillis)
             val peers = when (val result = coreBridge.listPeers()) {
                 is BridgeResult.Success -> result.value
                 is BridgeResult.Failure -> _uiState.value.nearbyPeers
@@ -186,7 +191,8 @@ class SendViewModel(
 
     fun dismissTransferError() {
         _uiState.update { currentState ->
-            val nextStatus = if (currentState.stagedItems.isEmpty()) SendTransferStatus.Empty else SendTransferStatus.Staged
+            val nextStatus =
+                if (currentState.stagedItems.isEmpty()) SendTransferStatus.Empty else SendTransferStatus.Staged
             currentState.copy(transferStatus = nextStatus)
         }
     }

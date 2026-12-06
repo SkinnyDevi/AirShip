@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 data class ReceivedItem(
@@ -70,13 +71,17 @@ class ReceiveViewModel(
 
     fun refreshNearbyPeers() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isRefreshingPeers = true, errorMessage = null) }
+            val startedAtMillis = System.currentTimeMillis()
+            _uiState.update { it.copy(isRefreshingPeers = true) }
             coreBridge.refreshDiscovery()
-            val refreshedPeers = when (val result = coreBridge.listPeers()) {
+            val elapsedMillis = System.currentTimeMillis() - startedAtMillis
+            val remainingMillis = (1_000L - elapsedMillis).coerceAtLeast(0L)
+            if (remainingMillis > 0L) delay(remainingMillis)
+            val peers = when (val result = coreBridge.listPeers()) {
                 is BridgeResult.Success -> result.value
                 is BridgeResult.Failure -> _uiState.value.nearbyPeers
             }
-            _uiState.update { it.copy(nearbyPeers = refreshedPeers, isRefreshingPeers = false) }
+            _uiState.update { it.copy(nearbyPeers = peers, isRefreshingPeers = false) }
         }
     }
 
@@ -183,6 +188,7 @@ class ReceiveViewModel(
                         )
                     }
                 }
+
                 is BridgeResult.Failure -> {
                     _uiState.update {
                         it.copy(
