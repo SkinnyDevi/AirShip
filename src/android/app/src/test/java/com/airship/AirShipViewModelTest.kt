@@ -19,7 +19,14 @@ import com.airship.features.send.formatReadyToSendSummary
 import com.airship.features.send.formatSendActionTitle
 import com.airship.features.send.formatStagedByteSize
 import com.airship.features.settings.InMemoryAppearancePreferencesStore
+import com.airship.features.settings.InMemoryUserAccountStore
+import com.airship.features.settings.MockPermissionInspector
+import com.airship.features.settings.SettingsDestination
 import com.airship.features.settings.SettingsViewModel
+import com.airship.features.settings.ValidationOutcome
+import com.airship.features.settings.formattedAppVersionDescription
+import com.airship.features.settings.validateAccountEmail
+import com.airship.features.settings.validateAccountUsername
 import com.airship.features.trustlist.TrustListViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -217,5 +224,45 @@ class AirShipViewModelTest {
         settingsViewModel.selectAppearanceMode(AppearanceMode.Light)
         assertEquals(AppearanceMode.Light, settingsViewModel.uiState.value.appearanceMode)
         assertEquals(AppearanceMode.Light, store.loadAppearanceMode())
+    }
+
+    // -------------------------------------------------------------------------
+    // Settings Redesign: Profile, Navigation, Permissions & App Version
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun testSettingsProfileNavigationAndVersionFormatting() = runTest {
+        assertEquals("AirShip v1.0.0", formattedAppVersionDescription("1.0.0", null))
+        assertEquals("AirShip v1.0.0 (304f2d4)", formattedAppVersionDescription("1.0.0", "304f2d4"))
+        assertTrue(validateAccountUsername("A") is ValidationOutcome.Invalid)
+        assertTrue(validateAccountEmail("bad-email") is ValidationOutcome.Invalid)
+        assertTrue(validateAccountEmail("cris@airship.local") is ValidationOutcome.Valid)
+
+        val settingsViewModel = SettingsViewModel(
+            coreBridge = mockBridge,
+            appearanceStore = InMemoryAppearancePreferencesStore(),
+            userAccountStore = InMemoryUserAccountStore(),
+            permissionInspector = MockPermissionInspector(),
+            appVersionDescription = formattedAppVersionDescription("1.0.0", "304f2d4")
+        )
+
+        settingsViewModel.navigateTo(SettingsDestination.Permissions)
+        settingsViewModel.navigateTo(SettingsDestination.LocalNetworkDiscovery)
+        settingsViewModel.navigateBack()
+        assertEquals(SettingsDestination.Permissions, settingsViewModel.uiState.value.destination)
+        settingsViewModel.navigateBack()
+        assertEquals(SettingsDestination.Root, settingsViewModel.uiState.value.destination)
+
+        settingsViewModel.updateUsername("Cris Pixel")
+        settingsViewModel.updateEmail("cris@airship.local")
+        settingsViewModel.selectAvatarEmoji("🦊")
+        assertEquals("Cris Pixel", settingsViewModel.uiState.value.profile.username)
+        assertEquals("cris@airship.local", settingsViewModel.uiState.value.profile.email)
+        assertEquals("🦊", settingsViewModel.uiState.value.profile.avatarEmoji)
+
+        val previousFingerprint = settingsViewModel.uiState.value.certificateFingerprint
+        settingsViewModel.deleteLocalAccount()
+        assertTrue(settingsViewModel.uiState.value.certificateFingerprint != previousFingerprint)
+        assertEquals("", settingsViewModel.uiState.value.profile.email)
     }
 }

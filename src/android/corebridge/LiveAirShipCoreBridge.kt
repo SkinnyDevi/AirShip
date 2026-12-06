@@ -63,6 +63,25 @@ private fun loadOrCreateLocalIdentity(context: Context): Triple<String, String, 
     return Triple(newId, alias, newFingerprint)
 }
 
+private fun saveLocalAliasPreference(context: Context, alias: String) {
+    val prefs = context.getSharedPreferences("airship_identity", Context.MODE_PRIVATE)
+    prefs.edit().putString("display_alias", alias).apply()
+}
+
+private fun regenerateLocalIdentityPreference(context: Context): Triple<String, String, String> {
+    val prefs = context.getSharedPreferences("airship_identity", Context.MODE_PRIVATE)
+    val alias = prefs.getString("display_alias", null) ?: Build.MODEL.ifBlank { "Android Device" }
+    val generatedSuffix = UUID.randomUUID().toString().replace("-", "").take(6).uppercase()
+    val newId = "USER_ANDROID_$generatedSuffix"
+    val newFingerprint = computeSha256Hex(UUID.randomUUID().toString().toByteArray(Charsets.UTF_8))
+    prefs.edit()
+        .putString("user_name_id", newId)
+        .putString("display_alias", alias)
+        .putString("fingerprint_hex", newFingerprint)
+        .apply()
+    return Triple(newId, alias, newFingerprint)
+}
+
 private const val RECEIVED_FOLDER_NAME = "AirShip"
 
 private fun sanitizeReceivedFileName(rawName: String): String =
@@ -106,11 +125,15 @@ class LiveAirShipCoreBridge(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val localIdentity = loadOrCreateLocalIdentity(appContext)
-    private val localUserNameId = localIdentity.first
-    private val localDisplayAlias = localIdentity.second
-    private val localFingerprint = localIdentity.third
+    @Volatile
+    private var localUserNameId = localIdentity.first
+    @Volatile
+    private var localDisplayAlias = localIdentity.second
+    @Volatile
+    private var localFingerprint = localIdentity.third
 
-    private val nsdDiscovery = NsdPeerDiscovery(appContext, localUserNameId, localDisplayAlias, localFingerprint)
+    @Volatile
+    private var nsdDiscovery = NsdPeerDiscovery(appContext, localUserNameId, localDisplayAlias, localFingerprint)
     private val storedPeersFlow = MutableStateFlow<Map<String, PeerBridgeModel>>(emptyMap())
     private val incomingPackagesFlow = MutableSharedFlow<IncomingPackageBridgeModel>(extraBufferCapacity = 4)
 
@@ -190,6 +213,33 @@ class LiveAirShipCoreBridge(
         val existed = storedPeersFlow.value.containsKey(identifier)
         storedPeersFlow.update { it - identifier }
         return BridgeResult.Success(existed)
+    }
+
+    override suspend fun updateLocalDeviceAlias(newAlias: String): BridgeResult<Unit> = withContext(Dispatchers.IO) {
+        val trimmed = newAlias.trim()
+        if (trimmed.isEmpty()) return@withContext BridgeResult.Failure("Device alias cannot be empty")
+        localDisplayAlias = trimmed
+        saveLocalAliasPreference(appContext, trimmed)
+        restartDiscoveryWithUpdatedIdentity()
+        BridgeResult.Success(Unit)
+    }
+
+    override suspend fun resetLocalIdentity(): BridgeResult<String> = withContext(Dispatchers.IO) {
+        val regenerated = regenerateLocalIdentityPreference(appContext)
+        localUserNameId = regenerated.first
+        localDisplayAlias = regenerated.second
+        localFingerprint = regenerated.third
+        restartDiscoveryWithUpdatedIdentity()
+        BridgeResult.Success(localFingerprint)
+    }
+
+    private fun restartDiscoveryWithUpdatedIdentity() {
+        val boundPort = serverSocket?.localPort
+        nsdDiscovery.stop()
+        nsdDiscovery = NsdPeerDiscovery(appContext, localUserNameId, localDisplayAlias, localFingerprint)
+        if (boundPort != null) {
+            nsdDiscovery.start(boundPort)
+        }
     }
 
     override suspend fun sendPackage(

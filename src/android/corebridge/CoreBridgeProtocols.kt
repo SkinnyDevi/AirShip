@@ -79,6 +79,8 @@ interface AirShipCoreBridge {
     suspend fun setPeerTrust(peerIdentifier: String, isTrusted: Boolean): BridgeResult<Unit>
     suspend fun addPeer(identifier: String, alias: String, fingerprintHex: String, isTrusted: Boolean): BridgeResult<Unit>
     suspend fun removePeer(identifier: String): BridgeResult<Boolean>
+    suspend fun updateLocalDeviceAlias(newAlias: String): BridgeResult<Unit>
+    suspend fun resetLocalIdentity(): BridgeResult<String>
     suspend fun sendPackage(
         targetPeerId: String,
         items: List<OutgoingAttachmentBridgeModel>
@@ -95,8 +97,8 @@ interface AirShipCoreBridge {
 // -----------------------------------------------------------------------------
 
 class MockCoreBridge(
-    private val localUserNameId: String = "USER_KOTLIN_DEVICE",
-    private val localFingerprint: String = "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef",
+    private var localUserNameId: String = "USER_KOTLIN_DEVICE",
+    private var localFingerprint: String = "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef",
     initialPeers: List<PeerBridgeModel> = emptyList()
 ) : AirShipCoreBridge {
 
@@ -144,6 +146,16 @@ class MockCoreBridge(
         val initialSize = peerStateFlow.value.size
         peerStateFlow.value = peerStateFlow.value.filterNot { it.identifier == identifier }
         return BridgeResult.Success(peerStateFlow.value.size < initialSize)
+    }
+
+    override suspend fun updateLocalDeviceAlias(newAlias: String): BridgeResult<Unit> {
+        localUserNameId = newAlias.trim().ifEmpty { localUserNameId }
+        return BridgeResult.Success(Unit)
+    }
+
+    override suspend fun resetLocalIdentity(): BridgeResult<String> {
+        localFingerprint = localFingerprint.reversed()
+        return BridgeResult.Success(localFingerprint)
     }
 
     override suspend fun sendPackage(

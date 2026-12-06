@@ -1,0 +1,125 @@
+package com.airship.features.settings
+
+import android.content.Context
+
+// -----------------------------------------------------------------------------
+// 1. Constants & Profile Value Types
+// -----------------------------------------------------------------------------
+
+object UserAccountDefaults {
+    const val DefaultAvatarEmoji = "🚀"
+    const val MinUsernameLength = 2
+    const val MaxUsernameLength = 32
+    val CuratedAvatarEmojis: List<String> = listOf(
+        "🚀", "🎈", "🛸", "✈️", "⛵️", "🛰️",
+        "🦊", "🐙", "🦉", "🐝", "🐳", "🦁",
+        "⚡", "🌟", "🔥", "🌊", "🌈", "🪐",
+        "🎧", "📷", "💻", "🎮", "🎨", "🧭"
+    )
+}
+
+data class UserAccountProfile(
+    val username: String,
+    val email: String = "",
+    val avatarEmoji: String = UserAccountDefaults.DefaultAvatarEmoji
+)
+
+sealed class ValidationOutcome {
+    data class Valid(val normalizedValue: String) : ValidationOutcome()
+    data class Invalid(val message: String) : ValidationOutcome()
+}
+
+// -----------------------------------------------------------------------------
+// 2. Pure Validation Helpers
+// -----------------------------------------------------------------------------
+
+fun validateAccountUsername(rawUsername: String): ValidationOutcome {
+    val trimmed = rawUsername.trim()
+    if (trimmed.length < UserAccountDefaults.MinUsernameLength) {
+        return ValidationOutcome.Invalid("Username must be at least ${UserAccountDefaults.MinUsernameLength} characters.")
+    }
+    if (trimmed.length > UserAccountDefaults.MaxUsernameLength) {
+        return ValidationOutcome.Invalid("Username must be ${UserAccountDefaults.MaxUsernameLength} characters or fewer.")
+    }
+    return ValidationOutcome.Valid(trimmed)
+}
+
+fun validateAccountEmail(rawEmail: String): ValidationOutcome {
+    val trimmed = rawEmail.trim()
+    if (trimmed.isEmpty()) return ValidationOutcome.Valid("")
+    val emailPattern = Regex("^[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}$")
+    if (!emailPattern.matches(trimmed)) {
+        return ValidationOutcome.Invalid("Please enter a valid email address.")
+    }
+    return ValidationOutcome.Valid(trimmed)
+}
+
+fun validateAvatarEmoji(rawEmoji: String): ValidationOutcome {
+    val trimmed = rawEmoji.trim()
+    if (trimmed.isEmpty()) return ValidationOutcome.Invalid("Please select an emoji.")
+    return ValidationOutcome.Valid(trimmed)
+}
+
+// -----------------------------------------------------------------------------
+// 3. Persistence Store Protocol & Implementations (DIP / LSP)
+// -----------------------------------------------------------------------------
+
+interface UserAccountStore {
+    fun loadProfile(fallbackUsername: String): UserAccountProfile
+    fun saveProfile(profile: UserAccountProfile)
+    fun clearProfile()
+}
+
+private object UserAccountPrefsKeys {
+    const val FileName = "airship_user_account"
+    const val UsernameKey = "username"
+    const val EmailKey = "email"
+    const val AvatarEmojiKey = "avatar_emoji"
+}
+
+class SharedPreferencesUserAccountStore(
+    context: Context
+) : UserAccountStore {
+    private val preferences = context.getSharedPreferences(
+        UserAccountPrefsKeys.FileName,
+        Context.MODE_PRIVATE
+    )
+
+    override fun loadProfile(fallbackUsername: String): UserAccountProfile {
+        val storedUsername = preferences.getString(UserAccountPrefsKeys.UsernameKey, null)
+            ?.takeIf { it.isNotBlank() } ?: fallbackUsername
+        val storedEmail = preferences.getString(UserAccountPrefsKeys.EmailKey, "").orEmpty()
+        val storedEmoji = preferences.getString(UserAccountPrefsKeys.AvatarEmojiKey, null)
+            ?.takeIf { it.isNotBlank() } ?: UserAccountDefaults.DefaultAvatarEmoji
+        return UserAccountProfile(storedUsername, storedEmail, storedEmoji)
+    }
+
+    override fun saveProfile(profile: UserAccountProfile) {
+        preferences.edit()
+            .putString(UserAccountPrefsKeys.UsernameKey, profile.username)
+            .putString(UserAccountPrefsKeys.EmailKey, profile.email)
+            .putString(UserAccountPrefsKeys.AvatarEmojiKey, profile.avatarEmoji)
+            .apply()
+    }
+
+    override fun clearProfile() {
+        preferences.edit().clear().apply()
+    }
+}
+
+class InMemoryUserAccountStore(
+    initialProfile: UserAccountProfile? = null
+) : UserAccountStore {
+    private var storedProfile: UserAccountProfile? = initialProfile
+
+    override fun loadProfile(fallbackUsername: String): UserAccountProfile =
+        storedProfile ?: UserAccountProfile(username = fallbackUsername)
+
+    override fun saveProfile(profile: UserAccountProfile) {
+        storedProfile = profile
+    }
+
+    override fun clearProfile() {
+        storedProfile = null
+    }
+}

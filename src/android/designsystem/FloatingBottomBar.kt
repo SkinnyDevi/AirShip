@@ -175,7 +175,7 @@ private fun NavigationTabItem(
     onSelect: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val targetColor = if (isSelected) AirShipColors.TextPrimary else AirShipColors.TextSecondary
+    val targetColor = if (isSelected) AirShipColors.AccentCyan else AirShipColors.TextSecondary
     val contentColor by animateColorAsState(targetValue = targetColor, label = "tabContentColor")
     val interactionSource = remember { MutableInteractionSource() }
 

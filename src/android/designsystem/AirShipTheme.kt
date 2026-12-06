@@ -63,6 +63,7 @@ data class AirShipPalette(
     val onAccentForeground: Color,
     val statusGreen: Color,
     val destructiveRed: Color,
+    val cardBorder: Color,
     val selectionHighlight: Color,
     val glassBaseTint: Color,
     val glassSurfaceSheen: Brush,
@@ -81,6 +82,7 @@ val DarkAirShipPalette = AirShipPalette(
     onAccentForeground = Color(0xFF14171F),
     statusGreen = Color(0xFF34C759),
     destructiveRed = Color(0xFFFF3B30).copy(alpha = 0.85f),
+    cardBorder = Color.White.copy(alpha = 0.10f),
     selectionHighlight = Color.White.copy(alpha = 0.16f),
     glassBaseTint = Color(0xFF141418).copy(alpha = 0.72f),
     glassSurfaceSheen = Brush.verticalGradient(
@@ -107,36 +109,37 @@ val DarkAirShipPalette = AirShipPalette(
 )
 
 val LightAirShipPalette = AirShipPalette(
-    primaryBackground = Color(0xFFF2F5FA),
+    primaryBackground = Color(0xFFE8EEF5),
     secondaryCardBackground = Color(0xFFFFFFFF),
     accentCyan = Color(0xFF008FB8),
     accentHeart = Color(0xFFE02957),
     textPrimary = Color(0xFF171C26),
-    textSecondary = Color(0xFF616B7D),
+    textSecondary = Color(0xFF566073),
     onAccentForeground = Color(0xFFFFFFFF),
-    statusGreen = Color(0xFF249E46),
+    statusGreen = Color(0xFF1F9440),
     destructiveRed = Color(0xFFD93025),
-    selectionHighlight = Color.Black.copy(alpha = 0.08f),
-    glassBaseTint = Color.White.copy(alpha = 0.88f),
+    cardBorder = Color(0xFF171C26).copy(alpha = 0.08f),
+    selectionHighlight = Color(0xFF008FB8).copy(alpha = 0.12f),
+    glassBaseTint = Color.White.copy(alpha = 0.94f),
     glassSurfaceSheen = Brush.verticalGradient(
         colors = listOf(
-            Color.White.copy(alpha = 0.65f),
-            Color.White.copy(alpha = 0.25f),
-            Color(0xFF171C26).copy(alpha = 0.03f)
+            Color.White.copy(alpha = 0.70f),
+            Color.White.copy(alpha = 0.30f),
+            Color(0xFF171C26).copy(alpha = 0.02f)
         )
     ),
     glassSpecularBorder = Brush.verticalGradient(
         colors = listOf(
-            Color(0xFF171C26).copy(alpha = 0.16f),
+            Color(0xFF171C26).copy(alpha = 0.14f),
             Color(0xFF171C26).copy(alpha = 0.08f),
             Color(0xFF171C26).copy(alpha = 0.05f)
         )
     ),
-    activePillFill = Color(0xFF171C26).copy(alpha = 0.10f),
+    activePillFill = Color(0xFF008FB8).copy(alpha = 0.15f),
     activePillSpecularBorder = Brush.verticalGradient(
         colors = listOf(
-            Color(0xFF171C26).copy(alpha = 0.18f),
-            Color(0xFF171C26).copy(alpha = 0.05f)
+            Color(0xFF008FB8).copy(alpha = 0.28f),
+            Color(0xFF008FB8).copy(alpha = 0.10f)
         )
     )
 )
@@ -163,6 +166,7 @@ object AirShipColors {
     val OnAccentForeground: Color @Composable get() = LocalAirShipPalette.current.onAccentForeground
     val StatusGreen: Color @Composable get() = LocalAirShipPalette.current.statusGreen
     val DestructiveRed: Color @Composable get() = LocalAirShipPalette.current.destructiveRed
+    val CardBorder: Color @Composable get() = LocalAirShipPalette.current.cardBorder
     val SelectionHighlight: Color @Composable get() = LocalAirShipPalette.current.selectionHighlight
     val GlassBaseTint: Color @Composable get() = LocalAirShipPalette.current.glassBaseTint
     val GlassSurfaceSheen: Brush @Composable get() = LocalAirShipPalette.current.glassSurfaceSheen

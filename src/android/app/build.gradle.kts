@@ -15,6 +15,13 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
+        val gitShortHash = runCatching {
+            providers.exec { commandLine("git", "rev-parse", "--short", "HEAD") }
+                .standardOutput.asText.get().trim()
+        }.getOrDefault("")
+        resValue("string", "app_version_name", versionName ?: "1.0.0")
+        resValue("string", "app_build_hash", gitShortHash)
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

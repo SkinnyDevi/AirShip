@@ -42,11 +42,15 @@ import com.airship.features.receive.ReceiveScreenStatus
 import com.airship.features.receive.ReceiveViewModel
 import com.airship.features.send.SendScreen
 import com.airship.features.send.SendViewModel
+import com.airship.features.settings.AndroidPermissionInspector
 import com.airship.features.settings.SettingsScreen
 import com.airship.features.settings.SettingsViewModel
 import com.airship.features.settings.SharedPreferencesAppearanceStore
+import com.airship.features.settings.SharedPreferencesUserAccountStore
+import com.airship.features.settings.formattedAppVersionDescription
 import com.airship.features.trustlist.TrustListScreen
 import com.airship.features.trustlist.TrustListViewModel
+import com.skdvcsm.airship.R
 import kotlinx.coroutines.launch
 
 @Composable
@@ -205,7 +209,13 @@ class MainActivity : ComponentActivity() {
         val trustListViewModel = TrustListViewModel(coreBridge)
         val settingsViewModel = SettingsViewModel(
             coreBridge = coreBridge,
-            appearanceStore = SharedPreferencesAppearanceStore(applicationContext)
+            appearanceStore = SharedPreferencesAppearanceStore(applicationContext),
+            userAccountStore = SharedPreferencesUserAccountStore(applicationContext),
+            permissionInspector = AndroidPermissionInspector(applicationContext),
+            appVersionDescription = formattedAppVersionDescription(
+                shortVersion = getString(R.string.app_version_name),
+                buildIdentifier = getString(R.string.app_build_hash)
+            )
         )
 
         setContent {

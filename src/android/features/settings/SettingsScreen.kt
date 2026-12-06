@@ -1,11 +1,20 @@
 package com.airship.features.settings
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -15,176 +24,154 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Contrast
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.ManageAccounts
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airship.designsystem.AirShipColors
-import com.airship.designsystem.AirShipDimens
 import com.airship.designsystem.AppNavigationTab
 import com.airship.designsystem.AppearanceMode
 import com.airship.designsystem.FloatingBottomBar
 
 private object SettingsScreenMetrics {
     val ScreenPadding = 16.dp
-    val SectionSpacing = 20.dp
-    val HeaderBottomSpacing = 8.dp
-    val SectionCardPadding = 16.dp
-    val SectionContentSpacing = 12.dp
-    val FingerprintSpacing = 4.dp
-    val ResetButtonCornerRadius = 12.dp
-    val TitleFontSize = 22.sp
-    val SectionHeaderFontSize = 13.sp
+    val SectionSpacing = 18.dp
+    val TitleFontSize = 24.sp
 }
 
 @Composable
-private fun SettingsSection(
+private fun SettingsListRow(
     title: String,
-    content: @Composable () -> Unit
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(SettingsScreenMetrics.HeaderBottomSpacing)
-    ) {
-        Text(
-            text = title,
-            color = AirShipColors.AccentCyan,
-            fontSize = SettingsScreenMetrics.SectionHeaderFontSize,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 4.dp)
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(AirShipDimens.CardCornerRadius))
-                .background(AirShipColors.SecondaryCardBackground)
-                .padding(SettingsScreenMetrics.SectionCardPadding),
-            verticalArrangement = Arrangement.spacedBy(SettingsScreenMetrics.SectionContentSpacing)
-        ) {
-            content()
-        }
-    }
-}
-
-private fun appearanceModeIcon(mode: AppearanceMode): ImageVector = when (mode) {
-    AppearanceMode.Auto -> Icons.Rounded.Contrast
-    AppearanceMode.Light -> Icons.Rounded.LightMode
-    AppearanceMode.Dark -> Icons.Rounded.DarkMode
-}
-
-@Composable
-private fun AppearanceModeSelectorRow(
-    selectedMode: AppearanceMode,
-    onSelectMode: (AppearanceMode) -> Unit
+    subtitle: String,
+    icon: ImageVector,
+    onClick: () -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        AppearanceMode.entries.forEach { mode ->
-            val isSelected = mode == selectedMode
-            val containerColor = if (isSelected) AirShipColors.AccentCyan else AirShipColors.SelectionHighlight
-            val contentColor = if (isSelected) AirShipColors.OnAccentForeground else AirShipColors.TextPrimary
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(CircleShape)
-                    .background(containerColor)
-                    .clickable { onSelectMode(mode) }
-                    .padding(vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = appearanceModeIcon(mode),
-                    contentDescription = mode.title,
-                    tint = contentColor,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = mode.title,
-                    color = contentColor,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(AirShipColors.AccentCyan.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = AirShipColors.AccentCyan,
+                modifier = Modifier.size(21.dp)
+            )
         }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(text = title, color = AirShipColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = subtitle, color = AirShipColors.TextSecondary, fontSize = 12.sp)
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = AirShipColors.TextSecondary
+        )
     }
 }
 
 @Composable
-private fun SettingsSectionsContent(
+private fun SettingsRootContent(
     uiState: SettingsUiState,
-    onAliasChanged: (String) -> Unit,
-    onAppearanceModeSelected: (AppearanceMode) -> Unit,
-    onResetCertificate: () -> Unit,
+    onOpenEmojiPicker: () -> Unit,
+    onOpenUserSettings: () -> Unit,
+    onOpenPermissions: () -> Unit,
+    onSelectAppearanceMode: (AppearanceMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
         modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(SettingsScreenMetrics.SectionSpacing)
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        SettingsSection(title = "Appearance") {
-            AppearanceModeSelectorRow(
-                selectedMode = uiState.appearanceMode,
-                onSelectMode = onAppearanceModeSelected
+        Text(
+            text = "Settings",
+            color = AirShipColors.TextPrimary,
+            fontSize = SettingsScreenMetrics.TitleFontSize,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
+        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            ProfileEmojiAvatar(emoji = uiState.profile.avatarEmoji, onTapAvatar = onOpenEmojiPicker)
+            Text(
+                text = uiState.profile.username,
+                color = AirShipColors.TextPrimary,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.SemiBold
             )
         }
-        SettingsSection(title = "Device Configuration") {
-            OutlinedTextField(
-                value = uiState.deviceAlias,
-                onValueChange = onAliasChanged,
-                label = { Text("Device Alias") },
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-        SettingsSection(title = "Storage & Permissions") {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(text = "Save Location", color = AirShipColors.TextPrimary)
-                Text(text = uiState.destinationFolderPath, color = AirShipColors.TextSecondary)
-            }
-        }
-        SettingsSection(title = "Network & Security") {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(text = "Interface Status", color = AirShipColors.TextPrimary)
-                Text(text = uiState.networkStatus, color = AirShipColors.StatusGreen)
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(SettingsScreenMetrics.FingerprintSpacing)) {
-                Text(text = "Certificate Fingerprint", color = AirShipColors.TextSecondary, fontSize = 12.sp)
-                Text(
-                    text = uiState.certificateFingerprint,
-                    color = AirShipColors.TextPrimary,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = AirShipColors.SecondaryCardBackground,
+            tonalElevation = 0.dp,
+            shadowElevation = 2.dp,
+            border = BorderStroke(1.dp, AirShipColors.CardBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                SettingsListRow(
+                    title = "User Settings",
+                    subtitle = "Username, email & local identity",
+                    icon = Icons.Rounded.ManageAccounts,
+                    onClick = onOpenUserSettings
+                )
+                HorizontalDivider(
+                    color = AirShipColors.TextSecondary.copy(alpha = 0.14f),
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+                SettingsListRow(
+                    title = "Permissions",
+                    subtitle = "Camera, files, Wi-Fi & local network",
+                    icon = Icons.Rounded.VerifiedUser,
+                    onClick = onOpenPermissions
                 )
             }
-            Button(
-                onClick = onResetCertificate,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = AirShipColors.DestructiveRed,
-                    contentColor = Color.White
-                ),
-                shape = RoundedCornerShape(SettingsScreenMetrics.ResetButtonCornerRadius)
-            ) {
-                Text(text = "Reset Identity Certificate")
-            }
         }
+        AppearanceSegmentedCard(
+            selectedMode = uiState.appearanceMode,
+            onSelectMode = onSelectAppearanceMode
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        Text(
+            text = uiState.appVersionDescription,
+            color = AirShipColors.TextSecondary,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(bottom = 4.dp)
+        )
     }
 }
 
@@ -196,27 +183,95 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var isEmojiPickerVisible by remember { mutableStateOf(false) }
 
-    Box(modifier = modifier.fillMaxSize().background(AirShipColors.PrimaryDarkBackground)) {
+    BackHandler(enabled = uiState.destination != SettingsDestination.Root) {
+        viewModel.navigateBack()
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.refreshPermissions()
+    }
+
+    LaunchedEffect(uiState.feedbackMessage) {
+        val message = uiState.feedbackMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message = message, duration = SnackbarDuration.Short)
+        viewModel.consumeFeedback()
+    }
+
+    if (isEmojiPickerVisible) {
+        EmojiAvatarPickerSheet(
+            currentEmoji = uiState.profile.avatarEmoji,
+            onSelectEmoji = viewModel::selectAvatarEmoji,
+            onDismiss = { isEmojiPickerVisible = false }
+        )
+    }
+
+    Box(modifier = modifier.fillMaxSize().background(AirShipColors.PrimaryBackground)) {
         Column(
             modifier = Modifier.fillMaxSize().padding(SettingsScreenMetrics.ScreenPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(SettingsScreenMetrics.SectionSpacing)
         ) {
-            Text(
-                text = "Settings",
-                color = AirShipColors.TextPrimary,
-                fontSize = SettingsScreenMetrics.TitleFontSize,
-                fontWeight = FontWeight.Bold
-            )
-            SettingsSectionsContent(
-                uiState = uiState,
-                onAliasChanged = viewModel::updateDeviceAlias,
-                onAppearanceModeSelected = viewModel::selectAppearanceMode,
-                onResetCertificate = viewModel::resetCertificate,
-                modifier = Modifier.weight(1f)
-            )
+            AnimatedContent(
+                targetState = uiState.destination,
+                transitionSpec = {
+                    val isNavigatingDeeper = targetState.ordinal > initialState.ordinal
+                    if (isNavigatingDeeper) {
+                        (slideInHorizontally { it } + fadeIn())
+                            .togetherWith(slideOutHorizontally { -it / 4 } + fadeOut())
+                    } else {
+                        (slideInHorizontally { -it / 4 } + fadeIn())
+                            .togetherWith(slideOutHorizontally { it } + fadeOut())
+                    }
+                },
+                label = "settingsNavigation",
+                modifier = Modifier.weight(1f).fillMaxWidth()
+            ) { destination ->
+                when (destination) {
+                    SettingsDestination.Root -> SettingsRootContent(
+                        uiState = uiState,
+                        onOpenEmojiPicker = { isEmojiPickerVisible = true },
+                        onOpenUserSettings = { viewModel.navigateTo(SettingsDestination.UserSettings) },
+                        onOpenPermissions = { viewModel.navigateTo(SettingsDestination.Permissions) },
+                        onSelectAppearanceMode = viewModel::selectAppearanceMode
+                    )
+                    SettingsDestination.UserSettings -> UserSettingsSubScreen(
+                        uiState = uiState,
+                        onBack = viewModel::navigateBack,
+                        onOpenEmojiPicker = { isEmojiPickerVisible = true },
+                        onSaveUsername = viewModel::updateUsername,
+                        onSaveEmail = viewModel::updateEmail,
+                        onDeleteAccount = viewModel::deleteLocalAccount
+                    )
+                    SettingsDestination.Permissions -> PermissionsSubScreen(
+                        uiState = uiState,
+                        onBack = viewModel::navigateBack,
+                        onRefreshPermissions = viewModel::refreshPermissions,
+                        onOpenLocalNetworkDetail = { viewModel.navigateTo(SettingsDestination.LocalNetworkDiscovery) }
+                    )
+                    SettingsDestination.LocalNetworkDiscovery -> LocalNetworkDiscoverySubScreen(
+                        uiState = uiState,
+                        onBack = viewModel::navigateBack,
+                        onRestartNetwork = viewModel::restartLocalNetwork,
+                        onResetCertificate = viewModel::resetCertificate
+                    )
+                }
+            }
             FloatingBottomBar(currentTab = activeTab, onTabSelected = onTabSelected)
+        }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp, start = 16.dp, end = 16.dp)
+        ) { snackbarData ->
+            Snackbar(
+                snackbarData = snackbarData,
+                containerColor = AirShipColors.SecondaryCardBackground,
+                contentColor = AirShipColors.TextPrimary,
+                actionColor = AirShipColors.AccentCyan,
+                shape = RoundedCornerShape(14.dp)
+            )
         }
     }
 }
