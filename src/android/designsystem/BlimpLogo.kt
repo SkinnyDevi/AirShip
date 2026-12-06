@@ -3,8 +3,6 @@ package com.airship.designsystem
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -28,7 +26,7 @@ fun BlimpLogo(
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            imageVector = Icons.Rounded.Send,
+            imageVector = AirShipIcon,
             contentDescription = "AirShip Blimp Logo",
             tint = AirShipColors.AccentCyan,
             modifier = Modifier.size(size * BlimpLogoMetrics.GlyphScaleFactor)

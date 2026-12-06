@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -58,7 +57,7 @@ enum class AppNavigationTab(
     val title: String,
     val icon: ImageVector
 ) {
-    Transfer("Transfer", Icons.Rounded.Send),
+    Transfer("Transfer", AirShipIcon),
     TrustList("Social", Icons.Rounded.Group),
     Settings("Settings", Icons.Rounded.Settings)
 }
