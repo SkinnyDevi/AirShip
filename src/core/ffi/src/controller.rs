@@ -3,8 +3,9 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use airship_crypto::device_identity_store::DeviceIdentityStore;
 use airship_crypto::identity::PersistentDeviceIdentity;
-use airship_crypto::identity_store::{DeviceIdentityStore, FileDeviceIdentityStore};
+use airship_crypto::identity_store::FileDeviceIdentityStore;
 use airship_domain::constants::{HTTP_STATUS_ACCEPTED_PENDING, HTTP_STATUS_OK, TrustLevel};
 use airship_domain::peer_entity::PeerEntity;
 use airship_network::network_interfaces::PackageReceiver;

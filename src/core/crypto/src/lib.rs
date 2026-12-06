@@ -1,6 +1,7 @@
 //! Cryptographic keypair generation, X.509 certificate pinning, and TLS 1.3 configurations.
 
 pub mod constants;
+pub mod device_identity_store;
 pub mod generator;
 pub mod identity;
 pub mod identity_store;
@@ -16,11 +17,12 @@ mod tests {
         bytebuffer::ByteBuffer, constants::ED25519_PUBLIC_KEY_LENGTH, errors::AirShipError,
     };
 
+    use crate::device_identity_store::DeviceIdentityStore;
     use crate::generator::{
         CertificateValidator, Ed25519IdentityGenerator, IdentityKeyGenerator,
         MockCertificateValidator, MockIdentityKeyGenerator,
     };
-    use crate::identity_store::{DeviceIdentityStore, FileDeviceIdentityStore};
+    use crate::identity_store::FileDeviceIdentityStore;
 
     #[test]
     fn test_mock_key_generation() -> Result<(), AirShipError> {
@@ -53,7 +55,10 @@ mod tests {
     fn test_ed25519_generation_and_file_persistence() -> Result<(), AirShipError> {
         let generator = Ed25519IdentityGenerator::new();
         let first_key = generator.generate_persistent_identity("Ignored")?;
-        assert_eq!(first_key.public_key_bytes().len(), ED25519_PUBLIC_KEY_LENGTH);
+        assert_eq!(
+            first_key.public_key_bytes().len(),
+            ED25519_PUBLIC_KEY_LENGTH
+        );
         assert!(first_key.derived_peer_id().as_str().starts_with("USER_"));
         assert_eq!(first_key.derived_peer_id().as_str().len(), 13);
 

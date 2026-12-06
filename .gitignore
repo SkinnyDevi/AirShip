@@ -16,6 +16,8 @@ DerivedData/
 *.xcuserdatad
 xcuserdata/
 *.orig.*
+AirShipCoreFFI.xcframework
+src/ios/CoreBridge/Generated
 
 # Android / Gradle / Kotlin
 .gradle/
