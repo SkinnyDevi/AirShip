@@ -5,7 +5,9 @@ import androidx.lifecycle.viewModelScope
 import com.airship.corebridge.AirShipCoreBridge
 import com.airship.corebridge.BridgeResult
 import com.airship.corebridge.IncomingPackageBridgeModel
+import com.airship.corebridge.IncomingPackageEvent
 import com.airship.corebridge.PeerBridgeModel
+import com.airship.corebridge.TransferCancellationConstants
 import com.airship.designsystem.TransferModeOption
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,7 +42,8 @@ data class ReceiveUiState(
     val activePackageId: String? = null,
     val senderAlias: String? = null,
     val savedItems: List<ReceivedItem> = emptyList(),
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val cancellationAlertMessage: String? = null
 )
 
 class ReceiveViewModel(
@@ -63,8 +66,8 @@ class ReceiveViewModel(
             }
         }
         viewModelScope.launch {
-            coreBridge.observeIncomingPackages().collect { incomingOffer ->
-                handleIncomingOffer(incomingOffer)
+            coreBridge.observeIncomingPackageEvents().collect { incomingEvent ->
+                handleIncomingPackageEvent(incomingEvent)
             }
         }
     }
@@ -137,6 +140,33 @@ class ReceiveViewModel(
         }
     }
 
+    fun dismissCancellationAlert() {
+        _uiState.update { it.copy(cancellationAlertMessage = null) }
+    }
+
+    private fun handleIncomingPackageEvent(event: IncomingPackageEvent) {
+        when (event) {
+            is IncomingPackageEvent.OfferReceived -> handleIncomingOffer(event.offer)
+            is IncomingPackageEvent.CancelledBySender -> handleSenderCancellation(event.packageId)
+        }
+    }
+
+    private fun handleSenderCancellation(packageId: String) {
+        val currentState = _uiState.value
+        if (currentState.activePackageId != packageId) return
+        if (currentState.screenStatus is ReceiveScreenStatus.Completed) return
+        _uiState.update {
+            it.copy(
+                screenStatus = ReceiveScreenStatus.Waiting,
+                activePackageId = null,
+                senderAlias = null,
+                savedItems = emptyList(),
+                errorMessage = null,
+                cancellationAlertMessage = TransferCancellationConstants.ReceiverCancelledBySenderAlert
+            )
+        }
+    }
+
     private fun handleIncomingOffer(offer: IncomingPackageBridgeModel) {
         val mappedItems = offer.items.map { item ->
             ReceivedItem(
@@ -152,7 +182,8 @@ class ReceiveViewModel(
                 screenStatus = ReceiveScreenStatus.PackageReceived(mappedItems),
                 activePackageId = offer.packageId,
                 senderAlias = offer.senderAlias,
-                errorMessage = null
+                errorMessage = null,
+                cancellationAlertMessage = null
             )
         }
     }

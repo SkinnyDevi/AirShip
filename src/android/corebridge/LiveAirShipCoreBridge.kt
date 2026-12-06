@@ -37,11 +37,17 @@ private sealed class IncomingDecision {
     ) : IncomingDecision()
 
     data object Decline : IncomingDecision()
+    data class CancelledBySender(val reason: String) : IncomingDecision()
 }
 
 private data class ActiveIncomingOffer(
     val manifest: WirePackageManifest,
     val decisionDeferred: CompletableDeferred<IncomingDecision>
+)
+
+private data class ActiveOutgoingTransfer(
+    val socket: Socket,
+    val output: DataOutputStream
 )
 
 private fun loadOrCreateLocalIdentity(context: Context): Triple<String, String, String> {
@@ -136,12 +142,16 @@ class LiveAirShipCoreBridge(
     private var nsdDiscovery = NsdPeerDiscovery(appContext, localUserNameId, localDisplayAlias, localFingerprint)
     private val storedPeersFlow = MutableStateFlow<Map<String, PeerBridgeModel>>(emptyMap())
     private val incomingPackagesFlow = MutableSharedFlow<IncomingPackageBridgeModel>(extraBufferCapacity = 4)
+    private val incomingEventsFlow = MutableSharedFlow<IncomingPackageEvent>(extraBufferCapacity = 8)
 
     @Volatile
     private var serverSocket: ServerSocket? = null
 
     @Volatile
     private var activeOffer: ActiveIncomingOffer? = null
+
+    @Volatile
+    private var activeOutgoing: ActiveOutgoingTransfer? = null
 
     override fun getLocalUserNameId(): String = localUserNameId
 
@@ -184,6 +194,9 @@ class LiveAirShipCoreBridge(
 
     override fun observeIncomingPackages(): Flow<IncomingPackageBridgeModel> =
         incomingPackagesFlow.asSharedFlow()
+
+    override fun observeIncomingPackageEvents(): Flow<IncomingPackageEvent> =
+        incomingEventsFlow.asSharedFlow()
 
     override suspend fun listPeers(): BridgeResult<List<PeerBridgeModel>> {
         val merged = mergePeerLists(nsdDiscovery.discoveredPeers.value.map { it.peer }, storedPeersFlow.value)
@@ -258,6 +271,19 @@ class LiveAirShipCoreBridge(
         }
     }
 
+    override suspend fun cancelOutgoingTransfer(): BridgeResult<Unit> = withContext(Dispatchers.IO) {
+        val outgoing = activeOutgoing ?: return@withContext BridgeResult.Success(Unit)
+        activeOutgoing = null
+        runCatching {
+            encodeReasonFrame(
+                WireFrameType.TransferError,
+                TransferCancellationConstants.WireCancelledBySenderMessage
+            ).writeTo(outgoing.output)
+        }
+        runCatching { outgoing.socket.close() }
+        BridgeResult.Success(Unit)
+    }
+
     override suspend fun acceptIncomingPackage(
         packageId: String,
         itemIds: List<String>
@@ -321,26 +347,66 @@ class LiveAirShipCoreBridge(
 
         val decisionDeferred = CompletableDeferred<IncomingDecision>()
         activeOffer = ActiveIncomingOffer(manifest, decisionDeferred)
-        incomingPackagesFlow.emit(
-            IncomingPackageBridgeModel(
-                packageId = manifest.packageId,
-                senderAlias = manifest.senderAlias,
-                items = manifest.items.map { item ->
-                    IncomingItemBridgeModel(item.id, item.name, item.byteSize, item.mimeType, item.isTextSnippet)
-                }
-            )
+        val offerModel = IncomingPackageBridgeModel(
+            packageId = manifest.packageId,
+            senderAlias = manifest.senderAlias,
+            items = manifest.items.map { item ->
+                IncomingItemBridgeModel(item.id, item.name, item.byteSize, item.mimeType, item.isTextSnippet)
+            }
         )
+        incomingPackagesFlow.emit(offerModel)
+        incomingEventsFlow.emit(IncomingPackageEvent.OfferReceived(offerModel))
 
-        when (val decision = decisionDeferred.await()) {
+        val watcherJob = launchSenderCancellationWatcher(input, decisionDeferred)
+        val decision = decisionDeferred.await()
+        watcherJob.cancel()
+        handleIncomingDecision(manifest, decision, input, output)
+        activeOffer = null
+    }
+
+    private fun launchSenderCancellationWatcher(
+        input: DataInputStream,
+        decisionDeferred: CompletableDeferred<IncomingDecision>
+    ) = scope.launch {
+        runCatching {
+            while (!decisionDeferred.isCompleted) {
+                val frame = WireFrame.readFrom(input)
+                if (frame.frameType == WireFrameType.TransferError) {
+                    val reason = decodeReasonMessage(frame)
+                        .ifBlank { TransferCancellationConstants.WireCancelledBySenderMessage }
+                    decisionDeferred.complete(IncomingDecision.CancelledBySender(reason))
+                    return@launch
+                }
+            }
+        }.onFailure {
+            if (!decisionDeferred.isCompleted) {
+                decisionDeferred.complete(
+                    IncomingDecision.CancelledBySender(TransferCancellationConstants.WireCancelledBySenderMessage)
+                )
+            }
+        }
+    }
+
+    private suspend fun handleIncomingDecision(
+        manifest: WirePackageManifest,
+        decision: IncomingDecision,
+        input: DataInputStream,
+        output: DataOutputStream
+    ) {
+        when (decision) {
             is IncomingDecision.Decline -> {
                 encodeReasonFrame(WireFrameType.TransferRejected, "Declined by user").writeTo(output)
+            }
+            is IncomingDecision.CancelledBySender -> {
+                incomingEventsFlow.emit(
+                    IncomingPackageEvent.CancelledBySender(manifest.packageId, decision.reason)
+                )
             }
             is IncomingDecision.Accept -> {
                 val result = receiveAcceptedItems(manifest, decision.itemIds, input, output)
                 decision.resultDeferred.complete(result)
             }
         }
-        activeOffer = null
     }
 
     private fun receiveAcceptedItems(
@@ -436,9 +502,15 @@ class LiveAirShipCoreBridge(
             socket.soTimeout = AirShipProtocolConstants.SocketTimeoutMillis
             val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
             val output = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
-
-            encodeManifestOfferFrame(manifest).writeTo(output)
-            driveOutgoingExchange(wireItems.associateBy { it.id }, preparedPayloads, input, output)
+            activeOutgoing = ActiveOutgoingTransfer(socket, output)
+            try {
+                encodeManifestOfferFrame(manifest).writeTo(output)
+                driveOutgoingExchange(wireItems.associateBy { it.id }, preparedPayloads, input, output)
+            } finally {
+                if (activeOutgoing?.socket === socket) {
+                    activeOutgoing = null
+                }
+            }
         }
     }
 

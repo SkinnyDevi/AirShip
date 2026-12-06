@@ -1,7 +1,11 @@
 package com.airship
 
+import com.airship.corebridge.IncomingItemBridgeModel
+import com.airship.corebridge.IncomingPackageBridgeModel
+import com.airship.corebridge.IncomingPackageEvent
 import com.airship.corebridge.MockCoreBridge
 import com.airship.corebridge.PeerBridgeModel
+import com.airship.corebridge.TransferCancellationConstants
 import com.airship.designsystem.AppNavigationTab
 import com.airship.designsystem.AppearanceMode
 import com.airship.designsystem.ResolvedAppearanceScheme
@@ -264,5 +268,49 @@ class AirShipViewModelTest {
         settingsViewModel.deleteLocalAccount()
         assertTrue(settingsViewModel.uiState.value.certificateFingerprint != previousFingerprint)
         assertEquals("", settingsViewModel.uiState.value.profile.email)
+    }
+
+    // -------------------------------------------------------------------------
+    // Transfer Cancellation: Sender -> Receiver Flow
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun testSenderCancellationResetsReceiverAndShowsAlert() = runTest {
+        val receiveViewModel = ReceiveViewModel(mockBridge)
+        receiveViewModel.startObserving()
+
+        val offer = IncomingPackageBridgeModel(
+            packageId = "pkg_cancel_1",
+            senderAlias = "Felix iPhone",
+            items = listOf(IncomingItemBridgeModel("item_1", "photo.jpg", 2048L, "image/jpeg"))
+        )
+        mockBridge.emitIncomingEvent(IncomingPackageEvent.OfferReceived(offer))
+        assertTrue(receiveViewModel.uiState.value.screenStatus is ReceiveScreenStatus.PackageReceived)
+
+        mockBridge.emitIncomingEvent(
+            IncomingPackageEvent.CancelledBySender(
+                packageId = "pkg_cancel_1",
+                reason = TransferCancellationConstants.WireCancelledBySenderMessage
+            )
+        )
+        assertEquals(ReceiveScreenStatus.Waiting, receiveViewModel.uiState.value.screenStatus)
+        assertEquals(null, receiveViewModel.uiState.value.activePackageId)
+        assertEquals(
+            TransferCancellationConstants.ReceiverCancelledBySenderAlert,
+            receiveViewModel.uiState.value.cancellationAlertMessage
+        )
+
+        receiveViewModel.dismissCancellationAlert()
+        assertEquals(null, receiveViewModel.uiState.value.cancellationAlertMessage)
+    }
+
+    @Test
+    fun testSendViewModelCancelActiveTransferInvokesBridge() = runTest {
+        val sendViewModel = SendViewModel(mockBridge)
+        sendViewModel.addPhoto("sample.png", 1024L)
+        sendViewModel.cancelActiveTransfer()
+
+        assertEquals(1, mockBridge.cancelOutgoingTransferCallCount)
+        assertEquals(SendTransferStatus.Staged, sendViewModel.uiState.value.transferStatus)
     }
 }

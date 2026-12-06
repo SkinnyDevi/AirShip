@@ -19,6 +19,11 @@ internal object AirShipProtocolConstants {
     const val TxtVersionKey = "ver"
 }
 
+object TransferCancellationConstants {
+    const val WireCancelledBySenderMessage = "Transfer cancelled by sender"
+    const val ReceiverCancelledBySenderAlert = "The transfer was cancelled by the sender."
+}
+
 internal enum class WireFrameType(val rawByte: Int) {
     ManifestOffer(0x01),
     ManifestPending(0x02),
@@ -169,4 +174,11 @@ internal fun encodeItemCompleteFrame(itemId: String): WireFrame {
 internal fun encodeReasonFrame(frameType: WireFrameType, reason: String): WireFrame {
     val json = JSONObject().put("reason", reason)
     return WireFrame(frameType, json.toString().toByteArray(Charsets.UTF_8))
+}
+
+internal fun decodeReasonMessage(frame: WireFrame): String {
+    if (frame.payloadBytes.isEmpty()) return ""
+    return runCatching {
+        JSONObject(String(frame.payloadBytes, Charsets.UTF_8)).optString("reason", "")
+    }.getOrDefault("")
 }

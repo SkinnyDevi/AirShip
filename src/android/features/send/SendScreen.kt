@@ -190,13 +190,18 @@ fun SendScreen(
                 isRefreshingPeers = uiState.isRefreshingPeers,
                 onRefreshPeers = viewModel::refreshNearbyPeers,
                 onSelectPeer = viewModel::dispatchPackage,
+                onCancelTransfer = viewModel::cancelActiveTransfer,
                 onDismissError = viewModel::dismissTransferError,
                 onCompleteDone = {
                     viewModel.finishCompletedTransfer()
                     isPeerSelectorVisible = false
                 },
                 onBack = {
-                    viewModel.dismissTransferError()
+                    if (uiState.transferStatus == SendTransferStatus.Sending) {
+                        viewModel.cancelActiveTransfer()
+                    } else {
+                        viewModel.dismissTransferError()
+                    }
                     isPeerSelectorVisible = false
                 },
                 modifier = modifier

@@ -58,6 +58,11 @@ data class IncomingPackageBridgeModel(
     val items: List<IncomingItemBridgeModel>
 )
 
+sealed class IncomingPackageEvent {
+    data class OfferReceived(val offer: IncomingPackageBridgeModel) : IncomingPackageEvent()
+    data class CancelledBySender(val packageId: String, val reason: String) : IncomingPackageEvent()
+}
+
 sealed class BridgeResult<out T> {
     data class Success<T>(val value: T) : BridgeResult<T>()
     data class Failure(val message: String) : BridgeResult<Nothing>()
@@ -75,6 +80,7 @@ interface AirShipCoreBridge {
     suspend fun refreshDiscovery(): BridgeResult<Unit>
     fun observePeers(): Flow<List<PeerBridgeModel>>
     fun observeIncomingPackages(): Flow<IncomingPackageBridgeModel>
+    fun observeIncomingPackageEvents(): Flow<IncomingPackageEvent>
     suspend fun listPeers(): BridgeResult<List<PeerBridgeModel>>
     suspend fun setPeerTrust(peerIdentifier: String, isTrusted: Boolean): BridgeResult<Unit>
     suspend fun addPeer(identifier: String, alias: String, fingerprintHex: String, isTrusted: Boolean): BridgeResult<Unit>
@@ -85,6 +91,7 @@ interface AirShipCoreBridge {
         targetPeerId: String,
         items: List<OutgoingAttachmentBridgeModel>
     ): BridgeResult<Unit>
+    suspend fun cancelOutgoingTransfer(): BridgeResult<Unit>
     suspend fun acceptIncomingPackage(
         packageId: String,
         itemIds: List<String>
@@ -104,6 +111,16 @@ class MockCoreBridge(
 
     private val peerStateFlow = MutableStateFlow(initialPeers)
     private val incomingPackagesFlow = MutableSharedFlow<IncomingPackageBridgeModel>(extraBufferCapacity = 4)
+    private val incomingEventsFlow = MutableSharedFlow<IncomingPackageEvent>(extraBufferCapacity = 8)
+    var cancelOutgoingTransferCallCount: Int = 0
+        private set
+
+    fun emitIncomingEvent(event: IncomingPackageEvent) {
+        if (event is IncomingPackageEvent.OfferReceived) {
+            incomingPackagesFlow.tryEmit(event.offer)
+        }
+        incomingEventsFlow.tryEmit(event)
+    }
 
     override fun getLocalUserNameId(): String = localUserNameId
 
@@ -118,6 +135,8 @@ class MockCoreBridge(
     override fun observePeers(): Flow<List<PeerBridgeModel>> = peerStateFlow.asStateFlow()
 
     override fun observeIncomingPackages(): Flow<IncomingPackageBridgeModel> = incomingPackagesFlow.asSharedFlow()
+
+    override fun observeIncomingPackageEvents(): Flow<IncomingPackageEvent> = incomingEventsFlow.asSharedFlow()
 
     override suspend fun listPeers(): BridgeResult<List<PeerBridgeModel>> {
         return BridgeResult.Success(peerStateFlow.value)
@@ -162,6 +181,11 @@ class MockCoreBridge(
         targetPeerId: String,
         items: List<OutgoingAttachmentBridgeModel>
     ): BridgeResult<Unit> = BridgeResult.Success(Unit)
+
+    override suspend fun cancelOutgoingTransfer(): BridgeResult<Unit> {
+        cancelOutgoingTransferCallCount += 1
+        return BridgeResult.Success(Unit)
+    }
 
     override suspend fun acceptIncomingPackage(
         packageId: String,

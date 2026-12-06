@@ -27,12 +27,14 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TextSnippet
+import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -48,6 +50,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -554,8 +557,49 @@ private fun CompletedState(
 }
 
 // -----------------------------------------------------------------------------
-// 4. Root Receive Screen
+// 4. Sender Cancellation Dialog & Root Receive Screen
 // -----------------------------------------------------------------------------
+
+@Composable
+private fun SenderCancellationDialog(
+    message: String,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = AirShipColors.SecondaryCardBackground,
+        title = {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Cancel,
+                    contentDescription = null,
+                    tint = AirShipColors.DestructiveRed,
+                    modifier = Modifier.size(26.dp)
+                )
+                Text(
+                    text = "Transfer Cancelled",
+                    color = AirShipColors.TextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        text = {
+            Text(
+                text = message,
+                color = AirShipColors.TextSecondary
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = "OK", color = AirShipColors.AccentCyan, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    )
+}
 
 @Composable
 fun ReceiveScreen(
@@ -592,6 +636,14 @@ fun ReceiveScreen(
             message = error,
             actionLabel = "OK",
             duration = SnackbarDuration.Short
+        )
+    }
+
+    val cancellationAlert = uiState.cancellationAlertMessage
+    if (cancellationAlert != null) {
+        SenderCancellationDialog(
+            message = cancellationAlert,
+            onDismiss = viewModel::dismissCancellationAlert
         )
     }
 

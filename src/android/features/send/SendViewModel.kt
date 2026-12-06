@@ -86,6 +86,7 @@ class SendViewModel(
     val uiState: StateFlow<SendUiState> = _uiState.asStateFlow()
 
     private var isObservingPeers = false
+    private var isCancellingActiveTransfer = false
 
     fun startObservingPeers() {
         if (isObservingPeers) return
@@ -171,15 +172,32 @@ class SendViewModel(
     fun dispatchPackage(targetPeerId: String) {
         val itemsToSend = _uiState.value.stagedItems
         if (itemsToSend.isEmpty()) return
+        isCancellingActiveTransfer = false
         _uiState.update { it.copy(transferStatus = SendTransferStatus.Sending) }
 
         viewModelScope.launch {
             val payloadModels = itemsToSend.map { it.toOutgoingBridgeModel() }
-            val nextStatus = when (val result = coreBridge.sendPackage(targetPeerId, payloadModels)) {
+            val result = coreBridge.sendPackage(targetPeerId, payloadModels)
+            if (isCancellingActiveTransfer) {
+                isCancellingActiveTransfer = false
+                return@launch
+            }
+            val nextStatus = when (result) {
                 is BridgeResult.Success -> SendTransferStatus.Completed
                 is BridgeResult.Failure -> SendTransferStatus.Error(result.message)
             }
             _uiState.update { it.copy(transferStatus = nextStatus) }
+        }
+    }
+
+    fun cancelActiveTransfer() {
+        isCancellingActiveTransfer = true
+        viewModelScope.launch {
+            coreBridge.cancelOutgoingTransfer()
+            _uiState.update { currentState ->
+                val nextStatus = if (currentState.stagedItems.isEmpty()) SendTransferStatus.Empty else SendTransferStatus.Staged
+                currentState.copy(transferStatus = nextStatus)
+            }
         }
     }
 
