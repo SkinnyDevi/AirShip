@@ -1,5 +1,8 @@
 # AirShip Root .gitignore
 
+# Ignore the GoogleService-Info.plist file, which contains sensitive information for Firebase configuration.
+GoogleService-Info.plist 
+
 # Rust / Cargo
 /target/
 **/*.rs.bk

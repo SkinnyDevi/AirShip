@@ -7,12 +7,21 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		815CD2FD30C58B0400E4E553 /* FirebaseAppCheck in Frameworks */ = {isa = PBXBuildFile; productRef = 815CD2FC30C58B0400E4E553 /* FirebaseAppCheck */; };
+		815CD2FF30C58B0400E4E553 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 815CD2FE30C58B0400E4E553 /* FirebaseAuth */; };
+		815CD30130C58B0400E4E553 /* FirebaseAuthCombine-Community in Frameworks */ = {isa = PBXBuildFile; productRef = 815CD30030C58B0400E4E553 /* FirebaseAuthCombine-Community */; };
+		815CD30330C58B0400E4E553 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 815CD30230C58B0400E4E553 /* FirebaseCore */; };
+		815CD30530C58B0400E4E553 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = 815CD30430C58B0400E4E553 /* FirebaseFirestore */; };
+		815CD30730C58B0400E4E553 /* FirebaseInstallations in Frameworks */ = {isa = PBXBuildFile; productRef = 815CD30630C58B0400E4E553 /* FirebaseInstallations */; };
+		815CD30930C58B0400E4E553 /* FirebaseRemoteConfig in Frameworks */ = {isa = PBXBuildFile; productRef = 815CD30830C58B0400E4E553 /* FirebaseRemoteConfig */; };
+		815CD30D30C58CB500E4E553 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 815CD30C30C58CB500E4E553 /* GoogleService-Info.plist */; };
 		A10000010000000000000001 /* AirShipApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000001 /* AirShipApp.swift */; };
 		A10000010000000000000002 /* AirShipKit in Frameworks */ = {isa = PBXBuildFile; productRef = A10000090000000000000001 /* AirShipKit */; };
 		A10000010000000000000003 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000004 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		815CD30C30C58CB500E4E553 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
 		A10000020000000000000001 /* AirShipApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirShipApp.swift; sourceTree = "<group>"; };
 		A10000020000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A10000020000000000000003 /* AirShip.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AirShip.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -24,7 +33,14 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				815CD2FD30C58B0400E4E553 /* FirebaseAppCheck in Frameworks */,
+				815CD30730C58B0400E4E553 /* FirebaseInstallations in Frameworks */,
+				815CD30330C58B0400E4E553 /* FirebaseCore in Frameworks */,
+				815CD2FF30C58B0400E4E553 /* FirebaseAuth in Frameworks */,
 				A10000010000000000000002 /* AirShipKit in Frameworks */,
+				815CD30130C58B0400E4E553 /* FirebaseAuthCombine-Community in Frameworks */,
+				815CD30530C58B0400E4E553 /* FirebaseFirestore in Frameworks */,
+				815CD30930C58B0400E4E553 /* FirebaseRemoteConfig in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -37,6 +53,7 @@
 				A10000020000000000000001 /* AirShipApp.swift */,
 				A10000020000000000000002 /* Info.plist */,
 				A10000020000000000000004 /* Assets.xcassets */,
+				815CD30C30C58CB500E4E553 /* GoogleService-Info.plist */,
 				A10000040000000000000002 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -67,6 +84,13 @@
 			name = AirShip;
 			packageProductDependencies = (
 				A10000090000000000000001 /* AirShipKit */,
+				815CD2FC30C58B0400E4E553 /* FirebaseAppCheck */,
+				815CD2FE30C58B0400E4E553 /* FirebaseAuth */,
+				815CD30030C58B0400E4E553 /* FirebaseAuthCombine-Community */,
+				815CD30230C58B0400E4E553 /* FirebaseCore */,
+				815CD30430C58B0400E4E553 /* FirebaseFirestore */,
+				815CD30630C58B0400E4E553 /* FirebaseInstallations */,
+				815CD30830C58B0400E4E553 /* FirebaseRemoteConfig */,
 			);
 			productName = AirShip;
 			productReference = A10000020000000000000003 /* AirShip.app */;
@@ -98,6 +122,7 @@
 			mainGroup = A10000040000000000000001;
 			packageReferences = (
 				A100000A0000000000000001 /* XCLocalSwiftPackageReference "." */,
+				815CD2FB30C58B0400E4E553 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
 			);
 			productRefGroup = A10000040000000000000002 /* Products */;
 			projectDirPath = "";
@@ -114,6 +139,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000010000000000000003 /* Assets.xcassets in Resources */,
+				815CD30D30C58CB500E4E553 /* GoogleService-Info.plist in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -264,7 +290,53 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		815CD2FB30C58B0400E4E553 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/firebase/firebase-ios-sdk";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 13.2.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
+		815CD2FC30C58B0400E4E553 /* FirebaseAppCheck */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 815CD2FB30C58B0400E4E553 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAppCheck;
+		};
+		815CD2FE30C58B0400E4E553 /* FirebaseAuth */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 815CD2FB30C58B0400E4E553 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAuth;
+		};
+		815CD30030C58B0400E4E553 /* FirebaseAuthCombine-Community */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 815CD2FB30C58B0400E4E553 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = "FirebaseAuthCombine-Community";
+		};
+		815CD30230C58B0400E4E553 /* FirebaseCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 815CD2FB30C58B0400E4E553 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseCore;
+		};
+		815CD30430C58B0400E4E553 /* FirebaseFirestore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 815CD2FB30C58B0400E4E553 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseFirestore;
+		};
+		815CD30630C58B0400E4E553 /* FirebaseInstallations */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 815CD2FB30C58B0400E4E553 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseInstallations;
+		};
+		815CD30830C58B0400E4E553 /* FirebaseRemoteConfig */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 815CD2FB30C58B0400E4E553 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseRemoteConfig;
+		};
 		A10000090000000000000001 /* AirShipKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = A100000A0000000000000001 /* XCLocalSwiftPackageReference "." */;

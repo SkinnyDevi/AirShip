@@ -1,4 +1,5 @@
 import AirShipKit
+import FirebaseCore
 import SwiftUI
 
 @main
@@ -15,6 +16,8 @@ public struct AirShipApp: App {
 	@State private var activeTab: NavigationTab = .transfer
 
 	public init() {
+		FirebaseApp.configure()
+
 		let bridge = LiveAirShipCoreBridge()
 		self.coreBridge = bridge
 
