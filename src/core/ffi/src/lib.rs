@@ -1,5 +1,7 @@
 //! Thin UniFFI boundary exposing thread-safe controllers and callbacks to Swift and Kotlin.
 
+uniffi::setup_scaffolding!();
+
 pub mod controller;
 pub mod data_models;
 
@@ -9,42 +11,245 @@ pub mod data_models;
 
 #[cfg(test)]
 mod tests {
-    use airship_primitives::errors::AirShipError;
+    use std::path::PathBuf;
+    use std::sync::{Arc, Mutex, mpsc};
+    use std::thread;
+    use std::time::Duration;
 
     use crate::controller::AirShipCoreController;
+    use crate::data_models::{
+        FfiAirShipError, FfiIncomingEventCallback, FfiIncomingPackageEvent,
+        FfiOutgoingPayloadSource, FfiOutgoingTransferItem, FfiTransferDecision,
+        FfiTransferProgressCallback, FfiTransferProgressPhase,
+    };
+
+    struct TestIncomingEventCallback {
+        event_tx: mpsc::Sender<FfiIncomingPackageEvent>,
+    }
+
+    impl FfiIncomingEventCallback for TestIncomingEventCallback {
+        fn on_event(&self, event: FfiIncomingPackageEvent) {
+            let _ = self.event_tx.send(event);
+        }
+    }
+
+    struct TestProgressCallback {
+        phases: Arc<Mutex<Vec<FfiTransferProgressPhase>>>,
+    }
+
+    impl FfiTransferProgressCallback for TestProgressCallback {
+        fn on_progress(&self, phase: FfiTransferProgressPhase) {
+            if let Ok(mut guard) = self.phases.lock() {
+                guard.push(phase);
+            }
+        }
+    }
+
+    fn unique_test_dir(label: &str) -> PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "airship_ffi_test_{label}_{}_{}",
+            std::process::id(),
+            uuid::Uuid::new_v4().simple()
+        ));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).expect("temp dir should be created");
+        path
+    }
 
     #[test]
-    fn test_controller_initialization_and_identity() -> Result<(), AirShipError> {
-        let controller = AirShipCoreController::new("DEV_USER")?;
-        assert_eq!(controller.get_local_user_name_id(), "USER_DEV_USER");
-        assert_eq!(controller.get_local_fingerprint().len(), 64);
-        assert!(!controller.is_broadcasting());
+    fn test_controller_persistent_identity_and_alias() -> Result<(), FfiAirShipError> {
+        let storage_dir = unique_test_dir("identity");
+        let downloads_dir = storage_dir.join("Received");
+        let controller = AirShipCoreController::new(
+            storage_dir.to_string_lossy().to_string(),
+            downloads_dir.to_string_lossy().to_string(),
+            "My Device".to_string(),
+        )?;
+        let initial_id = controller.get_local_user_name_id()?;
+        assert!(initial_id.starts_with("USER_"));
+        assert_eq!(controller.get_local_fingerprint()?.len(), 64);
+        assert_eq!(controller.get_local_display_alias()?, "My Device");
 
-        controller.start_broadcasting_presence()?;
-        assert!(controller.is_broadcasting());
+        let renamed = controller.update_local_alias("Updated Mac".to_string())?;
+        assert_eq!(renamed.display_alias, "Updated Mac");
+        assert_eq!(renamed.user_name_id, initial_id);
 
-        controller.stop_broadcasting_presence()?;
-        assert!(!controller.is_broadcasting());
+        let reloaded = AirShipCoreController::new(
+            storage_dir.to_string_lossy().to_string(),
+            downloads_dir.to_string_lossy().to_string(),
+            "Ignored Default".to_string(),
+        )?;
+        assert_eq!(reloaded.get_local_user_name_id()?, initial_id);
+        assert_eq!(reloaded.get_local_display_alias()?, "Updated Mac");
+
+        let reset = reloaded.reset_local_identity("Fallback".to_string())?;
+        assert_ne!(reset.user_name_id, initial_id);
+        assert_eq!(reset.display_alias, "Updated Mac");
+
+        let _ = std::fs::remove_dir_all(&storage_dir);
         Ok(())
     }
 
     #[test]
-    fn test_controller_peer_management() -> Result<(), AirShipError> {
-        let controller = AirShipCoreController::new("DEV_USER")?;
+    fn test_controller_peer_persistence_and_trust_evaluation() -> Result<(), FfiAirShipError> {
+        let storage_dir = unique_test_dir("peers");
+        let downloads_dir = storage_dir.join("Received");
+        let controller = AirShipCoreController::new(
+            storage_dir.to_string_lossy().to_string(),
+            downloads_dir.to_string_lossy().to_string(),
+            "Host".to_string(),
+        )?;
         let test_fingerprint = "1".repeat(64);
-        controller.add_peer("USER_REMOTE", "Remote User", &test_fingerprint, false)?;
+        controller.add_peer(
+            "USER_REMOTE".to_string(),
+            "Remote User".to_string(),
+            test_fingerprint.clone(),
+            false,
+        )?;
 
-        let peers = controller.list_all_peers()?;
-        assert_eq!(peers.len(), 1);
-        assert_eq!(peers[0].is_trusted, false);
+        assert_eq!(
+            controller.evaluate_sender_trust(
+                "USER_REMOTE".to_string(),
+                test_fingerprint.clone(),
+                true
+            )?,
+            FfiTransferDecision::RequireManualApproval { status_code: 202 }
+        );
 
-        controller.set_peer_trust_status("USER_REMOTE", true)?;
-        let updated_peers = controller.list_all_peers()?;
-        assert_eq!(updated_peers[0].is_trusted, true);
+        controller.set_peer_trust_status("USER_REMOTE".to_string(), true)?;
+        assert_eq!(
+            controller.evaluate_sender_trust(
+                "USER_REMOTE".to_string(),
+                test_fingerprint.clone(),
+                false
+            )?,
+            FfiTransferDecision::RequireManualApproval { status_code: 202 }
+        );
+        assert_eq!(
+            controller.evaluate_sender_trust(
+                "USER_REMOTE".to_string(),
+                test_fingerprint.clone(),
+                true
+            )?,
+            FfiTransferDecision::AutoDownloadDirectly { status_code: 200 }
+        );
+        assert_eq!(
+            controller.evaluate_sender_trust(
+                "USER_REMOTE".to_string(),
+                "2".repeat(64),
+                true
+            )?,
+            FfiTransferDecision::RequireManualApproval { status_code: 202 }
+        );
 
-        let removed = controller.remove_peer("USER_REMOTE")?;
-        assert!(removed);
+        assert!(controller.remove_peer("USER_REMOTE".to_string())?);
         assert_eq!(controller.list_all_peers()?.len(), 0);
+        let _ = std::fs::remove_dir_all(&storage_dir);
+        Ok(())
+    }
+
+    #[test]
+    fn test_controller_end_to_end_loopback_transfer() -> Result<(), FfiAirShipError> {
+        let sender_storage = unique_test_dir("sender");
+        let receiver_storage = unique_test_dir("receiver");
+        let receiver_downloads = receiver_storage.join("Received");
+        let payload_file = sender_storage.join("hello.txt");
+        std::fs::write(&payload_file, b"AirShip file bytes").expect("write test file");
+
+        let sender = AirShipCoreController::new(
+            sender_storage.to_string_lossy().to_string(),
+            sender_storage.join("Received").to_string_lossy().to_string(),
+            "Sender Device".to_string(),
+        )?;
+        let receiver = AirShipCoreController::new(
+            receiver_storage.to_string_lossy().to_string(),
+            receiver_downloads.to_string_lossy().to_string(),
+            "Receiver Device".to_string(),
+        )?;
+
+        let (event_tx, event_rx) = mpsc::channel();
+        let port = receiver.start_listening(
+            "127.0.0.1".to_string(),
+            0,
+            Box::new(TestIncomingEventCallback { event_tx }),
+        )?;
+        assert!(receiver.is_listening());
+        assert_eq!(receiver.bound_listening_port()?, Some(port));
+
+        let sender_phases = Arc::new(Mutex::new(Vec::new()));
+        let sender_phases_clone = Arc::clone(&sender_phases);
+        let sender_clone = Arc::clone(&sender);
+        let file_path_str = payload_file.to_string_lossy().to_string();
+        let send_handle = thread::spawn(move || {
+            sender_clone.send_package(
+                "127.0.0.1".to_string(),
+                port,
+                vec![
+                    FfiOutgoingTransferItem {
+                        id: "item_1".to_string(),
+                        name: "hello.txt".to_string(),
+                        byte_size: 18,
+                        mime_type: "text/plain".to_string(),
+                        is_text_snippet: false,
+                        payload_source: FfiOutgoingPayloadSource::FilePath {
+                            path: file_path_str,
+                        },
+                    },
+                    FfiOutgoingTransferItem {
+                        id: "item_2".to_string(),
+                        name: "snippet.txt".to_string(),
+                        byte_size: 9,
+                        mime_type: "text/plain".to_string(),
+                        is_text_snippet: true,
+                        payload_source: FfiOutgoingPayloadSource::TextContent {
+                            text: "Hi there!".to_string(),
+                        },
+                    },
+                ],
+                Box::new(TestProgressCallback {
+                    phases: sender_phases_clone,
+                }),
+            )
+        });
+
+        let offer = match event_rx.recv_timeout(Duration::from_secs(5)) {
+            Ok(FfiIncomingPackageEvent::OfferReceived { offer }) => offer,
+            other => panic!("Expected OfferReceived, got {other:?}"),
+        };
+        assert_eq!(offer.sender_alias, "Sender Device");
+        assert_eq!(offer.items.len(), 2);
+
+        let receiver_phases = Arc::new(Mutex::new(Vec::new()));
+        let downloaded = receiver.download_incoming_items(
+            offer.package_id,
+            vec!["item_1".to_string(), "item_2".to_string()],
+            Box::new(TestProgressCallback {
+                phases: receiver_phases,
+            }),
+        )?;
+        assert_eq!(downloaded.len(), 2);
+        assert_eq!(downloaded[1].text_content.as_deref(), Some("Hi there!"));
+        let saved_path = downloaded[0]
+            .saved_file_path
+            .as_ref()
+            .expect("file path expected");
+        assert_eq!(
+            std::fs::read(saved_path).expect("read saved file"),
+            b"AirShip file bytes"
+        );
+
+        let send_result = send_handle.join().expect("sender thread should join");
+        assert_eq!(send_result, Ok(()));
+        assert!(
+            sender_phases
+                .lock()
+                .expect("lock")
+                .contains(&FfiTransferProgressPhase::Completed)
+        );
+
+        receiver.stop_listening()?;
+        let _ = std::fs::remove_dir_all(&sender_storage);
+        let _ = std::fs::remove_dir_all(&receiver_storage);
         Ok(())
     }
 }

@@ -1,6 +1,7 @@
 //! Embedded persistence interfaces and storage implementations for trusted peers and transfer logs.
 
 pub mod constants;
+pub mod file_storage_engine;
 pub mod storage_engine;
 pub mod store;
 
@@ -15,6 +16,7 @@ mod tests {
 
     use crate::{
         constants::TransferRecord,
+        file_storage_engine::FileStorageEngine,
         storage_engine::InMemoryStorageEngine,
         store::{TransferLogReadStore, TransferLogWriteStore, TrustReadStore, TrustWriteStore},
     };
@@ -71,6 +73,53 @@ mod tests {
             records.first().map(|rec| rec.bytes_transferred()),
             Some(1048576)
         );
+        Ok(())
+    }
+
+    #[test]
+    fn test_file_storage_engine_persists_across_reload() -> Result<(), AirShipError> {
+        let temp_dir = std::env::temp_dir().join(format!(
+            "airship_file_storage_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&temp_dir);
+
+        let engine = FileStorageEngine::open(temp_dir.clone())?;
+        let peer_alice = PeerEntity::new(
+            PeerId::new("USER_ALICE".to_string())?,
+            "Alice".to_string(),
+            CryptoHash::from_hex("a".repeat(64))?,
+            TrustLevel::UntrustedPrompt,
+        );
+        let peer_bob = PeerEntity::new(
+            PeerId::new("USER_BOB".to_string())?,
+            "Bob".to_string(),
+            CryptoHash::from_hex("b".repeat(64))?,
+            TrustLevel::TrustedAutoDownload,
+        );
+        engine.save_peer(peer_bob)?;
+        engine.save_peer(peer_alice)?;
+        engine.update_trust_level(&PeerId::new("USER_ALICE".to_string())?, TrustLevel::TrustedAutoDownload)?;
+        engine.append_transfer_record(TransferRecord::new(
+            "rec_1".to_string(),
+            "pkg_1".to_string(),
+            PeerId::new("USER_ALICE".to_string())?,
+            2048,
+            true,
+        ))?;
+
+        let reopened = FileStorageEngine::open(temp_dir.clone())?;
+        let peers = reopened.list_all_peers()?;
+        assert_eq!(peers.len(), 2);
+        assert_eq!(peers[0].display_alias(), "Alice");
+        assert!(peers[0].is_trusted());
+        assert_eq!(reopened.list_transfer_records()?.len(), 1);
+
+        assert!(reopened.delete_peer(&PeerId::new("USER_BOB".to_string())?)?);
+        let reopened_again = FileStorageEngine::open(temp_dir.clone())?;
+        assert_eq!(reopened_again.list_all_peers()?.len(), 1);
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
         Ok(())
     }
 }

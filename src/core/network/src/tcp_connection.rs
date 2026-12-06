@@ -1,157 +1,117 @@
-use std::{
-    net::TcpStream,
-    sync::{Arc, Mutex},
-    time::Duration,
+use std::io::{ErrorKind, Read};
+use std::net::TcpStream;
+use std::time::Duration;
+
+use airship_primitives::errors::AirShipError;
+
+use crate::constants::{
+    SOCKET_POLL_INTERVAL_MS, STREAM_IO_TIMEOUT_SECONDS, WIRE_HEADER_BYTE_LENGTH,
 };
+use crate::wire_messages::{WireErrorPayload, WireReasonPayload, encode_json_frame};
+use crate::wire_protocol::{WireFrame, WireFrameKind, decode_wire_header};
 
-use airship_domain::manifest::PackageManifest;
-use airship_primitives::{bytebuffer::ByteBuffer, errors::AirShipError};
-
-use crate::{
-    constants::{STREAM_IO_TIMEOUT_SECONDS, TRANSFER_CHUNK_BYTE_SIZE},
-    tcp_receiver::ReceivedTcpPackage,
-    wire_protocol::{WireFrame, WireFrameKind},
-};
-
-pub fn parse_manifest_item_count(payload_bytes: &[u8]) -> Result<usize, AirShipError> {
-    let text_payload =
-        std::str::from_utf8(payload_bytes).map_err(|error| AirShipError::NetworkFailure {
-            message: format!("Invalid UTF-8 manifest offer: {error}"),
-        })?;
-    let trimmed_text = text_payload.trim();
-    if trimmed_text.is_empty() {
-        return Err(AirShipError::EmptyPayload);
-    }
-
-    Ok(trimmed_text.lines().count())
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PollFrameOutcome {
+    Timeout,
+    Eof,
+    Frame(WireFrame),
 }
 
-pub fn encode_manifest_offer(manifest: &PackageManifest) -> Vec<u8> {
-    let mut lines = Vec::with_capacity(manifest.items().len());
-    for item in manifest.items() {
-        lines.push(format!(
-            "{}\t{}\t{}\t{}",
-            item.item_identifier(),
-            item.item_name(),
-            item.byte_size(),
-            item.checksum().as_str()
-        ));
-    }
+fn is_timeout_error(error: &std::io::Error) -> bool {
+    matches!(error.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock)
+}
 
-    lines.join("\n").into_bytes()
+fn map_network_io_error(context_label: &str, error: std::io::Error) -> AirShipError {
+    AirShipError::NetworkFailure {
+        message: format!("{context_label}: {error}"),
+    }
+}
+
+pub fn set_poll_read_timeout(stream: &TcpStream) -> Result<(), AirShipError> {
+    let poll_duration = Some(Duration::from_millis(SOCKET_POLL_INTERVAL_MS));
+    stream
+        .set_read_timeout(poll_duration)
+        .map_err(|error| map_network_io_error("Failed setting poll read timeout", error))
+}
+
+pub fn set_full_read_timeout(stream: &TcpStream) -> Result<(), AirShipError> {
+    let full_duration = Some(Duration::from_secs(STREAM_IO_TIMEOUT_SECONDS));
+    stream
+        .set_read_timeout(full_duration)
+        .map_err(|error| map_network_io_error("Failed setting full read timeout", error))
 }
 
 pub fn configure_stream_timeouts(stream: &TcpStream) -> Result<(), AirShipError> {
     let timeout = Some(Duration::from_secs(STREAM_IO_TIMEOUT_SECONDS));
     stream
         .set_nonblocking(false)
-        .map_err(|error| AirShipError::NetworkFailure {
-            message: format!("Failed setting blocking mode: {error}"),
-        })?;
-
+        .map_err(|error| map_network_io_error("Failed setting blocking mode", error))?;
+    let _ = stream.set_nodelay(true);
     stream
         .set_read_timeout(timeout)
-        .map_err(|error| AirShipError::NetworkFailure {
-            message: format!("Failed setting read timeout: {error}"),
-        })?;
-
+        .map_err(|error| map_network_io_error("Failed setting read timeout", error))?;
     stream
         .set_write_timeout(timeout)
-        .map_err(|error| AirShipError::NetworkFailure {
-            message: format!("Failed setting write timeout: {error}"),
-        })
+        .map_err(|error| map_network_io_error("Failed setting write timeout", error))
 }
 
-pub fn receive_single_item_payload(stream: &mut TcpStream) -> Result<Vec<u8>, AirShipError> {
-    let header_frame = WireFrame::read_from_stream(stream)?;
-    if header_frame.frame_kind() != WireFrameKind::ItemHeader {
-        return Err(AirShipError::NetworkFailure {
-            message: "Expected item header frame".to_string(),
-        });
-    }
-
-    let mut collected_bytes = Vec::new();
-    loop {
-        let next_frame = WireFrame::read_from_stream(stream)?;
-        match next_frame.frame_kind() {
-            WireFrameKind::ItemChunk => {
-                collected_bytes.extend_from_slice(next_frame.payload_bytes())
-            }
-            WireFrameKind::ItemComplete => return Ok(collected_bytes),
-            _ => {
-                return Err(AirShipError::NetworkFailure {
-                    message: "Unexpected frame during item stream".to_string(),
-                });
-            }
-        }
-    }
-}
-
-pub fn handle_incoming_connection(
-    mut stream: TcpStream,
-    received_store: &Arc<Mutex<Vec<ReceivedTcpPackage>>>,
-    should_accept: bool,
-) -> Result<(), AirShipError> {
-    configure_stream_timeouts(&stream)?;
-    let offer_frame = WireFrame::read_from_stream(&mut stream)?;
-    if offer_frame.frame_kind() != WireFrameKind::ManifestOffer {
-        return Err(AirShipError::NetworkFailure {
-            message: "First frame must be manifest offer".to_string(),
-        });
-    }
-
-    let item_count = parse_manifest_item_count(offer_frame.payload_bytes())?;
-    let pending_frame = WireFrame::new(WireFrameKind::ManifestPending, b"202".to_vec())?;
-    pending_frame.write_to_stream(&mut stream)?;
-
-    if !should_accept {
-        let reject_frame = WireFrame::new(WireFrameKind::TransferRejected, b"Declined".to_vec())?;
-        return reject_frame.write_to_stream(&mut stream);
-    }
-
-    let request_frame = WireFrame::new(WireFrameKind::RequestItems, b"all".to_vec())?;
-    request_frame.write_to_stream(&mut stream)?;
-
-    let mut received_items = Vec::with_capacity(item_count);
-    for _index in 0..item_count {
-        let payload_bytes = receive_single_item_payload(&mut stream)?;
-        received_items.push(payload_bytes);
-    }
-    let complete_frame = WireFrame::new(WireFrameKind::TransferComplete, Vec::new())?;
-    complete_frame.write_to_stream(&mut stream)?;
-
-    let mut guard = received_store
-        .lock()
-        .map_err(|_| AirShipError::StorageFailure {
-            message: "Received TCP package store lock poisoned".to_string(),
-        })?;
-    guard.push(ReceivedTcpPackage {
-        item_payloads: received_items,
-    });
-    Ok(())
-}
-
-pub fn stream_payload_chunks(
+fn read_remaining_frame(
     stream: &mut TcpStream,
-    payload_data: &ByteBuffer,
-) -> Result<(), AirShipError> {
-    let header_frame = WireFrame::new(
-        WireFrameKind::ItemHeader,
-        payload_data.len().to_string().into_bytes(),
-    )?;
-    header_frame.write_to_stream(stream)?;
+    first_byte: u8,
+) -> Result<PollFrameOutcome, AirShipError> {
+    set_full_read_timeout(stream)?;
+    let mut rest_header = [0u8; WIRE_HEADER_BYTE_LENGTH - 1];
+    stream
+        .read_exact(&mut rest_header)
+        .map_err(|error| map_network_io_error("Failed reading frame header", error))?;
+    let full_header = [
+        first_byte,
+        rest_header[0],
+        rest_header[1],
+        rest_header[2],
+        rest_header[3],
+    ];
 
-    let total_chunks = payload_data.len().div_ceil(TRANSFER_CHUNK_BYTE_SIZE).max(1);
-    for chunk_index in 0..total_chunks {
-        let chunk_slice = if payload_data.is_empty() {
-            &[]
-        } else {
-            payload_data.slice_chunk(chunk_index, TRANSFER_CHUNK_BYTE_SIZE)?
-        };
-        let chunk_frame = WireFrame::new(WireFrameKind::ItemChunk, chunk_slice.to_vec())?;
-        chunk_frame.write_to_stream(stream)?;
+    let (frame_kind, payload_length) = decode_wire_header(full_header)?;
+    let mut payload_bytes = vec![0u8; payload_length];
+
+    if payload_length > 0 {
+        stream
+            .read_exact(&mut payload_bytes)
+            .map_err(|error| map_network_io_error("Failed reading frame payload", error))?;
     }
 
-    let item_done_frame = WireFrame::new(WireFrameKind::ItemComplete, Vec::new())?;
-    item_done_frame.write_to_stream(stream)
+    let frame = WireFrame::new(frame_kind, payload_bytes)?;
+    Ok(PollFrameOutcome::Frame(frame))
+}
+
+pub fn poll_next_frame(stream: &mut TcpStream) -> Result<PollFrameOutcome, AirShipError> {
+    set_poll_read_timeout(stream)?;
+    let mut first_byte = [0u8; 1];
+    match stream.read(&mut first_byte) {
+        Ok(0) => Ok(PollFrameOutcome::Eof),
+        Ok(_) => read_remaining_frame(stream, first_byte[0]),
+        Err(error) if is_timeout_error(&error) => Ok(PollFrameOutcome::Timeout),
+        Err(error) => Err(map_network_io_error("Failed polling frame stream", error)),
+    }
+}
+
+pub fn send_error_frame_ignoring_io(stream: &mut TcpStream, message: &str) {
+    let payload = WireErrorPayload {
+        message: message.to_string(),
+    };
+
+    if let Ok(frame) = encode_json_frame(WireFrameKind::TransferError, &payload) {
+        let _ = frame.write_to_stream(stream);
+    }
+}
+
+pub fn send_rejection_frame_ignoring_io(stream: &mut TcpStream, reason: &str) {
+    let payload = WireReasonPayload {
+        reason: reason.to_string(),
+    };
+
+    if let Ok(frame) = encode_json_frame(WireFrameKind::TransferRejected, &payload) {
+        let _ = frame.write_to_stream(stream);
+    }
 }

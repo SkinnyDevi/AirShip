@@ -8,3 +8,7 @@ license.workspace = true
 [dependencies]
 airship-primitives = { workspace = true }
 airship-domain = { workspace = true }
+ed25519-dalek = { workspace = true }
+rand = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

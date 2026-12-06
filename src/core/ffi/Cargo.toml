@@ -14,3 +14,7 @@ airship-domain = { workspace = true }
 airship-crypto = { workspace = true }
 airship-storage = { workspace = true }
 airship-network = { workspace = true }
+uniffi = { workspace = true }
+
+[dev-dependencies]
+uuid = { workspace = true }
