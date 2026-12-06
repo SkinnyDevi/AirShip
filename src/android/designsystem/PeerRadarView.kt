@@ -38,6 +38,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -240,8 +242,12 @@ private fun OrbitalPeerNode(
             animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessLow)
         )
     }
+    val hapticFeedback = LocalHapticFeedback.current
     val interactiveModifier = if (onPeerSelected != null) {
-        Modifier.clickable { onPeerSelected(peer) }
+        Modifier.clickable {
+            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+            onPeerSelected(peer)
+        }
     } else {
         Modifier
     }

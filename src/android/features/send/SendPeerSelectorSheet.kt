@@ -34,20 +34,28 @@ import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -159,17 +167,17 @@ private fun PackageSummaryCard(
 
 @Composable
 private fun ShowListModeButton(onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .airShipGlassSurface(shape = CircleShape, shadowElevation = 4.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center
+    FilledTonalButton(
+        onClick = onClick,
+        shape = CircleShape,
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = AirShipColors.SecondaryCardBackground,
+            contentColor = AirShipColors.AccentCyan
+        )
     ) {
         Icon(
             imageVector = Icons.Rounded.MoreHoriz,
             contentDescription = "Show nearby users in a list",
-            tint = AirShipColors.AccentCyan,
             modifier = Modifier.size(20.dp)
         )
     }
@@ -177,26 +185,21 @@ private fun ShowListModeButton(onClick: () -> Unit) {
 
 @Composable
 private fun ShowRadarModeButton(onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .airShipGlassSurface(shape = CircleShape, shadowElevation = 4.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+    FilledTonalButton(
+        onClick = onClick,
+        shape = CircleShape,
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = AirShipColors.SecondaryCardBackground,
+            contentColor = AirShipColors.AccentCyan
+        )
     ) {
         Icon(
             imageVector = Icons.Rounded.Radar,
             contentDescription = "Radar View",
-            tint = AirShipColors.AccentCyan,
             modifier = Modifier.size(18.dp)
         )
-        Text(
-            text = "Radar View",
-            color = AirShipColors.AccentCyan,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold
-        )
+        Spacer(modifier = Modifier.size(8.dp))
+        Text(text = "Radar View", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -205,16 +208,17 @@ private fun ScanAgainButton(
     isRefreshing: Boolean,
     onRefreshPeers: () -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(AirShipColors.AccentCyan)
-            .clickable(enabled = !isRefreshing, onClick = onRefreshPeers)
-            .padding(horizontal = 24.dp, vertical = 10.dp)
+    Button(
+        onClick = onRefreshPeers,
+        enabled = !isRefreshing,
+        shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = AirShipColors.AccentCyan,
+            contentColor = AirShipColors.PrimaryDarkBackground
+        )
     ) {
         Text(
             text = if (isRefreshing) "Scanning..." else "Scan Again",
-            color = AirShipColors.PrimaryDarkBackground,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold
         )
@@ -312,10 +316,14 @@ private fun NearbyPeerOptionRow(
     onSelectPeer: (String) -> Unit
 ) {
     val displayLabel = radarPeerDisplayLabel(peer)
+    val hapticFeedback = LocalHapticFeedback.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onSelectPeer(peer.identifier) }
+            .clickable {
+                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                onSelectPeer(peer.identifier)
+            }
             .padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -425,20 +433,20 @@ private fun CompletedTransferView(onCompleteDone: () -> Unit) {
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold
         )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(CircleShape)
-                .background(AirShipColors.AccentCyan)
-                .clickable(onClick = onCompleteDone)
-                .padding(vertical = 14.dp),
-            contentAlignment = Alignment.Center
+        Button(
+            onClick = onCompleteDone,
+            modifier = Modifier.fillMaxWidth(),
+            shape = CircleShape,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = AirShipColors.AccentCyan,
+                contentColor = AirShipColors.PrimaryDarkBackground
+            )
         ) {
             Text(
                 text = "Done",
-                color = AirShipColors.PrimaryDarkBackground,
                 fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(vertical = 6.dp)
             )
         }
     }
@@ -463,78 +471,92 @@ internal fun SelectRecipientScreen(
 ) {
     var displayMode by remember { mutableStateOf(PeerSelectorDisplayMode.Radar) }
     val totalStagedBytes = remember(stagedItems) { stagedItems.sumOf { it.byteSize } }
+    val snackbarHostState = remember { SnackbarHostState() }
 
     BackHandler(onBack = onBack)
 
-    if (transferStatus is SendTransferStatus.Error) {
-        AlertDialog(
-            onDismissRequest = onDismissError,
-            containerColor = AirShipColors.SecondaryCardBackground,
-            title = { Text("Transfer Error", color = AirShipColors.TextPrimary, fontWeight = FontWeight.Bold) },
-            text = { Text(transferStatus.message, color = AirShipColors.TextSecondary) },
-            confirmButton = {
-                TextButton(onClick = onDismissError) {
-                    Text("OK", color = AirShipColors.AccentCyan, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        )
+    LaunchedEffect(transferStatus) {
+        if (transferStatus is SendTransferStatus.Error) {
+            snackbarHostState.showSnackbar(
+                message = transferStatus.message,
+                actionLabel = "OK",
+                duration = SnackbarDuration.Short
+            )
+            onDismissError()
+        }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(AirShipColors.PrimaryDarkBackground)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        SelectRecipientTopBar(
-            isRefreshing = isRefreshingPeers,
-            onBack = onBack,
-            onRefreshPeers = onRefreshPeers
-        )
-        PackageSummaryCard(
-            itemCount = stagedItems.size,
-            totalByteSize = totalStagedBytes
-        )
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            AnimatedContent(
-                targetState = transferStatus,
-                transitionSpec = {
-                    (fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) + scaleIn(initialScale = 0.96f))
-                        .togetherWith(fadeOut(spring(stiffness = Spring.StiffnessMediumLow)) + scaleOut(targetScale = 0.96f))
-                },
-                label = "recipientTransferState"
-            ) { activeStatus ->
-                when (activeStatus) {
-                    SendTransferStatus.Sending -> SendingProgressView()
-                    SendTransferStatus.Completed -> CompletedTransferView(onCompleteDone = onCompleteDone)
-                    else -> AnimatedContent(
-                        targetState = displayMode,
-                        transitionSpec = {
-                            (fadeIn(spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow)) +
-                                scaleIn(initialScale = 0.94f, animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow)))
-                                .togetherWith(
-                                    fadeOut(spring(stiffness = Spring.StiffnessMediumLow)) +
-                                        scaleOut(targetScale = 0.94f)
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = AirShipColors.PrimaryDarkBackground,
+        snackbarHost = {
+            SnackbarHost(hostState = snackbarHostState) { snackbarData ->
+                Snackbar(
+                    snackbarData = snackbarData,
+                    containerColor = AirShipColors.SecondaryCardBackground,
+                    contentColor = AirShipColors.TextPrimary,
+                    actionColor = AirShipColors.AccentCyan,
+                    shape = RoundedCornerShape(14.dp)
+                )
+            }
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            SelectRecipientTopBar(
+                isRefreshing = isRefreshingPeers,
+                onBack = onBack,
+                onRefreshPeers = onRefreshPeers
+            )
+            PackageSummaryCard(
+                itemCount = stagedItems.size,
+                totalByteSize = totalStagedBytes
+            )
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                AnimatedContent(
+                    targetState = transferStatus,
+                    transitionSpec = {
+                        (fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) + scaleIn(initialScale = 0.96f))
+                            .togetherWith(fadeOut(spring(stiffness = Spring.StiffnessMediumLow)) + scaleOut(targetScale = 0.96f))
+                    },
+                    label = "recipientTransferState"
+                ) { activeStatus ->
+                    when (activeStatus) {
+                        SendTransferStatus.Sending -> SendingProgressView()
+                        SendTransferStatus.Completed -> CompletedTransferView(onCompleteDone = onCompleteDone)
+                        else -> AnimatedContent(
+                            targetState = displayMode,
+                            transitionSpec = {
+                                (fadeIn(spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow)) +
+                                    scaleIn(initialScale = 0.94f, animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow)))
+                                    .togetherWith(
+                                        fadeOut(spring(stiffness = Spring.StiffnessMediumLow)) +
+                                            scaleOut(targetScale = 0.94f)
+                                    )
+                            },
+                            label = "radarListDisplayMode"
+                        ) { activeMode ->
+                            when (activeMode) {
+                                PeerSelectorDisplayMode.Radar -> RadarSelectionContent(
+                                    nearbyPeers = nearbyPeers,
+                                    isRefreshing = isRefreshingPeers,
+                                    onRefreshPeers = onRefreshPeers,
+                                    onSelectPeer = onSelectPeer,
+                                    onSwitchToList = { displayMode = PeerSelectorDisplayMode.List }
                                 )
-                        },
-                        label = "radarListDisplayMode"
-                    ) { activeMode ->
-                        when (activeMode) {
-                            PeerSelectorDisplayMode.Radar -> RadarSelectionContent(
-                                nearbyPeers = nearbyPeers,
-                                isRefreshing = isRefreshingPeers,
-                                onRefreshPeers = onRefreshPeers,
-                                onSelectPeer = onSelectPeer,
-                                onSwitchToList = { displayMode = PeerSelectorDisplayMode.List }
-                            )
-                            PeerSelectorDisplayMode.List -> ListSelectionContent(
-                                nearbyPeers = nearbyPeers,
-                                isRefreshing = isRefreshingPeers,
-                                onRefreshPeers = onRefreshPeers,
-                                onSelectPeer = onSelectPeer,
-                                onSwitchToRadar = { displayMode = PeerSelectorDisplayMode.Radar }
-                            )
+                                PeerSelectorDisplayMode.List -> ListSelectionContent(
+                                    nearbyPeers = nearbyPeers,
+                                    isRefreshing = isRefreshingPeers,
+                                    onRefreshPeers = onRefreshPeers,
+                                    onSelectPeer = onSelectPeer,
+                                    onSwitchToRadar = { displayMode = PeerSelectorDisplayMode.Radar }
+                                )
+                            }
                         }
                     }
                 }

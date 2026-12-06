@@ -1,12 +1,13 @@
 package com.airship.features.receive
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -24,15 +25,24 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -68,13 +78,14 @@ private fun RefreshPeersPillButton(
     isRefreshing: Boolean,
     onRefresh: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .airShipGlassSurface(shape = CircleShape, shadowElevation = 6.dp)
-            .clickable(enabled = !isRefreshing, onClick = onRefresh)
-            .padding(horizontal = 18.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+    FilledTonalButton(
+        onClick = onRefresh,
+        enabled = !isRefreshing,
+        shape = CircleShape,
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = AirShipColors.SecondaryCardBackground,
+            contentColor = AirShipColors.AccentCyan
+        )
     ) {
         if (isRefreshing) {
             CircularProgressIndicator(
@@ -86,13 +97,12 @@ private fun RefreshPeersPillButton(
             Icon(
                 imageVector = Icons.Rounded.Refresh,
                 contentDescription = "Refresh",
-                tint = AirShipColors.AccentCyan,
                 modifier = Modifier.size(18.dp)
             )
         }
+        Spacer(modifier = Modifier.size(8.dp))
         Text(
             text = if (isRefreshing) "Searching..." else "Refresh",
-            color = AirShipColors.AccentCyan,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold
         )
@@ -104,7 +114,6 @@ private fun WaitingState(
     localUserNameId: String,
     nearbyPeers: List<PeerBridgeModel>,
     isRefreshing: Boolean,
-    errorMessage: String?,
     onRefreshPeers: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -146,9 +155,6 @@ private fun WaitingState(
                     .airShipGlassSurface(shape = CircleShape, shadowElevation = 4.dp)
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             )
-        }
-        if (errorMessage != null) {
-            Text(text = errorMessage, color = AirShipColors.DestructiveRed, fontSize = 12.sp)
         }
     }
 }
@@ -208,8 +214,12 @@ private fun PackageReceivedState(
                 ReceivedPackageRow(item = item, onDownloadItem = onDownloadItem)
             }
         }
+        val hapticFeedback = LocalHapticFeedback.current
         Button(
-            onClick = onDownloadAll,
+            onClick = {
+                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                onDownloadAll()
+            },
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(vertical = ReceiveScreenMetrics.PrimaryButtonVerticalPadding),
             colors = ButtonDefaults.buttonColors(
@@ -220,15 +230,14 @@ private fun PackageReceivedState(
         ) {
             Text(text = "Download All", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .airShipGlassSurface(shape = CircleShape, shadowElevation = 4.dp)
-                .clickable(onClick = onDecline)
-                .padding(vertical = 10.dp),
-            contentAlignment = Alignment.Center
+        OutlinedButton(
+            onClick = onDecline,
+            modifier = Modifier.fillMaxWidth(),
+            shape = CircleShape,
+            border = BorderStroke(1.dp, AirShipColors.TextSecondary.copy(alpha = 0.35f)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = AirShipColors.TextSecondary)
         ) {
-            Text(text = "Decline", color = AirShipColors.TextSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = "Decline", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -308,9 +317,19 @@ fun ReceiveScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) {
         viewModel.startObserving()
+    }
+
+    LaunchedEffect(uiState.errorMessage) {
+        val error = uiState.errorMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(
+            message = error,
+            actionLabel = "OK",
+            duration = SnackbarDuration.Short
+        )
     }
 
     Box(modifier = modifier.fillMaxSize().background(AirShipColors.PrimaryDarkBackground)) {
@@ -328,7 +347,6 @@ fun ReceiveScreen(
                     localUserNameId = uiState.localUserNameId,
                     nearbyPeers = uiState.nearbyPeers,
                     isRefreshing = uiState.isRefreshingPeers,
-                    errorMessage = uiState.errorMessage,
                     onRefreshPeers = viewModel::refreshNearbyPeers,
                     modifier = Modifier.weight(1f)
                 )
@@ -348,6 +366,18 @@ fun ReceiveScreen(
                 )
             }
             FloatingBottomBar(currentTab = activeTab, onTabSelected = onTabSelected)
+        }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp, start = 16.dp, end = 16.dp)
+        ) { snackbarData ->
+            Snackbar(
+                snackbarData = snackbarData,
+                containerColor = AirShipColors.SecondaryCardBackground,
+                contentColor = AirShipColors.TextPrimary,
+                actionColor = AirShipColors.AccentCyan,
+                shape = RoundedCornerShape(14.dp)
+            )
         }
     }
 }
