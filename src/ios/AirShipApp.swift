@@ -20,11 +20,15 @@ public struct AirShipApp: App {
 
 		let bridge = LiveAirShipCoreBridge()
 		self.coreBridge = bridge
+		let authSessionProvider = InMemoryAuthSessionProvider(initialSession: .signedOut)
 
 		let homeModel = HomeViewModel(coreBridge: bridge)
 		let sendModel = SendViewModel(coreBridge: bridge)
 		let receiveModel = ReceiveViewModel(coreBridge: bridge)
-		let trustModel = TrustListViewModel(coreBridge: bridge)
+		let trustModel = TrustListViewModel(
+			coreBridge: bridge,
+			authSessionProvider: authSessionProvider
+		)
 		let settingsModel = SettingsViewModel(coreBridge: bridge) {
 			homeModel.refreshIdentity()
 			receiveModel.refreshIdentity()

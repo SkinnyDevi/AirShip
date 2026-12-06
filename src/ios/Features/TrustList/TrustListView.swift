@@ -2,60 +2,84 @@ import SwiftUI
 
 public struct TrustListView: View {
 	@ObservedObject public var viewModel: TrustListViewModel
+	private let onRequestSignIn: () -> Void
 
-	public init(viewModel: TrustListViewModel) {
+	public init(
+		viewModel: TrustListViewModel,
+		onRequestSignIn: @escaping () -> Void = {}
+	) {
 		self.viewModel = viewModel
+		self.onRequestSignIn = onRequestSignIn
 	}
 
 	public var body: some View {
 		ZStack {
 			AirShipTheme.primaryDarkBackground.ignoresSafeArea()
-
-			VStack(spacing: 16) {
-				UserSearchManagerComponent
-
-				if viewModel.isAddDrawerExpanded {
-					UserDrawer
-				}
-
-				PeerListSectionContainer
-
-				Spacer()
-			}
-			.padding(.top)
+			contentForAuthState
 		}
 		.task {
-			await viewModel.loadPeers()
+			await viewModel.startObservingAuthSession()
 		}
+	}
+
+	@ViewBuilder
+	private var contentForAuthState: some View {
+		if viewModel.isAuthenticated {
+			authenticatedTrustListContent
+		} else {
+			TrustListSignInGateView(onRequestSignIn: onRequestSignIn)
+		}
+	}
+
+	private var authenticatedTrustListContent: some View {
+		VStack(spacing: 16) {
+			UserSearchManagerComponent
+
+			if viewModel.isAddDrawerExpanded {
+				UserDrawer
+			}
+
+			PeerListSectionContainer
+
+			Spacer()
+		}
+		.padding(.top)
 	}
 
 	private var UserSearchManagerComponent: some View {
 		GlassEffectContainer(spacing: 10) {
 			HStack {
-				HStack {
-					Image(systemName: "magnifyingglass")
-						.foregroundStyle(AirShipTheme.textSecondary)
-					TextField("Search by USER_NAME_ID", text: $viewModel.searchQuery)
-						.foregroundStyle(AirShipTheme.textPrimary)
-				}
-				.padding(10)
-				.glassEffect(.regular, in: .capsule)
-
-				Button {
-					withAnimation {
-						viewModel.isAddDrawerExpanded.toggle()
-					}
-				} label: {
-					Image(systemName: viewModel.isAddDrawerExpanded ? "xmark" : "plus")
-						.font(.system(size: 18, weight: .bold))
-						.foregroundStyle(AirShipTheme.onAccentForeground)
-						.frame(width: 44, height: 44)
-						.glassEffect(.regular.tint(AirShipTheme.accentCyan).interactive(), in: .circle)
-				}
-				.buttonStyle(.plain)
+				searchFieldPill
+				addPeerButton
 			}
 		}
 		.padding(.horizontal)
+	}
+
+	private var searchFieldPill: some View {
+		HStack {
+			Image(systemName: "magnifyingglass")
+				.foregroundStyle(AirShipTheme.textSecondary)
+			TextField("Search by USER_NAME_ID", text: $viewModel.searchQuery)
+				.foregroundStyle(AirShipTheme.textPrimary)
+		}
+		.padding(10)
+		.glassEffect(.regular, in: .capsule)
+	}
+
+	private var addPeerButton: some View {
+		Button {
+			withAnimation {
+				viewModel.toggleAddDrawer()
+			}
+		} label: {
+			Image(systemName: viewModel.isAddDrawerExpanded ? "xmark" : "plus")
+				.font(.system(size: 18, weight: .bold))
+				.foregroundStyle(AirShipTheme.onAccentForeground)
+				.frame(width: 44, height: 44)
+				.glassEffect(.regular.tint(AirShipTheme.accentCyan).interactive(), in: .circle)
+		}
+		.buttonStyle(.plain)
 	}
 
 	private var UserDrawer: some View {

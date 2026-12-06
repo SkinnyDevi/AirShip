@@ -4,6 +4,7 @@ import Foundation
 @MainActor
 public final class TrustListViewModel: ObservableObject {
 	@Published public private(set) var peers: [PeerBridgeModel] = []
+	@Published public private(set) var isAuthenticated: Bool
 	@Published public var searchQuery: String = ""
 	@Published public var isAddDrawerExpanded: Bool = false
 	@Published public var newUserIdInput: String = ""
@@ -11,23 +12,38 @@ public final class TrustListViewModel: ObservableObject {
 	@Published public var errorMessage: String?
 
 	private let coreBridge: AirShipCoreBridgeProtocol
+	private let authSessionProvider: any AuthSessionProviding
 
-	public init(coreBridge: AirShipCoreBridgeProtocol) {
+	public init(
+		coreBridge: AirShipCoreBridgeProtocol,
+		authSessionProvider: any AuthSessionProviding = InMemoryAuthSessionProvider(initialSession: .signedOut)
+	) {
 		self.coreBridge = coreBridge
+		self.authSessionProvider = authSessionProvider
+		self.isAuthenticated = authSessionProvider.currentSession().isAuthenticated
 	}
 
 	public var filteredPeers: [PeerBridgeModel] {
-		if searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-			return peers
-		}
+		let trimmedQuery = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !trimmedQuery.isEmpty else { return peers }
 
 		return peers.filter { peer in
-			peer.displayAlias.localizedCaseInsensitiveContains(searchQuery)
-				|| peer.id.localizedCaseInsensitiveContains(searchQuery)
+			peer.displayAlias.localizedCaseInsensitiveContains(trimmedQuery)
+				|| peer.id.localizedCaseInsensitiveContains(trimmedQuery)
+		}
+	}
+
+	public func startObservingAuthSession() async {
+		for await session in authSessionProvider.observeSession() {
+			await applySessionState(session)
 		}
 	}
 
 	public func loadPeers() async {
+		guard isAuthenticated else {
+			peers = []
+			return
+		}
 		do {
 			peers = try await coreBridge.listPeers()
 		} catch {
@@ -35,10 +51,19 @@ public final class TrustListViewModel: ObservableObject {
 		}
 	}
 
+	public func toggleAddDrawer() {
+		guard requireAuthenticatedSession() else { return }
+		isAddDrawerExpanded.toggle()
+	}
+
+	public func dismissError() {
+		errorMessage = nil
+	}
+
 	public func toggleTrust(for peer: PeerBridgeModel) async {
-		let newTrustStatus = !peer.isTrusted
+		guard requireAuthenticatedSession() else { return }
 		do {
-			try await coreBridge.setPeerTrust(peerIdentifier: peer.id, isTrusted: newTrustStatus)
+			try await coreBridge.setPeerTrust(peerIdentifier: peer.id, isTrusted: !peer.isTrusted)
 			await loadPeers()
 		} catch {
 			errorMessage = error.localizedDescription
@@ -46,6 +71,7 @@ public final class TrustListViewModel: ObservableObject {
 	}
 
 	public func removePeer(peer: PeerBridgeModel) async {
+		guard requireAuthenticatedSession() else { return }
 		do {
 			_ = try await coreBridge.removePeer(identifier: peer.id)
 			await loadPeers()
@@ -55,27 +81,58 @@ public final class TrustListViewModel: ObservableObject {
 	}
 
 	public func submitNewUser() async {
+		guard requireAuthenticatedSession() else { return }
 		let trimmedId = newUserIdInput.trimmingCharacters(in: .whitespacesAndNewlines)
-		let trimmedAlias = newUserAliasInput.trimmingCharacters(in: .whitespacesAndNewlines)
 		guard !trimmedId.isEmpty else { return }
 
-		let alias = trimmedAlias.isEmpty ? trimmedId : trimmedAlias
-		let dummyFingerprint = String(repeating: "0", count: 64)
+		let trimmedAlias = newUserAliasInput.trimmingCharacters(in: .whitespacesAndNewlines)
+		let resolvedAlias = trimmedAlias.isEmpty ? trimmedId : trimmedAlias
 
 		do {
-			try await coreBridge.addPeer(
-				identifier: trimmedId,
-				alias: alias,
-				fingerprintHex: dummyFingerprint,
-				isTrusted: false
-			)
-
-			newUserIdInput = ""
-			newUserAliasInput = ""
-			isAddDrawerExpanded = false
+			try await addUntrustedPeer(identifier: trimmedId, alias: resolvedAlias)
+			clearAddDrawerInputs()
 			await loadPeers()
 		} catch {
 			errorMessage = error.localizedDescription
 		}
+	}
+
+	private func addUntrustedPeer(identifier: String, alias: String) async throws {
+		try await coreBridge.addPeer(
+			identifier: identifier,
+			alias: alias,
+			fingerprintHex: String(repeating: "0", count: 64),
+			isTrusted: false
+		)
+	}
+
+	private func clearAddDrawerInputs() {
+		newUserIdInput = ""
+		newUserAliasInput = ""
+		isAddDrawerExpanded = false
+	}
+
+	private func requireAuthenticatedSession() -> Bool {
+		guard !isAuthenticated else { return true }
+		errorMessage = AuthError.authenticationRequired.errorDescription
+		return false
+	}
+
+	private func applySessionState(_ session: AuthSessionState) async {
+		isAuthenticated = session.isAuthenticated
+		guard isAuthenticated else {
+			resetSignedOutState()
+			return
+		}
+		if errorMessage == AuthError.authenticationRequired.errorDescription {
+			errorMessage = nil
+		}
+		await loadPeers()
+	}
+
+	private func resetSignedOutState() {
+		peers = []
+		searchQuery = ""
+		clearAddDrawerInputs()
 	}
 }

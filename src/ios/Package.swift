@@ -17,7 +17,7 @@ let package = Package(
 		.target(
 			name: "AirShipKit",
 			path: ".",
-			exclude: ["Tests", "Info.plist", "README.md", "AirShipApp.swift", "AirShip.xcodeproj"],
+			exclude: ["Tests", "Info.plist", "README.md", "AirShipApp.swift", "AirShip.xcodeproj", "GoogleService-Info.plist"],
 			sources: [
 				"CoreBridge",
 				"Components",

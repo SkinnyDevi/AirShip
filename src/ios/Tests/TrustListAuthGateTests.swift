@@ -1,0 +1,107 @@
+import XCTest
+
+@testable import AirShipKit
+
+// -----------------------------------------------------------------------------
+// 1. Trust List Auth Gate Tests (TDD Red -> Green)
+// -----------------------------------------------------------------------------
+
+@MainActor
+final class TrustListAuthGateTests: XCTestCase {
+	private func makeBridgeWithSamplePeer() -> MockCoreBridge {
+		MockCoreBridge(
+			initialPeers: [
+				PeerBridgeModel(
+					id: "USER_PEER_1",
+					displayAlias: "Alice Phone",
+					fingerprintHex: String(repeating: "1", count: 64),
+					isTrusted: false
+				)
+			]
+		)
+	}
+
+	func testAuthSessionStateAndErrorDescriptions() {
+		let signedOut = AuthSessionState.signedOut
+		XCTAssertFalse(signedOut.isAuthenticated)
+
+		let account = AuthenticatedAccount(uid: "uid-1", email: "alice@example.com", displayName: "Alice")
+		let signedIn = AuthSessionState.signedIn(account)
+		XCTAssertTrue(signedIn.isAuthenticated)
+
+		let errorDescription = AuthError.authenticationRequired.errorDescription ?? ""
+		XCTAssertFalse(errorDescription.isEmpty)
+	}
+
+	func testTrustListWhenSignedOutHidesPeersAndBlocksAllMutations() async throws {
+		let bridge = makeBridgeWithSamplePeer()
+		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedOut)
+		let viewModel = TrustListViewModel(coreBridge: bridge, authSessionProvider: authProvider)
+		let existingPeers = try await bridge.listPeers()
+		let existingPeer = try XCTUnwrap(existingPeers.first)
+
+		XCTAssertFalse(viewModel.isAuthenticated)
+
+		await viewModel.loadPeers()
+		XCTAssertTrue(viewModel.peers.isEmpty)
+
+		viewModel.toggleAddDrawer()
+		XCTAssertFalse(viewModel.isAddDrawerExpanded)
+		XCTAssertEqual(viewModel.errorMessage, AuthError.authenticationRequired.errorDescription)
+
+		viewModel.dismissError()
+		XCTAssertNil(viewModel.errorMessage)
+
+		viewModel.newUserIdInput = "USER_NEW"
+		await viewModel.submitNewUser()
+		let peersAfterAdd = try await bridge.listPeers()
+		XCTAssertEqual(peersAfterAdd.count, 1)
+		XCTAssertEqual(viewModel.errorMessage, AuthError.authenticationRequired.errorDescription)
+
+		await viewModel.toggleTrust(for: existingPeer)
+		let peersAfterToggle = try await bridge.listPeers()
+		XCTAssertEqual(peersAfterToggle.first?.isTrusted, false)
+		XCTAssertEqual(viewModel.errorMessage, AuthError.authenticationRequired.errorDescription)
+
+		await viewModel.removePeer(peer: existingPeer)
+		let peersAfterRemove = try await bridge.listPeers()
+		XCTAssertEqual(peersAfterRemove.count, 1)
+		XCTAssertEqual(viewModel.errorMessage, AuthError.authenticationRequired.errorDescription)
+	}
+
+	func testTrustListSessionTransitionUnlocksOnSignInAndClearsOnSignOut() async throws {
+		let bridge = makeBridgeWithSamplePeer()
+		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedOut)
+		let viewModel = TrustListViewModel(coreBridge: bridge, authSessionProvider: authProvider)
+		let observerTask = Task { await viewModel.startObservingAuthSession() }
+		defer { observerTask.cancel() }
+
+		try await Task.sleep(for: .milliseconds(30))
+		XCTAssertFalse(viewModel.isAuthenticated)
+		XCTAssertTrue(viewModel.peers.isEmpty)
+
+		let account = AuthenticatedAccount(uid: "uid-1", email: "alice@example.com", displayName: "Alice")
+		authProvider.updateSession(.signedIn(account))
+		try await Task.sleep(for: .milliseconds(30))
+
+		XCTAssertTrue(viewModel.isAuthenticated)
+		XCTAssertEqual(viewModel.peers.count, 1)
+		XCTAssertNil(viewModel.errorMessage)
+
+		viewModel.searchQuery = "Alice"
+		viewModel.newUserIdInput = "USER_X"
+		viewModel.newUserAliasInput = "X"
+		viewModel.toggleAddDrawer()
+		XCTAssertTrue(viewModel.isAddDrawerExpanded)
+
+		authProvider.updateSession(.signedOut)
+		try await Task.sleep(for: .milliseconds(30))
+
+		XCTAssertFalse(viewModel.isAuthenticated)
+		XCTAssertTrue(viewModel.peers.isEmpty)
+		XCTAssertFalse(viewModel.isAddDrawerExpanded)
+		XCTAssertTrue(viewModel.searchQuery.isEmpty)
+		XCTAssertTrue(viewModel.newUserIdInput.isEmpty)
+		XCTAssertTrue(viewModel.newUserAliasInput.isEmpty)
+	}
+}
