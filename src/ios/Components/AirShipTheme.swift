@@ -6,10 +6,6 @@ import SwiftUI
 	import AppKit
 #endif
 
-// -----------------------------------------------------------------------------
-// 1. Dynamic Adaptive Color Builders
-// -----------------------------------------------------------------------------
-
 private func adaptiveColor(
 	light: RGBAColorComponents,
 	dark: RGBAColorComponents
@@ -55,10 +51,6 @@ private func adaptiveToken(_ keyPath: KeyPath<AirShipColorPalette, RGBAColorComp
 		dark: AirShipColorPalette.dark[keyPath: keyPath]
 	)
 }
-
-// -----------------------------------------------------------------------------
-// 2. AirShip Adaptive Theme Tokens
-// -----------------------------------------------------------------------------
 
 public enum AirShipTheme {
 	public static let primaryBackground = adaptiveToken(\.primaryBackground)

@@ -1,9 +1,5 @@
 import SwiftUI
 
-// -----------------------------------------------------------------------------
-// 1. Constants & Value Types
-// -----------------------------------------------------------------------------
-
 public struct OrbitalPeerOffset: Equatable, Sendable {
 	public let horizontal: CGFloat
 	public let vertical: CGFloat
@@ -37,10 +33,6 @@ private enum PeerRadarMetrics {
 private enum PeerRadarCopy {
 	static let loadingPeerLabel: String = "Loading..."
 }
-
-// -----------------------------------------------------------------------------
-// 2. Pure Geometry, Label & Animation Helpers
-// -----------------------------------------------------------------------------
 
 public func radarPeerDisplayLabel(for peer: PeerBridgeModel) -> String {
 	let trimmedAlias = peer.displayAlias.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -104,23 +96,27 @@ private func ringCirclePath(center: CGPoint, radius: CGFloat) -> Path {
 	return Path(ellipseIn: CGRect(origin: origin, size: CGSize(width: diameter, height: diameter)))
 }
 
-// -----------------------------------------------------------------------------
-// 3. Sonar & Orbital Subviews
-// -----------------------------------------------------------------------------
-
 private struct SonarRingsCanvas: View {
 	var body: some View {
 		Canvas { graphicsContext, canvasSize in
 			let center = CGPoint(x: canvasSize.width * 0.5, y: canvasSize.height * 0.5)
 			let minSide = min(canvasSize.width, canvasSize.height)
 			drawCenterGlow(in: &graphicsContext, center: center, minSide: minSide)
-			drawRing(in: &graphicsContext, center: center, radius: minSide * PeerRadarMetrics.innerRingScale, alpha: 0.24, width: 1.0)
-			drawRing(in: &graphicsContext, center: center, radius: minSide * PeerRadarMetrics.middleRingScale, alpha: 0.16, width: 1.25)
-			drawRing(in: &graphicsContext, center: center, radius: minSide * PeerRadarMetrics.outerRingScale, alpha: 0.10, width: 1.5)
+			drawRing(
+				in: &graphicsContext, center: center, radius: minSide * PeerRadarMetrics.innerRingScale,
+				alpha: 0.24, width: 1.0)
+			drawRing(
+				in: &graphicsContext, center: center, radius: minSide * PeerRadarMetrics.middleRingScale,
+				alpha: 0.16, width: 1.25)
+			drawRing(
+				in: &graphicsContext, center: center, radius: minSide * PeerRadarMetrics.outerRingScale,
+				alpha: 0.10, width: 1.5)
 		}
 	}
 
-	private func drawCenterGlow(in graphicsContext: inout GraphicsContext, center: CGPoint, minSide: CGFloat) {
+	private func drawCenterGlow(
+		in graphicsContext: inout GraphicsContext, center: CGPoint, minSide: CGFloat
+	) {
 		let glowRadius = minSide * PeerRadarMetrics.innerRingScale
 		let gradient = Gradient(colors: [
 			AirShipTheme.accentCyan.opacity(0.18),
@@ -256,10 +252,6 @@ private struct OrbitalPeerNodeView: View {
 		return peer.isTrusted ? "\(resolvedLabel), trusted" : resolvedLabel
 	}
 }
-
-// -----------------------------------------------------------------------------
-// 4. Composite Sonar Radar View
-// -----------------------------------------------------------------------------
 
 public struct PeerRadarView: View {
 	public let nearbyPeers: [PeerBridgeModel]

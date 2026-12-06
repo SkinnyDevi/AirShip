@@ -2,9 +2,21 @@ import Combine
 import Foundation
 import SwiftUI
 
-// -----------------------------------------------------------------------------
-// 1. State Mapping, Thread-Safe State Box & Callback Relay
-// -----------------------------------------------------------------------------
+public enum SettingsAccountDisplayDefaults {
+	public static let guestModeSubtitle = "Guest Mode · Offline Only"
+	public static let signedInFallbackSubtitle = "Signed In"
+}
+
+private func resolvedAccountSubtitle(for session: AuthSessionState) -> String {
+	switch session {
+	case .signedOut:
+		return SettingsAccountDisplayDefaults.guestModeSubtitle
+	case .signedIn(let account):
+		let trimmedEmail = account.email.trimmingCharacters(in: .whitespacesAndNewlines)
+		return trimmedEmail.isEmpty
+			? SettingsAccountDisplayDefaults.signedInFallbackSubtitle : trimmedEmail
+	}
+}
 
 private func resolvedFallbackNetworkState(from statusDescription: String) -> NetworkInterfaceState {
 	switch statusDescription {
@@ -45,10 +57,6 @@ private final class SettingsCoordinatorRelay {
 	var onAppearanceModeChanged: @MainActor (AppearanceMode) -> Void = { _ in }
 }
 
-// -----------------------------------------------------------------------------
-// 2. Root Settings Coordinator ViewModel
-// -----------------------------------------------------------------------------
-
 @MainActor
 public final class SettingsViewModel: ObservableObject {
 	@Published public private(set) var displayUsername: String
@@ -62,9 +70,22 @@ public final class SettingsViewModel: ObservableObject {
 	@Published public private(set) var statusBannerMessage: String?
 	@Published public private(set) var isReconnectingInterface: Bool = false
 	@Published public private(set) var networkActionMessage: String?
+	@Published public private(set) var authSessionState: AuthSessionState
 
 	public var preferredColorScheme: ColorScheme? {
 		selectedAppearanceMode.preferredColorScheme
+	}
+
+	public var isAuthenticated: Bool {
+		authSessionState.isAuthenticated
+	}
+
+	public var showsGuestSignInPrompt: Bool {
+		!isAuthenticated
+	}
+
+	public var accountStatusSubtitle: String {
+		resolvedAccountSubtitle(for: authSessionState)
 	}
 
 	public let userSettingsViewModel: UserSettingsViewModel
@@ -73,6 +94,7 @@ public final class SettingsViewModel: ObservableObject {
 	public let appearanceViewModel: AppearanceSettingsViewModel
 
 	private let coreBridge: AirShipCoreBridgeProtocol
+	private let authSessionProvider: any AuthSessionProviding
 	private let interfaceStateBox: InterfaceStateSnapshotBox
 	private let onIdentityChanged: @MainActor () -> Void
 
@@ -82,6 +104,8 @@ public final class SettingsViewModel: ObservableObject {
 		permissionInspector: (any PermissionStatusInspecting)? = nil,
 		settingsOpener: (any SystemSettingsOpening)? = nil,
 		appearanceStore: (any AppearancePreferencesStoring)? = nil,
+		authSessionProvider: any AuthSessionProviding = InMemoryAuthSessionProvider(
+			initialSession: .signedOut),
 		onIdentityChanged: @escaping @MainActor () -> Void = {}
 	) {
 		let initialAlias = coreBridge.getLocalDisplayAlias()
@@ -90,16 +114,21 @@ public final class SettingsViewModel: ObservableObject {
 		let stateBox = InterfaceStateSnapshotBox(initialState: initialState)
 		let relay = SettingsCoordinatorRelay()
 		let resolvedOpener = settingsOpener ?? ApplicationSystemSettingsOpener()
-		let resolvedInspector = permissionInspector
+		let resolvedInspector =
+			permissionInspector
 			?? SystemPermissionInspector(localNetworkStatusProvider: { stateBox.readState() })
-		let resolvedAccountStore = accountStore
+		let resolvedAccountStore =
+			accountStore
 			?? LocalUserAccountStore(defaultUsernameProvider: { coreBridge.getLocalDisplayAlias() })
 		let resolvedAppearanceStore = appearanceStore ?? LocalAppearancePreferencesStore()
-		let appearanceChild = Self.buildAppearanceViewModel(store: resolvedAppearanceStore, relay: relay)
+		let appearanceChild = Self.buildAppearanceViewModel(
+			store: resolvedAppearanceStore, relay: relay)
 
 		self.coreBridge = coreBridge
+		self.authSessionProvider = authSessionProvider
 		self.interfaceStateBox = stateBox
 		self.onIdentityChanged = onIdentityChanged
+		self.authSessionState = authSessionProvider.currentSession()
 		self.displayUsername = initialAlias
 		self.avatarEmoji = UserAccountDefaults.defaultAvatarEmoji
 		self.selectedAppearanceMode = appearanceChild.selectedMode
@@ -130,6 +159,12 @@ public final class SettingsViewModel: ObservableObject {
 
 	public func loadUserProfile() async {
 		await userSettingsViewModel.loadProfile()
+	}
+
+	public func startObservingAuthSession() async {
+		for await session in authSessionProvider.observeSession() {
+			applyAuthSessionState(session)
+		}
 	}
 
 	public func startObservingNetworkStatus() async {
@@ -272,6 +307,10 @@ public final class SettingsViewModel: ObservableObject {
 		networkStatusDescription = localNetworkDiscoveryViewModel.networkStatusDescription
 		interfaceStateBox.writeState(networkInterfaceState)
 		permissionsViewModel.updateLocalNetworkState(networkInterfaceState)
+	}
+
+	private func applyAuthSessionState(_ session: AuthSessionState) {
+		authSessionState = session
 	}
 
 	private func applyNetworkState(_ updatedState: NetworkInterfaceState) {

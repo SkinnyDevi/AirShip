@@ -29,7 +29,10 @@ public struct AirShipApp: App {
 			coreBridge: bridge,
 			authSessionProvider: authSessionProvider
 		)
-		let settingsModel = SettingsViewModel(coreBridge: bridge) {
+		let settingsModel = SettingsViewModel(
+			coreBridge: bridge,
+			authSessionProvider: authSessionProvider
+		) {
 			homeModel.refreshIdentity()
 			receiveModel.refreshIdentity()
 		}

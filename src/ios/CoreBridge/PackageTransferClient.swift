@@ -1,9 +1,5 @@
 import Foundation
 
-// -----------------------------------------------------------------------------
-// 1. Outgoing Transfer Protocol & Manifest Builder
-// -----------------------------------------------------------------------------
-
 public protocol PackageTransferSending: Sendable {
 	func sendPackage(
 		channel: any FramedByteChannel,
@@ -13,7 +9,9 @@ public protocol PackageTransferSending: Sendable {
 	) async throws
 }
 
-private func buildWireManifestItem(from item: OutgoingTransferItem) throws -> (WireManifestItem, Int64) {
+private func buildWireManifestItem(from item: OutgoingTransferItem) throws -> (
+	WireManifestItem, Int64
+) {
 	switch item.payloadSource {
 	case .fileURL(let fileURL):
 		let attributes = try FileManager.default.attributesOfItem(atPath: fileURL.path)
@@ -71,10 +69,6 @@ private func buildWireManifest(
 	)
 	return (manifest, wireItemsById, totalBytes)
 }
-
-// -----------------------------------------------------------------------------
-// 2. Package Transfer Client Actor
-// -----------------------------------------------------------------------------
 
 public actor PackageTransferClient: PackageTransferSending {
 	public init() {}

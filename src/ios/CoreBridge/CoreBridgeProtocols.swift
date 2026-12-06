@@ -1,10 +1,6 @@
 import Combine
 import Foundation
 
-// -----------------------------------------------------------------------------
-// 1. Primitive & Domain Bridge Models
-// -----------------------------------------------------------------------------
-
 public struct PeerBridgeModel: Identifiable, Equatable, Sendable {
 	public let id: String
 	public let displayAlias: String
@@ -191,10 +187,6 @@ public enum CoreBridgeError: Error, LocalizedError, Equatable {
 	}
 }
 
-// -----------------------------------------------------------------------------
-// 2. Core Bridge Protocol (DIP)
-// -----------------------------------------------------------------------------
-
 public protocol AirShipCoreBridgeProtocol: Sendable {
 	func getLocalUserNameId() -> String
 	func getLocalDisplayAlias() -> String
@@ -228,10 +220,6 @@ public protocol AirShipCoreBridgeProtocol: Sendable {
 	func finishIncomingPackage(packageId: String) async
 	func rejectIncomingPackage(packageId: String, reason: String) async
 }
-
-// -----------------------------------------------------------------------------
-// 3. Mock Protocol Stub for Testing & Previews (LSP)
-// -----------------------------------------------------------------------------
 
 public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendable {
 	private let lock = NSLock()
