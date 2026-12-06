@@ -1,0 +1,359 @@
+import Foundation
+import Network
+import XCTest
+
+@testable import AirShipKit
+
+private actor RecordingPortAdvertiser: BonjourPortAdvertising {
+	private(set) var lastPort: UInt16?
+	private(set) var lastIdentity: LocalDeviceIdentity?
+
+	func startAdvertising(
+		identity: LocalDeviceIdentity,
+		port: UInt16,
+		onStateChange: @escaping @Sendable (NetworkInterfaceState) -> Void
+	) async throws {
+		lastIdentity = identity
+		lastPort = port
+		onStateChange(.active)
+	}
+
+	func stopAdvertising() async {
+		lastPort = nil
+	}
+
+	func currentAdvertisedPort() async -> UInt16? {
+		return lastPort
+	}
+}
+
+private actor LoopbackPeerBrowser: PeerBrowserProtocol {
+	private var targetRecord: DiscoveredPeerRecord?
+
+	func setTargetPeer(_ peer: PeerBridgeModel, port: UInt16) {
+		guard let nwPort = NWEndpoint.Port(rawValue: port) else { return }
+		targetRecord = DiscoveredPeerRecord(
+			peerModel: peer,
+			endpoint: .hostPort(host: .ipv4(.loopback), port: nwPort),
+			prefersWifiInterface: true
+		)
+	}
+
+	func startBrowsing(
+		localUserNameId: String,
+		onPeersChanged: @escaping @Sendable ([DiscoveredPeerRecord]) -> Void,
+		onFailure: @escaping @Sendable (NetworkInterfaceState) -> Void
+	) async {
+		if let targetRecord {
+			onPeersChanged([targetRecord])
+		} else {
+			onPeersChanged([])
+		}
+	}
+
+	func stopBrowsing() async {}
+
+	func currentDiscoveredPeers() async -> [DiscoveredPeerRecord] {
+		return targetRecord.map { [$0] } ?? []
+	}
+
+	func endpoint(forPeerId peerId: String) async -> NWEndpoint? {
+		guard targetRecord?.peerModel.id == peerId else { return nil }
+		return targetRecord?.endpoint
+	}
+}
+
+private final class NoopBackgroundAssertion: BackgroundTaskAsserting, @unchecked Sendable {
+	func begin(name: String) async -> BackgroundTaskToken {
+		BackgroundTaskToken(rawIdentifier: 1)
+	}
+
+	func end(_ token: BackgroundTaskToken) async {}
+}
+
+private final class ProgressRecorder: @unchecked Sendable {
+	private let lock = NSLock()
+	private var recordedPhases: [TransferProgressPhase] = []
+
+	func append(_ update: TransferProgressUpdate) {
+		lock.withLock { recordedPhases.append(update.phase) }
+	}
+
+	func phases() -> [TransferProgressPhase] {
+		return lock.withLock { recordedPhases }
+	}
+}
+
+final class RustCoreBridgeIntegrationTests: XCTestCase {
+	private func makeTempDirectoryURL(label: String) throws -> URL {
+		let directoryURL = FileManager.default.temporaryDirectory
+			.appendingPathComponent("AirShipRustBridge_\(label)_\(UUID().uuidString)", isDirectory: true)
+		try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+		addTeardownBlock {
+			try? FileManager.default.removeItem(at: directoryURL)
+		}
+		return directoryURL
+	}
+
+	private func nextIncomingEvent(
+		from iterator: inout AsyncStream<IncomingPackageEvent>.AsyncIterator
+	) async throws -> IncomingPackageEvent {
+		let event = await iterator.next()
+		return try XCTUnwrap(event, "Expected an incoming package event")
+	}
+
+	func testPersistentIdentityAndPeerStorageAcrossReload() async throws {
+		let storageURL = try makeTempDirectoryURL(label: "identity_storage")
+		let downloadsURL = try makeTempDirectoryURL(label: "identity_downloads")
+
+		let firstBridge = try LiveAirShipCoreBridge(
+			storageDirectoryURL: storageURL,
+			downloadsDirectoryURL: downloadsURL,
+			defaultAlias: "Rust iPhone",
+			portAdvertiser: RecordingPortAdvertiser(),
+			browser: LoopbackPeerBrowser(),
+			backgroundAssertion: NoopBackgroundAssertion(),
+			bindHost: "127.0.0.1"
+		)
+		let initialId = firstBridge.getLocalUserNameId()
+		let initialFingerprint = firstBridge.getLocalFingerprint()
+		XCTAssertTrue(initialId.hasPrefix("USER_"))
+		XCTAssertEqual(initialFingerprint.count, 64)
+		XCTAssertEqual(firstBridge.getLocalDisplayAlias(), "Rust iPhone")
+
+		try await firstBridge.updateLocalAlias("Renamed iPhone")
+		XCTAssertEqual(firstBridge.getLocalDisplayAlias(), "Renamed iPhone")
+
+		let peerFingerprint = String(repeating: "a", count: 64)
+		try await firstBridge.addPeer(
+			identifier: "USER_TRUSTED01",
+			alias: "Alice Mac",
+			fingerprintHex: peerFingerprint,
+			isTrusted: false
+		)
+		try await firstBridge.setPeerTrust(peerIdentifier: "USER_TRUSTED01", isTrusted: true)
+
+		let reloadedBridge = try LiveAirShipCoreBridge(
+			storageDirectoryURL: storageURL,
+			downloadsDirectoryURL: downloadsURL,
+			defaultAlias: "Ignored Default",
+			portAdvertiser: RecordingPortAdvertiser(),
+			browser: LoopbackPeerBrowser(),
+			backgroundAssertion: NoopBackgroundAssertion(),
+			bindHost: "127.0.0.1"
+		)
+		XCTAssertEqual(reloadedBridge.getLocalUserNameId(), initialId)
+		XCTAssertEqual(reloadedBridge.getLocalDisplayAlias(), "Renamed iPhone")
+
+		let peers = try await reloadedBridge.listPeers()
+		XCTAssertEqual(peers.count, 1)
+		XCTAssertEqual(peers[0].isTrusted, true)
+
+		let removed = try await reloadedBridge.removePeer(identifier: "USER_TRUSTED01")
+		XCTAssertTrue(removed)
+		let peersAfterDelete = try await reloadedBridge.listPeers()
+		XCTAssertTrue(peersAfterDelete.isEmpty)
+
+		try await reloadedBridge.resetLocalIdentity()
+		XCTAssertNotEqual(reloadedBridge.getLocalUserNameId(), initialId)
+		XCTAssertEqual(reloadedBridge.getLocalDisplayAlias(), "Renamed iPhone")
+	}
+
+	func testLoopbackSendAndSelectiveDownloadThroughRustCore() async throws {
+		let senderStorage = try makeTempDirectoryURL(label: "sender_storage")
+		let senderDownloads = try makeTempDirectoryURL(label: "sender_downloads")
+		let receiverStorage = try makeTempDirectoryURL(label: "receiver_storage")
+		let receiverDownloads = try makeTempDirectoryURL(label: "receiver_downloads")
+
+		let receiverAdvertiser = RecordingPortAdvertiser()
+		let receiverBridge = try LiveAirShipCoreBridge(
+			storageDirectoryURL: receiverStorage,
+			downloadsDirectoryURL: receiverDownloads,
+			defaultAlias: "Receiver Device",
+			portAdvertiser: receiverAdvertiser,
+			browser: LoopbackPeerBrowser(),
+			backgroundAssertion: NoopBackgroundAssertion(),
+			bindHost: "127.0.0.1"
+		)
+		try await receiverBridge.startBroadcasting()
+		let advertisedPort = await receiverAdvertiser.currentAdvertisedPort()
+		let listeningPort = try XCTUnwrap(advertisedPort)
+
+		let senderBrowser = LoopbackPeerBrowser()
+		let receiverPeer = PeerBridgeModel(
+			id: receiverBridge.getLocalUserNameId(),
+			displayAlias: receiverBridge.getLocalDisplayAlias(),
+			fingerprintHex: receiverBridge.getLocalFingerprint(),
+			isTrusted: false
+		)
+		await senderBrowser.setTargetPeer(receiverPeer, port: listeningPort)
+
+		let senderBridge = try LiveAirShipCoreBridge(
+			storageDirectoryURL: senderStorage,
+			downloadsDirectoryURL: senderDownloads,
+			defaultAlias: "Sender Device",
+			portAdvertiser: RecordingPortAdvertiser(),
+			browser: senderBrowser,
+			backgroundAssertion: NoopBackgroundAssertion(),
+			bindHost: "127.0.0.1"
+		)
+
+		let payloadBytes = Data(repeating: 0x3C, count: 140_000)
+		let sourceFileURL = senderStorage.appendingPathComponent("payload.bin")
+		try payloadBytes.write(to: sourceFileURL)
+
+		let outgoingItems = [
+			OutgoingTransferItem(
+				id: "file_item",
+				name: "payload.bin",
+				byteSize: Int64(payloadBytes.count),
+				mimeType: "application/octet-stream",
+				isTextSnippet: false,
+				payloadSource: .fileURL(sourceFileURL)
+			),
+			OutgoingTransferItem(
+				id: "text_item",
+				name: "note.txt",
+				byteSize: 13,
+				mimeType: "text/plain",
+				isTextSnippet: true,
+				payloadSource: .textContent("Hello RustFFI")
+			),
+		]
+
+		let incomingStream = receiverBridge.observeIncomingPackageEvents()
+		var incomingIterator = incomingStream.makeAsyncIterator()
+		let senderProgress = ProgressRecorder()
+
+		let sendTask = Task {
+			try await senderBridge.sendPackage(to: receiverPeer.id, items: outgoingItems) { update in
+				senderProgress.append(update)
+			}
+		}
+
+		let firstEvent = try await nextIncomingEvent(from: &incomingIterator)
+		guard case .offerReceived(let offer) = firstEvent else {
+			XCTFail("Expected offerReceived event, got \(firstEvent)")
+			return
+		}
+		XCTAssertEqual(offer.senderAlias, "Sender Device")
+		XCTAssertEqual(offer.items.count, 2)
+
+		let receiverProgress = ProgressRecorder()
+		let textBatch = try await receiverBridge.downloadIncomingItems(
+			packageId: offer.id,
+			itemIds: ["text_item"]
+		) { update in
+			receiverProgress.append(update)
+		}
+		XCTAssertEqual(textBatch.count, 1)
+		XCTAssertEqual(textBatch[0].textContent, "Hello RustFFI")
+
+		let fileBatch = try await receiverBridge.downloadIncomingItems(
+			packageId: offer.id,
+			itemIds: ["file_item"]
+		) { update in
+			receiverProgress.append(update)
+		}
+		XCTAssertEqual(fileBatch.count, 1)
+		let savedURL = try XCTUnwrap(fileBatch[0].savedFileURL)
+		XCTAssertEqual(try Data(contentsOf: savedURL), payloadBytes)
+
+		try await sendTask.value
+		XCTAssertTrue(senderProgress.phases().contains(.completed))
+		XCTAssertTrue(receiverProgress.phases().contains(.completed))
+		try await receiverBridge.stopBroadcasting()
+	}
+
+	func testLoopbackRejectAndSenderCancellationThroughRustCore() async throws {
+		let senderStorage = try makeTempDirectoryURL(label: "cancel_sender_storage")
+		let senderDownloads = try makeTempDirectoryURL(label: "cancel_sender_downloads")
+		let receiverStorage = try makeTempDirectoryURL(label: "cancel_receiver_storage")
+		let receiverDownloads = try makeTempDirectoryURL(label: "cancel_receiver_downloads")
+
+		let receiverAdvertiser = RecordingPortAdvertiser()
+		let receiverBridge = try LiveAirShipCoreBridge(
+			storageDirectoryURL: receiverStorage,
+			downloadsDirectoryURL: receiverDownloads,
+			defaultAlias: "Receiver",
+			portAdvertiser: receiverAdvertiser,
+			browser: LoopbackPeerBrowser(),
+			backgroundAssertion: NoopBackgroundAssertion(),
+			bindHost: "127.0.0.1"
+		)
+		try await receiverBridge.startBroadcasting()
+		let advertisedPort = await receiverAdvertiser.currentAdvertisedPort()
+		let listeningPort = try XCTUnwrap(advertisedPort)
+
+		let senderBrowser = LoopbackPeerBrowser()
+		let receiverPeer = PeerBridgeModel(
+			id: receiverBridge.getLocalUserNameId(),
+			displayAlias: receiverBridge.getLocalDisplayAlias(),
+			fingerprintHex: receiverBridge.getLocalFingerprint(),
+			isTrusted: false
+		)
+		await senderBrowser.setTargetPeer(receiverPeer, port: listeningPort)
+
+		let senderBridge = try LiveAirShipCoreBridge(
+			storageDirectoryURL: senderStorage,
+			downloadsDirectoryURL: senderDownloads,
+			defaultAlias: "Sender",
+			portAdvertiser: RecordingPortAdvertiser(),
+			browser: senderBrowser,
+			backgroundAssertion: NoopBackgroundAssertion(),
+			bindHost: "127.0.0.1"
+		)
+
+		let incomingStream = receiverBridge.observeIncomingPackageEvents()
+		var incomingIterator = incomingStream.makeAsyncIterator()
+		let item = OutgoingTransferItem(
+			id: "note_1",
+			name: "note.txt",
+			byteSize: 4,
+			mimeType: "text/plain",
+			isTextSnippet: true,
+			payloadSource: .textContent("ping")
+		)
+
+		// 1. Receiver rejects offer
+		let rejectTask = Task {
+			try await senderBridge.sendPackage(to: receiverPeer.id, items: [item]) { _ in }
+		}
+		let rejectOfferEvent = try await nextIncomingEvent(from: &incomingIterator)
+		guard case .offerReceived(let rejectOffer) = rejectOfferEvent else {
+			XCTFail("Expected offerReceived")
+			return
+		}
+		await receiverBridge.rejectIncomingPackage(packageId: rejectOffer.id, reason: "Declined")
+		do {
+			try await rejectTask.value
+			XCTFail("Expected transferRejected error")
+		} catch let error as CoreBridgeError {
+			XCTAssertEqual(error, .transferRejected("Declined"))
+		}
+
+		// 2. Sender cancels while awaiting approval
+		let cancelTask = Task {
+			try await senderBridge.sendPackage(to: receiverPeer.id, items: [item]) { _ in }
+		}
+		let cancelOfferEvent = try await nextIncomingEvent(from: &incomingIterator)
+		guard case .offerReceived(let cancelOffer) = cancelOfferEvent else {
+			XCTFail("Expected second offerReceived")
+			return
+		}
+		await senderBridge.cancelOutgoingTransfer()
+		do {
+			try await cancelTask.value
+			XCTFail("Expected transferCancelled error")
+		} catch let error as CoreBridgeError {
+			XCTAssertEqual(error, .transferCancelled)
+		}
+
+		let cancelledEvent = try await nextIncomingEvent(from: &incomingIterator)
+		XCTAssertEqual(
+			cancelledEvent,
+			.cancelledBySender(packageId: cancelOffer.id, senderAlias: "Sender")
+		)
+		try await receiverBridge.stopBroadcasting()
+	}
+}

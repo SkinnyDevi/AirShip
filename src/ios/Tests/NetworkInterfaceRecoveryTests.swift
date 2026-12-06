@@ -54,12 +54,13 @@ private actor AttemptRecorder {
 	}
 }
 
-private actor FakePeerAdvertiser: PeerAdvertiserProtocol {
+private actor FakeBonjourPortAdvertiser: BonjourPortAdvertising {
 	private var stateHandler: (@Sendable (NetworkInterfaceState) -> Void)?
 	private var shouldEmitActiveOnStart = true
 	private var shouldThrowOnStart = false
 	private(set) var startCount = 0
 	private(set) var stopCount = 0
+	private(set) var lastAdvertisedPort: UInt16?
 
 	func setAutoActiveOnStart(_ enabled: Bool) {
 		shouldEmitActiveOnStart = enabled
@@ -71,10 +72,11 @@ private actor FakePeerAdvertiser: PeerAdvertiserProtocol {
 
 	func startAdvertising(
 		identity: LocalDeviceIdentity,
-		onIncomingChannel: @escaping @Sendable (any FramedByteChannel) -> Void,
+		port: UInt16,
 		onStateChange: @escaping @Sendable (NetworkInterfaceState) -> Void
 	) async throws {
 		startCount += 1
+		lastAdvertisedPort = port
 		stateHandler = onStateChange
 		if shouldThrowOnStart {
 			throw CoreBridgeError.networkUnavailable
@@ -87,10 +89,11 @@ private actor FakePeerAdvertiser: PeerAdvertiserProtocol {
 	func stopAdvertising() async {
 		stopCount += 1
 		stateHandler = nil
+		lastAdvertisedPort = nil
 	}
 
-	func currentListeningPort() async -> UInt16? {
-		return 53317
+	func currentAdvertisedPort() async -> UInt16? {
+		return lastAdvertisedPort
 	}
 
 	func emitState(_ state: NetworkInterfaceState) {
@@ -161,9 +164,9 @@ private func waitBriefly() async throws {
 }
 
 final class NetworkInterfaceRecoveryTests: XCTestCase {
-	private func makeTempDownloadsURL() throws -> URL {
+	private func makeTempDirectoryURL(label: String) throws -> URL {
 		let directoryURL = FileManager.default.temporaryDirectory
-			.appendingPathComponent("AirShipRecoveryTest_\(UUID().uuidString)", isDirectory: true)
+			.appendingPathComponent("AirShipRecoveryTest_\(label)_\(UUID().uuidString)", isDirectory: true)
 		try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
 		addTeardownBlock {
 			try? FileManager.default.removeItem(at: directoryURL)
@@ -172,7 +175,7 @@ final class NetworkInterfaceRecoveryTests: XCTestCase {
 	}
 
 	private func makeLiveBridgeForTesting(
-		advertiser: FakePeerAdvertiser,
+		advertiser: FakeBonjourPortAdvertiser,
 		browser: FakePeerBrowser,
 		pathMonitor: FakeNetworkPathMonitor,
 		scheduler: RecordingRecoveryDelayScheduler,
@@ -183,14 +186,16 @@ final class NetworkInterfaceRecoveryTests: XCTestCase {
 			maximumDelayNanoseconds: 8_000,
 			maxConsecutiveAttempts: maxAttempts
 		)
-		return LiveAirShipCoreBridge(
-			identityStore: StubIdentityStore(),
-			advertiser: advertiser,
+		return try LiveAirShipCoreBridge(
+			storageDirectoryURL: try makeTempDirectoryURL(label: "storage"),
+			downloadsDirectoryURL: try makeTempDirectoryURL(label: "downloads"),
+			defaultAlias: "Test iPhone",
+			portAdvertiser: advertiser,
 			browser: browser,
 			pathMonitor: pathMonitor,
 			recoveryDelayScheduler: scheduler,
 			recoveryPolicy: policy,
-			downloadsDirectoryURL: try makeTempDownloadsURL()
+			bindHost: "127.0.0.1"
 		)
 	}
 
@@ -345,7 +350,7 @@ final class NetworkInterfaceRecoveryTests: XCTestCase {
 	// -------------------------------------------------------------------------
 
 	func testLiveBridgeAutoRecoversFromAdvertiserAndBrowserDefunctErrors() async throws {
-		let advertiser = FakePeerAdvertiser()
+		let advertiser = FakeBonjourPortAdvertiser()
 		let browser = FakePeerBrowser()
 		let pathMonitor = FakeNetworkPathMonitor()
 		let scheduler = RecordingRecoveryDelayScheduler()
@@ -359,6 +364,9 @@ final class NetworkInterfaceRecoveryTests: XCTestCase {
 		try await bridge.startBroadcasting()
 		try await waitBriefly()
 		XCTAssertEqual(bridge.getNetworkStatusDescription(), NetworkInterfaceState.active.statusDescription)
+		let initialPort = await advertiser.lastAdvertisedPort
+		XCTAssertNotNil(initialPort)
+		XCTAssertGreaterThan(initialPort ?? 0, 0)
 
 		let defunctState = NetworkInterfaceState.failed(reason: "DefunctConnection", isRecoverable: true)
 		await advertiser.emitState(defunctState)
@@ -378,10 +386,11 @@ final class NetworkInterfaceRecoveryTests: XCTestCase {
 		XCTAssertEqual(advertiserStartsAfterBrowserFailure, 3)
 		XCTAssertEqual(browserStartsAfterBrowserFailure, 3)
 		XCTAssertEqual(bridge.getNetworkStatusDescription(), NetworkInterfaceState.active.statusDescription)
+		try await bridge.stopBroadcasting()
 	}
 
 	func testLiveBridgeForceRestartAndResumeFromFailedState() async throws {
-		let advertiser = FakePeerAdvertiser()
+		let advertiser = FakeBonjourPortAdvertiser()
 		let browser = FakePeerBrowser()
 		let pathMonitor = FakeNetworkPathMonitor()
 		let scheduler = RecordingRecoveryDelayScheduler()
@@ -410,6 +419,7 @@ final class NetworkInterfaceRecoveryTests: XCTestCase {
 		let startsAfterResume = await advertiser.startCount
 		XCTAssertEqual(startsAfterResume, 3)
 		XCTAssertEqual(bridge.getNetworkStatusDescription(), NetworkInterfaceState.active.statusDescription)
+		try await bridge.stopBroadcasting()
 	}
 
 	@MainActor

@@ -18,7 +18,7 @@ public struct AirShipApp: App {
 	public init() {
 		FirebaseApp.configure()
 
-		let bridge = LiveAirShipCoreBridge()
+		let bridge = RustAirShipCoreBridge()
 		self.coreBridge = bridge
 		let authSessionProvider = InMemoryAuthSessionProvider(initialSession: .signedOut)
 

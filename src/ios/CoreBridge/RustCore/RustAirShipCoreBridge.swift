@@ -18,70 +18,111 @@ private final class SynchronizedNetworkStateBox: @unchecked Sendable {
 	}
 }
 
-private actor LiveCoreBridgeCoordinator {
-	private let identityStore: any DeviceIdentityStoring
-	private let advertiser: any PeerAdvertiserProtocol
+private func runBlockingFfi<T: Sendable>(
+	on queue: DispatchQueue,
+	operation: @escaping @Sendable () throws -> T
+) async throws -> T {
+	return try await withCheckedThrowingContinuation { continuation in
+		queue.async {
+			do {
+				continuation.resume(returning: try operation())
+			} catch {
+				continuation.resume(throwing: error)
+			}
+		}
+	}
+}
+
+private func mergePeers(
+	discoveredPeers: [PeerBridgeModel],
+	storedPeers: [PeerBridgeModel]
+) -> [PeerBridgeModel] {
+	let storedById = Dictionary(uniqueKeysWithValues: storedPeers.map { ($0.id, $0) })
+	var peersById: [String: PeerBridgeModel] = [:]
+	for peer in discoveredPeers {
+		let isTrusted = storedById[peer.id]?.isTrusted ?? peer.isTrusted
+		peersById[peer.id] = PeerBridgeModel(
+			id: peer.id,
+			displayAlias: peer.displayAlias,
+			fingerprintHex: peer.fingerprintHex,
+			isTrusted: isTrusted
+		)
+	}
+	for storedPeer in storedPeers where peersById[storedPeer.id] == nil {
+		peersById[storedPeer.id] = storedPeer
+	}
+	return peersById.values.sorted { leftPeer, rightPeer in
+		leftPeer.displayAlias.localizedCaseInsensitiveCompare(rightPeer.displayAlias)
+			== .orderedAscending
+	}
+}
+
+private actor RustCoreBridgeCoordinator {
+	private let rustCore: any RustCoreControlling
+	private let portAdvertiser: any BonjourPortAdvertising
 	private let browser: any PeerBrowserProtocol
-	private let transferClient: any PackageTransferSending
+	private let endpointResolver: any PeerEndpointResolving
 	private let backgroundAssertion: any BackgroundTaskAsserting
 	private let recoveryWorker: NetworkInterfaceRecoveryWorker
 	private let statusBox: SynchronizedNetworkStateBox
-	private let downloadsDirectoryURL: URL
+	private let defaultAlias: String
+	private let bindHost: String
+	private let ffiQueue = DispatchQueue(
+		label: "com.skdvcsm.airship.rust.ffi",
+		qos: .userInitiated,
+		attributes: .concurrent
+	)
 
 	private var localIdentity: LocalDeviceIdentity
 	private var interfaceState: NetworkInterfaceState = .starting
 	private var isRunning = false
 	private var serviceGeneration: UInt64 = 0
 	private var discoveredPeers: [PeerBridgeModel] = []
-	private var storedTrustPeersById: [String: PeerBridgeModel] = [:]
+	private var storedPeers: [PeerBridgeModel] = []
 	private var peerContinuations: [UUID: AsyncStream<[PeerBridgeModel]>.Continuation] = [:]
 	private var statusContinuations: [UUID: AsyncStream<NetworkInterfaceState>.Continuation] = [:]
 	private var incomingContinuations: [UUID: AsyncStream<IncomingPackageEvent>.Continuation] = [:]
-	private var activeOutgoingChannel: (any FramedByteChannel)?
-	private var isOutgoingChannelReady = false
-	private var didCancelActiveOutgoingTransfer = false
-	private var activeIncomingSession: IncomingPackageSession?
 
 	init(
-		identityStore: any DeviceIdentityStoring,
-		advertiser: any PeerAdvertiserProtocol,
+		rustCore: any RustCoreControlling,
+		portAdvertiser: any BonjourPortAdvertising,
 		browser: any PeerBrowserProtocol,
-		transferClient: any PackageTransferSending,
+		endpointResolver: any PeerEndpointResolving,
 		backgroundAssertion: any BackgroundTaskAsserting,
 		recoveryWorker: NetworkInterfaceRecoveryWorker,
 		statusBox: SynchronizedNetworkStateBox,
-		downloadsDirectoryURL: URL
+		defaultAlias: String,
+		bindHost: String,
+		initialIdentity: LocalDeviceIdentity
 	) {
-		self.identityStore = identityStore
-		self.advertiser = advertiser
+		self.rustCore = rustCore
+		self.portAdvertiser = portAdvertiser
 		self.browser = browser
-		self.transferClient = transferClient
+		self.endpointResolver = endpointResolver
 		self.backgroundAssertion = backgroundAssertion
 		self.recoveryWorker = recoveryWorker
 		self.statusBox = statusBox
-		self.downloadsDirectoryURL = downloadsDirectoryURL
-		self.localIdentity = identityStore.loadOrCreateIdentity()
+		self.defaultAlias = defaultAlias
+		self.bindHost = bindHost
+		self.localIdentity = initialIdentity
+		self.storedPeers = (try? rustCore.listAllPeers()) ?? []
 	}
 
 	func currentIdentity() -> LocalDeviceIdentity {
 		return localIdentity
 	}
 
-	func currentNetworkState() -> NetworkInterfaceState {
-		return interfaceState
-	}
-
 	func updateAlias(_ updatedAlias: String) async throws {
-		localIdentity = identityStore.updateDisplayAlias(updatedAlias)
+		localIdentity = try rustCore.updateLocalAlias(updatedAlias)
 		if isRunning {
-			try await restartServices()
+			try await restartNetworkInterface()
 		}
 	}
 
 	func resetIdentity() async throws {
-		localIdentity = identityStore.regenerateIdentity()
+		localIdentity = try rustCore.resetLocalIdentity(defaultAlias: defaultAlias)
 		if isRunning {
-			try await restartServices()
+			try await restartNetworkInterface()
 		}
 	}
 
@@ -91,12 +132,12 @@ private actor LiveCoreBridgeCoordinator {
 			try await restartNetworkInterface()
 			return
 		}
+
 		isRunning = true
 		await startRecoveryWorkerMonitoring()
 		serviceGeneration += 1
-		let expectedGeneration = serviceGeneration
 		publishInterfaceState(.starting)
-		try await launchTransportOrPublishFailure(expectedGeneration: expectedGeneration)
+		try await launchTransportOrPublishFailure(expectedGeneration: serviceGeneration)
 	}
 
 	func stopServices() async {
@@ -104,8 +145,10 @@ private actor LiveCoreBridgeCoordinator {
 		serviceGeneration += 1
 		isRunning = false
 		await recoveryWorker.stopMonitoring()
-		await advertiser.stopAdvertising()
+		await portAdvertiser.stopAdvertising()
 		await browser.stopBrowsing()
+		let core = rustCore
+		_ = try? await runBlockingFfi(on: ffiQueue) { try core.stopListening() }
 		discoveredPeers = []
 		broadcastCurrentPeers()
 		publishInterfaceState(.stopped)
@@ -118,10 +161,10 @@ private actor LiveCoreBridgeCoordinator {
 		if wasStopped {
 			await startRecoveryWorkerMonitoring()
 		}
+
 		serviceGeneration += 1
-		let expectedGeneration = serviceGeneration
 		publishInterfaceState(.starting)
-		try await launchTransportOrPublishFailure(expectedGeneration: expectedGeneration)
+		try await launchTransportOrPublishFailure(expectedGeneration: serviceGeneration)
 	}
 
 	func refreshDiscovery() async throws {
@@ -129,6 +172,7 @@ private actor LiveCoreBridgeCoordinator {
 			try await startServices()
 			return
 		}
+
 		guard interfaceState.isHealthy else {
 			try await restartNetworkInterface()
 			return
@@ -139,8 +183,9 @@ private actor LiveCoreBridgeCoordinator {
 		await startBrowser(expectedGeneration: serviceGeneration)
 	}
 
-	func currentPeerSnapshot() -> [PeerBridgeModel] {
-		return mergedPeerList()
+	func currentPeerSnapshot() throws -> [PeerBridgeModel] {
+		storedPeers = try rustCore.listAllPeers()
+		return mergePeers(discoveredPeers: discoveredPeers, storedPeers: storedPeers)
 	}
 
 	func registerPeerObserver(
@@ -148,7 +193,7 @@ private actor LiveCoreBridgeCoordinator {
 		continuation: AsyncStream<[PeerBridgeModel]>.Continuation
 	) {
 		peerContinuations[id] = continuation
-		continuation.yield(mergedPeerList())
+		continuation.yield(mergePeers(discoveredPeers: discoveredPeers, storedPeers: storedPeers))
 	}
 
 	func removePeerObserver(id: UUID) {
@@ -179,39 +224,36 @@ private actor LiveCoreBridgeCoordinator {
 	}
 
 	func setPeerTrust(peerIdentifier: String, isTrusted: Bool) throws {
-		if let stored = storedTrustPeersById[peerIdentifier] {
-			storedTrustPeersById[peerIdentifier] = PeerBridgeModel(
-				id: stored.id,
-				displayAlias: stored.displayAlias,
-				fingerprintHex: stored.fingerprintHex,
-				isTrusted: isTrusted
-			)
-		} else if let discovered = discoveredPeers.first(where: { $0.id == peerIdentifier }) {
-			storedTrustPeersById[peerIdentifier] = PeerBridgeModel(
-				id: discovered.id,
-				displayAlias: discovered.displayAlias,
+		do {
+			try rustCore.setPeerTrustStatus(peerIdentifier: peerIdentifier, isTrusted: isTrusted)
+		} catch CoreBridgeError.peerNotFound {
+			guard let discovered = discoveredPeers.first(where: { $0.id == peerIdentifier }) else {
+				throw CoreBridgeError.peerNotFound(peerIdentifier)
+			}
+
+			try rustCore.addPeer(
+				identifier: discovered.id,
+				alias: discovered.displayAlias,
 				fingerprintHex: discovered.fingerprintHex,
 				isTrusted: isTrusted
 			)
-		} else {
-			throw CoreBridgeError.peerNotFound(peerIdentifier)
 		}
-		broadcastCurrentPeers()
+		try reloadAndBroadcastStoredPeers()
 	}
 
-	func addPeer(identifier: String, alias: String, fingerprintHex: String, isTrusted: Bool) {
-		storedTrustPeersById[identifier] = PeerBridgeModel(
-			id: identifier,
-			displayAlias: alias,
+	func addPeer(identifier: String, alias: String, fingerprintHex: String, isTrusted: Bool) throws {
+		try rustCore.addPeer(
+			identifier: identifier,
+			alias: alias,
 			fingerprintHex: fingerprintHex,
 			isTrusted: isTrusted
 		)
-		broadcastCurrentPeers()
+		try reloadAndBroadcastStoredPeers()
 	}
 
-	func removePeer(identifier: String) -> Bool {
-		let removed = storedTrustPeersById.removeValue(forKey: identifier) != nil
-		broadcastCurrentPeers()
+	func removePeer(identifier: String) throws -> Bool {
+		let removed = try rustCore.removePeer(identifier: identifier)
+		try reloadAndBroadcastStoredPeers()
 		return removed
 	}
 
@@ -223,63 +265,26 @@ private actor LiveCoreBridgeCoordinator {
 		guard let endpoint = await browser.endpoint(forPeerId: peerIdentifier) else {
 			throw CoreBridgeError.peerNotFound(peerIdentifier)
 		}
-		let channel = NetworkFramedChannel(endpoint: endpoint, parameters: makeAirShipTcpParameters())
-		activeOutgoingChannel = channel
-		isOutgoingChannelReady = false
-		didCancelActiveOutgoingTransfer = false
-		let backgroundToken = await backgroundAssertion.begin(name: "AirShipOutgoingTransfer")
 
+		let resolved = try await endpointResolver.resolve(endpoint: endpoint)
+		let backgroundToken = await backgroundAssertion.begin(name: "AirShipOutgoingTransfer")
 		defer {
-			clearOutgoingChannelIfMatching(channel)
-			Task {
-				await channel.close()
-				await backgroundAssertion.end(backgroundToken)
-			}
+			Task { await backgroundAssertion.end(backgroundToken) }
 		}
 
-		onProgress(TransferProgressUpdate(phase: .connecting))
-		do {
-			try await channel.connectAndAwaitReady()
-			isOutgoingChannelReady = true
-			try await transferClient.sendPackage(
-				channel: channel,
-				senderIdentity: localIdentity,
+		let core = rustCore
+		try await runBlockingFfi(on: ffiQueue) {
+			try core.sendPackage(
+				host: resolved.host,
+				port: resolved.port,
 				items: items,
 				onProgress: onProgress
 			)
-		} catch {
-			if didCancelActiveOutgoingTransfer {
-				throw CoreBridgeError.transferCancelled
-			}
-			throw error
 		}
 	}
 
-	func cancelOutgoingTransfer() async {
-		guard let channel = activeOutgoingChannel else { return }
-		didCancelActiveOutgoingTransfer = true
-		let shouldSendCancelFrame = isOutgoingChannelReady
-		activeOutgoingChannel = nil
-		isOutgoingChannelReady = false
-		if shouldSendCancelFrame,
-			let cancelFrame = try? encodeWireFrame(
-				type: .transferError,
-				payload: WireErrorPayload(message: TransferCancellationConstants.wireCancelledBySenderMessage)
-			)
-		{
-			try? await channel.writeFrame(cancelFrame)
-		}
-		await channel.close()
-	}
-
-	private func clearOutgoingChannelIfMatching(_ channel: any FramedByteChannel) {
-		guard let currentChannel = activeOutgoingChannel,
-			(currentChannel as AnyObject) === (channel as AnyObject)
-		else {
-			return
-		}
-		activeOutgoingChannel = nil
-		isOutgoingChannelReady = false
+	func cancelOutgoingTransfer() {
+		rustCore.cancelOutgoingTransfer()
 	}
 
 	func downloadIncomingItems(
@@ -287,34 +292,38 @@ private actor LiveCoreBridgeCoordinator {
 		itemIds: [String],
 		onProgress: @escaping @Sendable (TransferProgressUpdate) -> Void
 	) async throws -> [DownloadedItemResult] {
-		guard let session = activeIncomingSession, session.manifest.packageId == packageId else {
-			throw CoreBridgeError.transferFailed("Incoming package session is no longer active")
-		}
 		let backgroundToken = await backgroundAssertion.begin(name: "AirShipIncomingTransfer")
 		defer {
 			Task { await backgroundAssertion.end(backgroundToken) }
 		}
-		return try await session.downloadItems(itemIds: itemIds, onProgress: onProgress)
+
+		let core = rustCore
+		return try await runBlockingFfi(on: ffiQueue) {
+			try core.downloadIncomingItems(
+				packageId: packageId,
+				itemIds: itemIds,
+				onProgress: onProgress
+			)
+		}
 	}
 
 	func finishIncomingPackage(packageId: String) async {
-		guard let session = activeIncomingSession, session.manifest.packageId == packageId else {
-			return
+		let core = rustCore
+		_ = try? await runBlockingFfi(on: ffiQueue) {
+			try core.finishIncomingPackage(packageId: packageId)
 		}
-		activeIncomingSession = nil
-		await session.finishSession()
 	}
 
 	func rejectIncomingPackage(packageId: String, reason: String) async {
-		guard let session = activeIncomingSession, session.manifest.packageId == packageId else {
-			return
+		let core = rustCore
+		_ = try? await runBlockingFfi(on: ffiQueue) {
+			try core.rejectIncomingPackage(packageId: packageId, reason: reason)
 		}
-		activeIncomingSession = nil
-		await session.rejectSession(reason: reason)
 	}
 
-	private func restartServices() async throws {
-		try await restartNetworkInterface()
+	private func reloadAndBroadcastStoredPeers() throws {
+		storedPeers = try rustCore.listAllPeers()
+		broadcastCurrentPeers()
 	}
 
 	private func startRecoveryWorkerMonitoring() async {
@@ -326,9 +335,8 @@ private actor LiveCoreBridgeCoordinator {
 	private func performAutomaticRecovery(attempt: Int) async throws {
 		guard isRunning else { return }
 		serviceGeneration += 1
-		let expectedGeneration = serviceGeneration
 		publishInterfaceState(.reconnecting(attempt: attempt))
-		try await launchTransportOrPublishFailure(expectedGeneration: expectedGeneration)
+		try await launchTransportOrPublishFailure(expectedGeneration: serviceGeneration)
 	}
 
 	private func launchTransportOrPublishFailure(expectedGeneration: UInt64) async throws {
@@ -339,6 +347,7 @@ private actor LiveCoreBridgeCoordinator {
 				reason: error.localizedDescription,
 				isRecoverable: true
 			)
+
 			publishInterfaceState(failedState)
 			await recoveryWorker.handleInterfaceStateChange(failedState)
 			throw error
@@ -346,19 +355,26 @@ private actor LiveCoreBridgeCoordinator {
 	}
 
 	private func relaunchTransport(expectedGeneration: UInt64) async throws {
-		await advertiser.stopAdvertising()
+		await portAdvertiser.stopAdvertising()
 		await browser.stopBrowsing()
+		let core = rustCore
+		let targetHost = bindHost
+		_ = try? await runBlockingFfi(on: ffiQueue) { try core.stopListening() }
 		guard serviceGeneration == expectedGeneration && isRunning else { return }
 
-		try await advertiser.startAdvertising(
-			identity: localIdentity,
-			onIncomingChannel: { [weak self] channel in
-				Task { await self?.acceptIncomingChannel(channel) }
-			},
-			onStateChange: { [weak self] updatedState in
-				Task { await self?.handleAdvertiserState(updatedState, generation: expectedGeneration) }
-			}
-		)
+		let incomingHandler: @Sendable (IncomingPackageEvent) -> Void = { [weak self] event in
+			Task { await self?.broadcastIncomingEvent(event) }
+		}
+		let assignedPort = try await runBlockingFfi(on: ffiQueue) {
+			try core.startListening(bindHost: targetHost, port: 0, onEvent: incomingHandler)
+		}
+		guard serviceGeneration == expectedGeneration && isRunning else { return }
+
+		try await portAdvertiser.startAdvertising(identity: localIdentity, port: assignedPort) {
+			[weak self] updatedState in
+			Task { await self?.handleAdvertiserState(updatedState, generation: expectedGeneration) }
+		}
+
 		guard serviceGeneration == expectedGeneration && isRunning else { return }
 		await startBrowser(expectedGeneration: expectedGeneration)
 	}
@@ -375,14 +391,20 @@ private actor LiveCoreBridgeCoordinator {
 		)
 	}
 
-	private func handleAdvertiserState(_ updatedState: NetworkInterfaceState, generation: UInt64) async {
+	private func handleAdvertiserState(
+		_ updatedState: NetworkInterfaceState,
+		generation: UInt64
+	) async {
 		guard generation == serviceGeneration else { return }
 		guard isRunning || updatedState == .stopped else { return }
 		publishInterfaceState(updatedState)
 		await recoveryWorker.handleInterfaceStateChange(updatedState)
 	}
 
-	private func handleBrowserFailure(_ failureState: NetworkInterfaceState, generation: UInt64) async {
+	private func handleBrowserFailure(
+		_ failureState: NetworkInterfaceState,
+		generation: UInt64
+	) async {
 		guard generation == serviceGeneration && isRunning else { return }
 		publishInterfaceState(failureState)
 		await recoveryWorker.handleInterfaceStateChange(failureState)
@@ -396,82 +418,19 @@ private actor LiveCoreBridgeCoordinator {
 		}
 	}
 
-	private func handleDiscoveredRecords(_ records: [DiscoveredPeerRecord], generation: UInt64) {
+	private func handleDiscoveredRecords(
+		_ records: [DiscoveredPeerRecord],
+		generation: UInt64
+	) {
 		guard generation == serviceGeneration else { return }
-		discoveredPeers = records.map { $0.peerModel }
+		discoveredPeers = records.map(\.peerModel)
 		broadcastCurrentPeers()
 	}
 
-	private func mergedPeerList() -> [PeerBridgeModel] {
-		var peersById: [String: PeerBridgeModel] = [:]
-		for peer in discoveredPeers {
-			let trustFlag = storedTrustPeersById[peer.id]?.isTrusted ?? peer.isTrusted
-			peersById[peer.id] = PeerBridgeModel(
-				id: peer.id,
-				displayAlias: peer.displayAlias,
-				fingerprintHex: peer.fingerprintHex,
-				isTrusted: trustFlag
-			)
-		}
-		for (identifier, storedPeer) in storedTrustPeersById where peersById[identifier] == nil {
-			peersById[identifier] = storedPeer
-		}
-		return peersById.values.sorted { leftPeer, rightPeer in
-			leftPeer.displayAlias.localizedCaseInsensitiveCompare(rightPeer.displayAlias)
-				== .orderedAscending
-		}
-	}
-
 	private func broadcastCurrentPeers() {
-		let snapshot = mergedPeerList()
+		let snapshot = mergePeers(discoveredPeers: discoveredPeers, storedPeers: storedPeers)
 		for continuation in peerContinuations.values {
 			continuation.yield(snapshot)
-		}
-	}
-
-	private func acceptIncomingChannel(_ channel: any FramedByteChannel) async {
-		if activeIncomingSession != nil {
-			if let rejectFrame = try? encodeWireFrame(
-				type: .transferRejected,
-				payload: WireReasonPayload(reason: "Recipient is busy with another transfer")
-			) {
-				try? await channel.writeFrame(rejectFrame)
-			}
-			await channel.close()
-			return
-		}
-
-		do {
-			let (session, offer) = try await IncomingPackageSession.open(
-				channel: channel,
-				downloadsDirectoryURL: downloadsDirectoryURL,
-				onClosed: { [weak self] packageId, senderAlias, closeReason in
-					Task {
-						await self?.handleIncomingSessionClosed(
-							packageId: packageId,
-							senderAlias: senderAlias,
-							reason: closeReason
-						)
-					}
-				}
-			)
-			activeIncomingSession = session
-			broadcastIncomingEvent(.offerReceived(offer))
-		} catch {
-			await channel.close()
-		}
-	}
-
-	private func handleIncomingSessionClosed(
-		packageId: String,
-		senderAlias: String,
-		reason: IncomingSessionCloseReason
-	) {
-		if activeIncomingSession?.manifest.packageId == packageId {
-			activeIncomingSession = nil
-		}
-		if reason == .cancelledBySender {
-			broadcastIncomingEvent(.cancelledBySender(packageId: packageId, senderAlias: senderAlias))
 		}
 	}
 
@@ -482,41 +441,100 @@ private actor LiveCoreBridgeCoordinator {
 	}
 }
 
-public final class LiveAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendable {
-	private let coordinator: LiveCoreBridgeCoordinator
+public final class RustAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendable {
+	private let coordinator: RustCoreBridgeCoordinator
 	private let cachedIdentityLock = NSLock()
 	private let statusBox: SynchronizedNetworkStateBox
 	private var cachedIdentity: LocalDeviceIdentity
 
-	public init(
-		identityStore: any DeviceIdentityStoring = UserDefaultsIdentityStore(),
-		advertiser: any PeerAdvertiserProtocol = BonjourPeerAdvertiser(),
+	public convenience init() {
+		let defaultAlias = defaultRustDeviceAlias()
+		let core: any RustCoreControlling
+		do {
+			core = try RustCoreControllerAdapter(
+				storageDirectoryURL: defaultRustCoreStorageDirectoryURL(),
+				downloadsDirectoryURL: defaultReceivedDownloadsDirectoryURL(),
+				defaultAlias: defaultAlias
+			)
+		} catch {
+			core = FallbackUnavailableRustCore(error: error)
+		}
+
+		self.init(rustCore: core, defaultAlias: defaultAlias)
+	}
+
+	public convenience init(
+		storageDirectoryURL: URL,
+		downloadsDirectoryURL: URL,
+		defaultAlias: String = defaultRustDeviceAlias(),
+		portAdvertiser: any BonjourPortAdvertising = BonjourPortAdvertiser(),
 		browser: any PeerBrowserProtocol = BonjourPeerBrowser(),
-		transferClient: any PackageTransferSending = PackageTransferClient(),
+		endpointResolver: any PeerEndpointResolving = BonjourEndpointResolver(),
 		backgroundAssertion: any BackgroundTaskAsserting = BackgroundTransferAssertion(),
 		pathMonitor: any NetworkPathMonitoring = LiveNetworkPathMonitor(),
 		recoveryDelayScheduler: any RecoveryDelayScheduling = LiveRecoveryDelayScheduler(),
 		recoveryPolicy: NetworkRecoveryPolicy = .standard,
-		downloadsDirectoryURL: URL = defaultReceivedDownloadsDirectoryURL()
+		bindHost: String = "0.0.0.0"
+	) throws {
+		let core = try RustCoreControllerAdapter(
+			storageDirectoryURL: storageDirectoryURL,
+			downloadsDirectoryURL: downloadsDirectoryURL,
+			defaultAlias: defaultAlias
+		)
+		self.init(
+			rustCore: core,
+			defaultAlias: defaultAlias,
+			portAdvertiser: portAdvertiser,
+			browser: browser,
+			endpointResolver: endpointResolver,
+			backgroundAssertion: backgroundAssertion,
+			pathMonitor: pathMonitor,
+			recoveryDelayScheduler: recoveryDelayScheduler,
+			recoveryPolicy: recoveryPolicy,
+			bindHost: bindHost
+		)
+	}
+
+	public init(
+		rustCore: any RustCoreControlling,
+		defaultAlias: String = defaultRustDeviceAlias(),
+		portAdvertiser: any BonjourPortAdvertising = BonjourPortAdvertiser(),
+		browser: any PeerBrowserProtocol = BonjourPeerBrowser(),
+		endpointResolver: any PeerEndpointResolving = BonjourEndpointResolver(),
+		backgroundAssertion: any BackgroundTaskAsserting = BackgroundTransferAssertion(),
+		pathMonitor: any NetworkPathMonitoring = LiveNetworkPathMonitor(),
+		recoveryDelayScheduler: any RecoveryDelayScheduling = LiveRecoveryDelayScheduler(),
+		recoveryPolicy: NetworkRecoveryPolicy = .standard,
+		bindHost: String = "0.0.0.0"
 	) {
-		let initialIdentity = identityStore.loadOrCreateIdentity()
+		let initialIdentity =
+			(try? rustCore.getLocalIdentity())
+			?? LocalDeviceIdentity(
+				userNameId: "USER_UNAVAILABLE",
+				displayAlias: defaultAlias,
+				fingerprintHex: String(repeating: "0", count: 64),
+				publicKeyBytes: Data()
+			)
 		let sharedStatusBox = SynchronizedNetworkStateBox(initialValue: .starting)
 		let worker = NetworkInterfaceRecoveryWorker(
 			policy: recoveryPolicy,
 			pathMonitor: pathMonitor,
 			delayScheduler: recoveryDelayScheduler
 		)
+
 		self.cachedIdentity = initialIdentity
 		self.statusBox = sharedStatusBox
-		self.coordinator = LiveCoreBridgeCoordinator(
-			identityStore: identityStore,
-			advertiser: advertiser,
+		self.coordinator = RustCoreBridgeCoordinator(
+			rustCore: rustCore,
+			portAdvertiser: portAdvertiser,
 			browser: browser,
-			transferClient: transferClient,
+			endpointResolver: endpointResolver,
 			backgroundAssertion: backgroundAssertion,
 			recoveryWorker: worker,
 			statusBox: sharedStatusBox,
-			downloadsDirectoryURL: downloadsDirectoryURL
+			defaultAlias: defaultAlias,
+			bindHost: bindHost,
+			initialIdentity: initialIdentity
 		)
 	}
 
@@ -578,7 +596,7 @@ public final class LiveAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecked 
 	}
 
 	public func listPeers() async throws -> [PeerBridgeModel] {
-		return await coordinator.currentPeerSnapshot()
+		return try await coordinator.currentPeerSnapshot()
 	}
 
 	public func observeDiscoveredPeers() -> AsyncStream<[PeerBridgeModel]> {
@@ -601,7 +619,7 @@ public final class LiveAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecked 
 	public func addPeer(identifier: String, alias: String, fingerprintHex: String, isTrusted: Bool)
 		async throws
 	{
-		await coordinator.addPeer(
+		try await coordinator.addPeer(
 			identifier: identifier,
 			alias: alias,
 			fingerprintHex: fingerprintHex,
@@ -610,7 +628,7 @@ public final class LiveAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecked 
 	}
 
 	public func removePeer(identifier: String) async throws -> Bool {
-		return await coordinator.removePeer(identifier: identifier)
+		return try await coordinator.removePeer(identifier: identifier)
 	}
 
 	public func sendPackage(
@@ -618,11 +636,7 @@ public final class LiveAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecked 
 		items: [OutgoingTransferItem],
 		onProgress: @escaping @Sendable (TransferProgressUpdate) -> Void
 	) async throws {
-		try await coordinator.sendPackage(
-			to: peerIdentifier,
-			items: items,
-			onProgress: onProgress
-		)
+		try await coordinator.sendPackage(to: peerIdentifier, items: items, onProgress: onProgress)
 	}
 
 	public func cancelOutgoingTransfer() async {
@@ -633,7 +647,10 @@ public final class LiveAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecked 
 		let subscriptionId = UUID()
 		return AsyncStream { continuation in
 			Task {
-				await coordinator.registerIncomingObserver(id: subscriptionId, continuation: continuation)
+				await coordinator.registerIncomingObserver(
+					id: subscriptionId,
+					continuation: continuation
+				)
 			}
 			continuation.onTermination = { [weak self] _ in
 				guard let self else { return }
