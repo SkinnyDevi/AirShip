@@ -180,13 +180,13 @@ final class NetworkInterfaceRecoveryTests: XCTestCase {
 		pathMonitor: FakeNetworkPathMonitor,
 		scheduler: RecordingRecoveryDelayScheduler,
 		maxAttempts: Int = 5
-	) throws -> LiveAirShipCoreBridge {
+	) throws -> RustAirShipCoreBridge {
 		let policy = NetworkRecoveryPolicy(
 			initialDelayNanoseconds: 1_000,
 			maximumDelayNanoseconds: 8_000,
 			maxConsecutiveAttempts: maxAttempts
 		)
-		return try LiveAirShipCoreBridge(
+		return try RustAirShipCoreBridge(
 			storageDirectoryURL: try makeTempDirectoryURL(label: "storage"),
 			downloadsDirectoryURL: try makeTempDirectoryURL(label: "downloads"),
 			defaultAlias: "Test iPhone",

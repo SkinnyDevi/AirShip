@@ -102,11 +102,76 @@ final class RustCoreBridgeIntegrationTests: XCTestCase {
 		return try XCTUnwrap(event, "Expected an incoming package event")
 	}
 
+	func testBonjourEndpointResolverHostPortVariants() async throws {
+		let resolver = BonjourEndpointResolver()
+		let port = try XCTUnwrap(NWEndpoint.Port(rawValue: 53318))
+
+		let ipv4Resolved = try await resolver.resolve(
+			endpoint: .hostPort(host: .ipv4(.loopback), port: port)
+		)
+		XCTAssertEqual(ipv4Resolved, ResolvedPeerEndpoint(host: "127.0.0.1", port: 53318))
+
+		let ipv6Resolved = try await resolver.resolve(
+			endpoint: .hostPort(host: .ipv6(.loopback), port: port)
+		)
+		XCTAssertEqual(ipv6Resolved, ResolvedPeerEndpoint(host: "::1", port: 53318))
+
+		let namedResolved = try await resolver.resolve(
+			endpoint: .hostPort(host: .name("peer.local", nil), port: port)
+		)
+		XCTAssertEqual(namedResolved, ResolvedPeerEndpoint(host: "peer.local", port: 53318))
+	}
+
+	func testFfiErrorMappingThroughRustBridgeCalls() async throws {
+		let storageURL = try makeTempDirectoryURL(label: "err_storage")
+		let downloadsURL = try makeTempDirectoryURL(label: "err_downloads")
+		let browser = LoopbackPeerBrowser()
+		let bridge = try RustAirShipCoreBridge(
+			storageDirectoryURL: storageURL,
+			downloadsDirectoryURL: downloadsURL,
+			defaultAlias: "Error Probe",
+			portAdvertiser: RecordingPortAdvertiser(),
+			browser: browser,
+			backgroundAssertion: NoopBackgroundAssertion(),
+			bindHost: "127.0.0.1"
+		)
+
+		do {
+			try await bridge.setPeerTrust(peerIdentifier: "USER_MISSING", isTrusted: true)
+			XCTFail("Expected peerNotFound error")
+		} catch let error as CoreBridgeError {
+			XCTAssertEqual(error, .peerNotFound("USER_MISSING"))
+		}
+
+		let targetPeer = PeerBridgeModel(
+			id: "USER_TARGET01",
+			displayAlias: "Target",
+			fingerprintHex: String(repeating: "f", count: 64),
+			isTrusted: false
+		)
+		await browser.setTargetPeer(targetPeer, port: 53318)
+		do {
+			try await bridge.sendPackage(to: targetPeer.id, items: []) { _ in }
+			XCTFail("Expected invalidPayload error for empty package")
+		} catch let error as CoreBridgeError {
+			guard case .invalidPayload = error else {
+				XCTFail("Expected invalidPayload, got \(error)")
+				return
+			}
+		}
+
+		let fallbackMapped = mapFfiError(NSError(domain: "AirShipTest", code: 99))
+		guard case .transferFailed = fallbackMapped else {
+			XCTFail("Expected transferFailed fallback mapping")
+			return
+		}
+	}
+
 	func testPersistentIdentityAndPeerStorageAcrossReload() async throws {
 		let storageURL = try makeTempDirectoryURL(label: "identity_storage")
 		let downloadsURL = try makeTempDirectoryURL(label: "identity_downloads")
 
-		let firstBridge = try LiveAirShipCoreBridge(
+		let firstBridge = try RustAirShipCoreBridge(
 			storageDirectoryURL: storageURL,
 			downloadsDirectoryURL: downloadsURL,
 			defaultAlias: "Rust iPhone",
@@ -133,7 +198,7 @@ final class RustCoreBridgeIntegrationTests: XCTestCase {
 		)
 		try await firstBridge.setPeerTrust(peerIdentifier: "USER_TRUSTED01", isTrusted: true)
 
-		let reloadedBridge = try LiveAirShipCoreBridge(
+		let reloadedBridge = try RustAirShipCoreBridge(
 			storageDirectoryURL: storageURL,
 			downloadsDirectoryURL: downloadsURL,
 			defaultAlias: "Ignored Default",
@@ -166,7 +231,7 @@ final class RustCoreBridgeIntegrationTests: XCTestCase {
 		let receiverDownloads = try makeTempDirectoryURL(label: "receiver_downloads")
 
 		let receiverAdvertiser = RecordingPortAdvertiser()
-		let receiverBridge = try LiveAirShipCoreBridge(
+		let receiverBridge = try RustAirShipCoreBridge(
 			storageDirectoryURL: receiverStorage,
 			downloadsDirectoryURL: receiverDownloads,
 			defaultAlias: "Receiver Device",
@@ -188,7 +253,7 @@ final class RustCoreBridgeIntegrationTests: XCTestCase {
 		)
 		await senderBrowser.setTargetPeer(receiverPeer, port: listeningPort)
 
-		let senderBridge = try LiveAirShipCoreBridge(
+		let senderBridge = try RustAirShipCoreBridge(
 			storageDirectoryURL: senderStorage,
 			downloadsDirectoryURL: senderDownloads,
 			defaultAlias: "Sender Device",
@@ -272,7 +337,7 @@ final class RustCoreBridgeIntegrationTests: XCTestCase {
 		let receiverDownloads = try makeTempDirectoryURL(label: "cancel_receiver_downloads")
 
 		let receiverAdvertiser = RecordingPortAdvertiser()
-		let receiverBridge = try LiveAirShipCoreBridge(
+		let receiverBridge = try RustAirShipCoreBridge(
 			storageDirectoryURL: receiverStorage,
 			downloadsDirectoryURL: receiverDownloads,
 			defaultAlias: "Receiver",
@@ -294,7 +359,7 @@ final class RustCoreBridgeIntegrationTests: XCTestCase {
 		)
 		await senderBrowser.setTargetPeer(receiverPeer, port: listeningPort)
 
-		let senderBridge = try LiveAirShipCoreBridge(
+		let senderBridge = try RustAirShipCoreBridge(
 			storageDirectoryURL: senderStorage,
 			downloadsDirectoryURL: senderDownloads,
 			defaultAlias: "Sender",

@@ -1,25 +1,5 @@
 import CryptoKit
 import Foundation
-import Network
-
-public enum TransferProtocolConstants {
-	public static let bonjourServiceType = "_airship._tcp"
-	public static let protocolVersion = "1"
-	public static let headerByteLength = 5
-	public static let maxFramePayloadBytes: UInt32 = 1_048_576
-	public static let chunkByteSize = 65_536
-	public static let receivedDirectoryName = "Received"
-
-	public static let txtPeerIdKey = "id"
-	public static let txtAliasKey = "alias"
-	public static let txtFingerprintKey = "fp"
-	public static let txtVersionKey = "ver"
-}
-
-public enum TransferCancellationConstants {
-	public static let wireCancelledBySenderMessage = "Transfer cancelled by sender"
-	public static let receiverCancelledBySenderAlert = "The transfer was cancelled by the sender."
-}
 
 public enum WireFrameType: UInt8, Equatable, Sendable {
 	case manifestOffer = 0x01
@@ -243,15 +223,6 @@ public func uniqueDestinationFileURL(in directoryURL: URL, preferredFilename: St
 	}
 }
 
-public func makeAirShipTcpParameters() -> NWParameters {
-	let tcpOptions = NWProtocolTCP.Options()
-	tcpOptions.enableKeepalive = true
-	tcpOptions.noDelay = true
-	let parameters = NWParameters(tls: nil, tcp: tcpOptions)
-	parameters.includePeerToPeer = true
-	return parameters
-}
-
 public func encodeWireFrame<Payload: Encodable>(
 	type frameType: WireFrameType,
 	payload: Payload
@@ -265,15 +236,4 @@ public func decodeWirePayload<Payload: Decodable>(
 	from frame: WireFrame
 ) throws -> Payload {
 	return try JSONDecoder().decode(payloadType, from: frame.payloadBytes)
-}
-
-public func defaultReceivedDownloadsDirectoryURL() -> URL {
-	let fileManager = FileManager.default
-	let baseDirectory =
-		fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
-		?? fileManager.temporaryDirectory
-	return baseDirectory.appendingPathComponent(
-		TransferProtocolConstants.receivedDirectoryName,
-		isDirectory: true
-	)
 }
