@@ -362,7 +362,12 @@ final class UserSettingsViewModelTests: XCTestCase {
 	private func makeSystemUnderTest(
 		store: InMemoryUserAccountStore = InMemoryUserAccountStore(),
 		synchronizer: FakeLocalIdentitySynchronizer = FakeLocalIdentitySynchronizer(),
-		recorder: CallbackInvocationRecorder = CallbackInvocationRecorder()
+		recorder: CallbackInvocationRecorder = CallbackInvocationRecorder(),
+		authSessionProvider: InMemoryAuthSessionProvider = InMemoryAuthSessionProvider(
+			initialSession: .signedIn(
+				AuthenticatedAccount(uid: "test-uid", email: UserSettingsTestFixtures.initialEmail)
+			)
+		)
 	) -> (
 		viewModel: UserSettingsViewModel,
 		store: InMemoryUserAccountStore,
@@ -372,6 +377,7 @@ final class UserSettingsViewModelTests: XCTestCase {
 		let viewModel = UserSettingsViewModel(
 			accountStore: store,
 			identitySynchronizer: synchronizer,
+			authSessionProvider: authSessionProvider,
 			onProfileChanged: { updatedProfile in
 				recorder.recordProfile(updatedProfile)
 			},
@@ -558,9 +564,15 @@ final class SettingsViewModelProfileSyncTests: XCTestCase {
 		let bridge = MockCoreBridge()
 		let store = InMemoryUserAccountStore()
 		let recorder = CallbackInvocationRecorder()
+		let authProvider = InMemoryAuthSessionProvider(
+			initialSession: .signedIn(
+				AuthenticatedAccount(uid: "test-uid", email: UserSettingsTestFixtures.initialEmail)
+			)
+		)
 		let settingsViewModel = SettingsViewModel(
 			coreBridge: bridge,
 			accountStore: store,
+			authSessionProvider: authProvider,
 			onIdentityChanged: { recorder.recordIdentityChange() }
 		)
 

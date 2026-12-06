@@ -1,17 +1,18 @@
 import SwiftUI
 
-// -----------------------------------------------------------------------------
-// 1. User Settings Sub-Screen
-// -----------------------------------------------------------------------------
-
 public struct UserSettingsView: View {
 	@ObservedObject public var viewModel: UserSettingsViewModel
+	private let onRequestSignIn: () -> Void
 
 	@State private var isEmojiPickerPresented = false
 	@State private var isDeleteConfirmationPresented = false
 
-	public init(viewModel: UserSettingsViewModel) {
+	public init(
+		viewModel: UserSettingsViewModel,
+		onRequestSignIn: @escaping () -> Void = {}
+	) {
 		self.viewModel = viewModel
+		self.onRequestSignIn = onRequestSignIn
 	}
 
 	public var body: some View {
@@ -26,17 +27,20 @@ public struct UserSettingsView: View {
 		.task {
 			await viewModel.loadProfile()
 		}
+		.task {
+			await viewModel.startObservingAuthSession()
+		}
 		.sheet(isPresented: $isEmojiPickerPresented) {
 			emojiPickerSheet
 		}
 		.confirmationDialog(
-			"Delete Local Account?",
+			"Delete Cloud Account?",
 			isPresented: $isDeleteConfirmationPresented,
 			titleVisibility: .visible
 		) {
 			deleteConfirmationActions
 		} message: {
-			Text("This clears your local username, email, and emoji and regenerates your device identity.")
+			Text("This removes your cloud profile and resets your device identity.")
 		}
 	}
 
@@ -46,9 +50,7 @@ public struct UserSettingsView: View {
 				avatarHeaderCard
 				feedbackBannerIfPresent
 				usernameCard
-				emailCard
-				localStorageFootnote
-				deleteAccountCard
+				accountManagementSection
 			}
 			.padding()
 		}
@@ -98,21 +100,33 @@ public struct UserSettingsView: View {
 
 	private var usernameCard: some View {
 		VStack(alignment: .leading, spacing: 10) {
-			Text("Username")
+			Text(viewModel.aliasSectionTitle)
 				.font(.subheadline.weight(.semibold))
 				.foregroundStyle(AirShipTheme.accentCyan)
 
-			TextField("Username", text: $viewModel.usernameDraft)
+			TextField(viewModel.aliasSectionTitle, text: $viewModel.usernameDraft)
 				.foregroundStyle(AirShipTheme.textPrimary)
 				.padding(12)
 				.glassEffect(.regular, in: .rect(cornerRadius: 12))
 
-			primaryActionButton(title: "Save Username") {
+			primaryActionButton(title: viewModel.aliasSaveButtonTitle) {
 				Task { await viewModel.saveUsername() }
 			}
 		}
 		.padding()
 		.glassEffect(.regular, in: .rect(cornerRadius: AirShipTheme.cardCornerRadius))
+	}
+
+	@ViewBuilder
+	private var accountManagementSection: some View {
+		if viewModel.showsCloudAccountControls {
+			emailCard
+			accountModeFootnote
+			deleteAccountCard
+		} else {
+			SettingsGuestAccountCard(onRequestSignIn: onRequestSignIn)
+			accountModeFootnote
+		}
 	}
 
 	private var emailCard: some View {
@@ -143,8 +157,8 @@ public struct UserSettingsView: View {
 			.glassEffect(.regular, in: .rect(cornerRadius: 12))
 	}
 
-	private var localStorageFootnote: some View {
-		Text("Stored locally on this device. Cloud sync will connect here when Firebase is added.")
+	private var accountModeFootnote: some View {
+		Text(viewModel.accountModeFootnote)
 			.font(.caption)
 			.foregroundStyle(AirShipTheme.textSecondary)
 			.frame(maxWidth: .infinity, alignment: .leading)
@@ -191,7 +205,7 @@ public struct UserSettingsView: View {
 
 	@ViewBuilder
 	private var deleteConfirmationActions: some View {
-		Button("Delete Local Account", role: .destructive) {
+		Button("Delete Cloud Account", role: .destructive) {
 			Task { await viewModel.deleteAccount() }
 		}
 		Button("Cancel", role: .cancel) {}

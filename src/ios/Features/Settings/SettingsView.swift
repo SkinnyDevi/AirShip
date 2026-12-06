@@ -140,7 +140,10 @@ public struct SettingsView: View {
 
 	private var userSettingsNavigationLink: some View {
 		NavigationLink {
-			UserSettingsView(viewModel: viewModel.userSettingsViewModel)
+			UserSettingsView(
+				viewModel: viewModel.userSettingsViewModel,
+				onRequestSignIn: onRequestSignIn
+			)
 		} label: {
 			SettingsNavigationRow(
 				title: "User Settings",

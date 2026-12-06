@@ -140,6 +140,7 @@ public final class SettingsViewModel: ObservableObject {
 		self.userSettingsViewModel = Self.buildUserSettingsViewModel(
 			store: resolvedAccountStore,
 			coreBridge: coreBridge,
+			authSessionProvider: authSessionProvider,
 			relay: relay
 		)
 		self.permissionsViewModel = PermissionsViewModel(
@@ -229,11 +230,13 @@ public final class SettingsViewModel: ObservableObject {
 	private static func buildUserSettingsViewModel(
 		store: any UserAccountStoring,
 		coreBridge: AirShipCoreBridgeProtocol,
+		authSessionProvider: any AuthSessionProviding,
 		relay: SettingsCoordinatorRelay
 	) -> UserSettingsViewModel {
 		UserSettingsViewModel(
 			accountStore: store,
 			identitySynchronizer: CoreBridgeIdentitySynchronizer(coreBridge: coreBridge),
+			authSessionProvider: authSessionProvider,
 			onProfileChanged: { updatedProfile in relay.onProfileChanged(updatedProfile) },
 			onIdentityChanged: { relay.onUserIdentityChanged() }
 		)

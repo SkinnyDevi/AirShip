@@ -2,10 +2,6 @@ import CryptoKit
 import Foundation
 import Network
 
-// -----------------------------------------------------------------------------
-// 1. Constants & Wire Frame Types
-// -----------------------------------------------------------------------------
-
 public enum TransferProtocolConstants {
 	public static let bonjourServiceType = "_airship._tcp"
 	public static let protocolVersion = "1"
