@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="src/ios/Resources/Assets.xcassets/AppIcon.appiconset/1024.png" alt="Icono de AirShip" width="144">
+  <img src="doc/app_icon.png" alt="Icono de AirShip" width="144">
   <h1>AirShip</h1>
   <p>Comparte archivos y texto entre dispositivos cercanos, directamente en tu red local.</p>
 </div>
