@@ -4,3 +4,14 @@ public protocol AuthSessionProviding: Sendable {
 	func currentSession() -> AuthSessionState
 	func observeSession() -> AsyncStream<AuthSessionState>
 }
+
+public protocol AuthAuthenticating: Sendable {
+	func signIn(email: String, password: String) async throws -> AuthenticatedAccount
+	func createAccount(email: String, password: String, username: String) async throws
+		-> AuthenticatedAccount
+	func signOut() async throws
+	func sendPasswordReset(email: String) async throws
+	func reauthenticate(password: String) async throws
+	func requestEmailUpdate(newEmail: String) async throws
+	func deleteAuthenticatedUser() async throws
+}
