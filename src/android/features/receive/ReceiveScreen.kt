@@ -1,6 +1,5 @@
 package com.airship.features.receive
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,16 +10,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DownloadForOffline
@@ -37,8 +33,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -49,21 +43,14 @@ import com.airship.corebridge.PeerBridgeModel
 import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AirShipDimens
 import com.airship.designsystem.AppNavigationTab
-import com.airship.designsystem.BlimpLogo
 import com.airship.designsystem.FloatingBottomBar
+import com.airship.designsystem.PeerRadarView
 import com.airship.designsystem.SegmentedToggle
 import com.airship.designsystem.airShipGlassSurface
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 private object ReceiveScreenMetrics {
     val ScreenPadding = 16.dp
     val SectionSpacing = 20.dp
-    val RadarBoxSize = 290.dp
-    val RadarLogoSize = 104.dp
-    const val PeerOrbitRadiusDp = 112f
-    val PeerNodeIconSize = 32.dp
     val PackageSpacing = 16.dp
     val PackageListMaxHeight = 300.dp
     val PackageListPadding = 16.dp
@@ -74,60 +61,6 @@ private object ReceiveScreenMetrics {
     val PrimaryButtonVerticalPadding = 14.dp
     val DownloadingSpacing = 18.dp
     val CompletedIconSize = 56.dp
-}
-
-@Composable
-private fun RadarRingsCanvas(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier.fillMaxSize()) {
-        val outerRadius = size.minDimension * 0.46f
-        val innerRadius = size.minDimension * 0.30f
-        drawCircle(
-            color = AirShipColors.AccentCyan.copy(alpha = 0.14f),
-            radius = outerRadius,
-            style = Stroke(width = 1.5.dp.toPx())
-        )
-        drawCircle(
-            color = AirShipColors.AccentCyan.copy(alpha = 0.22f),
-            radius = innerRadius,
-            style = Stroke(width = 1.dp.toPx())
-        )
-    }
-}
-
-@Composable
-private fun OrbitalPeerNode(
-    peer: PeerBridgeModel,
-    index: Int,
-    totalCount: Int
-) {
-    val angleRadians = (2.0 * PI * index / totalCount.coerceAtLeast(1)) - (PI / 2.0)
-    val offsetX = (cos(angleRadians) * ReceiveScreenMetrics.PeerOrbitRadiusDp).dp
-    val offsetY = (sin(angleRadians) * ReceiveScreenMetrics.PeerOrbitRadiusDp).dp
-
-    Column(
-        modifier = Modifier
-            .offset(x = offsetX, y = offsetY)
-            .widthIn(max = 88.dp)
-            .airShipGlassSurface(shape = RoundedCornerShape(14.dp), shadowElevation = 8.dp)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.AccountCircle,
-            contentDescription = peer.displayAlias,
-            tint = AirShipColors.AccentCyan,
-            modifier = Modifier.size(ReceiveScreenMetrics.PeerNodeIconSize)
-        )
-        Text(
-            text = peer.displayAlias,
-            color = AirShipColors.TextPrimary,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
 }
 
 @Composable
@@ -180,16 +113,7 @@ private fun WaitingState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)
     ) {
-        Box(
-            modifier = Modifier.size(ReceiveScreenMetrics.RadarBoxSize),
-            contentAlignment = Alignment.Center
-        ) {
-            RadarRingsCanvas()
-            BlimpLogo(size = ReceiveScreenMetrics.RadarLogoSize)
-            nearbyPeers.forEachIndexed { index, peer ->
-                OrbitalPeerNode(peer = peer, index = index, totalCount = nearbyPeers.size)
-            }
-        }
+        PeerRadarView(nearbyPeers = nearbyPeers)
         if (nearbyPeers.isEmpty()) {
             Text(
                 text = "No nearby users found",

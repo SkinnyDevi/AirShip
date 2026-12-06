@@ -3,12 +3,16 @@ package com.airship
 import com.airship.corebridge.MockCoreBridge
 import com.airship.corebridge.PeerBridgeModel
 import com.airship.designsystem.AppNavigationTab
+import com.airship.designsystem.orbitalPeerOffset
+import com.airship.designsystem.radarPeerDisplayLabel
 import com.airship.designsystem.resolveNavigationTab
+import com.airship.designsystem.sonarPulseProgress
 import com.airship.features.receive.ReceiveScreenStatus
 import com.airship.features.receive.ReceiveViewModel
 import com.airship.features.receive.ReceivedItem
 import com.airship.features.send.SendTransferStatus
 import com.airship.features.send.SendViewModel
+import com.airship.features.send.formatReadyToSendSummary
 import com.airship.features.send.formatSendActionTitle
 import com.airship.features.send.formatStagedByteSize
 import com.airship.features.trustlist.TrustListViewModel
@@ -150,5 +154,41 @@ class AirShipViewModelTest {
         assertEquals("2.5 MB", formatStagedByteSize(2_621_440L))
         assertEquals("Send 1 Item", formatSendActionTitle(1))
         assertEquals("Send 3 Items", formatSendActionTitle(3))
+        assertEquals("Ready to send 1 item", formatReadyToSendSummary(1))
+        assertEquals("Ready to send 4 items", formatReadyToSendSummary(4))
+    }
+
+    // -------------------------------------------------------------------------
+    // PeerRadarView: Reconnection Labels, Orbital Geometry & Sonar Pulse
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun testRadarPeerDisplayLabelShowsLoadingOnUnresolvedAlias() {
+        val resolved = PeerBridgeModel("USER_1", "Alice iPhone", "0".repeat(64), true)
+        val blankAlias = PeerBridgeModel("USER_2", "   ", "0".repeat(64), false)
+        val rawIdAlias = PeerBridgeModel("USER_3", "user_3", "0".repeat(64), false)
+
+        assertEquals("Alice iPhone", radarPeerDisplayLabel(resolved))
+        assertEquals("Loading...", radarPeerDisplayLabel(blankAlias))
+        assertEquals("Loading...", radarPeerDisplayLabel(rawIdAlias))
+    }
+
+    @Test
+    fun testOrbitalPeerOffsetAndSonarPulseProgress() {
+        val firstPeer = orbitalPeerOffset(peerIndex = 0, totalCount = 4, primaryRadiusDp = 100f)
+        assertEquals(0f, firstPeer.horizontalDp, 0.1f)
+        assertEquals(-100f, firstPeer.verticalDp, 0.1f)
+
+        val overflowPeer = orbitalPeerOffset(
+            peerIndex = 6,
+            totalCount = 8,
+            primaryRadiusDp = 100f,
+            secondaryRadiusDp = 140f
+        )
+        val distance = kotlin.math.hypot(overflowPeer.horizontalDp.toDouble(), overflowPeer.verticalDp.toDouble())
+        assertEquals(140.0, distance, 0.5)
+
+        assertEquals(0.5, sonarPulseProgress(elapsedSeconds = 1.4, cycleDuration = 2.8, waveOffset = 0.0), 0.001)
+        assertEquals(0.0, sonarPulseProgress(elapsedSeconds = 1.4, cycleDuration = 2.8, waveOffset = 0.5), 0.001)
     }
 }
