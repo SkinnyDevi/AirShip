@@ -1,0 +1,206 @@
+import SwiftUI
+
+public struct AuthFlowSheetView: View {
+	@Environment(\.dismiss) private var dismiss
+	@ObservedObject public var viewModel: AuthViewModel
+	private let onDismiss: (() -> Void)?
+
+	public init(
+		viewModel: AuthViewModel,
+		onDismiss: (() -> Void)? = nil
+	) {
+		self.viewModel = viewModel
+		self.onDismiss = onDismiss
+	}
+
+	public var body: some View {
+		NavigationStack {
+			ZStack {
+				AirShipTheme.primaryDarkBackground.ignoresSafeArea()
+				sheetScrollContent
+			}
+			.navigationTitle(viewModel.mode.title)
+			#if os(iOS)
+				.navigationBarTitleDisplayMode(.inline)
+			#endif
+			.toolbar {
+				ToolbarItem(placement: .cancellationAction) {
+					Button("Close") { closeSheet() }
+						.foregroundStyle(AirShipTheme.accentCyan)
+				}
+			}
+		}
+		.onChange(of: viewModel.authenticatedAccount) { _, account in
+			if account != nil {
+				closeSheet()
+			}
+		}
+	}
+
+	private var sheetScrollContent: some View {
+		ScrollView(showsIndicators: false) {
+			VStack(spacing: 18) {
+				headerSection
+				modeSelector
+				feedbackBannerIfPresent
+				credentialsCard
+				forgotPasswordButtonIfNeeded
+			}
+			.padding()
+		}
+	}
+
+	private var headerSection: some View {
+		VStack(spacing: 8) {
+			Image(systemName: "person.badge.shield.checkmark.fill")
+				.font(.system(size: 40))
+				.foregroundStyle(AirShipTheme.accentCyan)
+
+			Text("Sync your Trust List and enable auto-download from trusted devices.")
+				.font(.subheadline)
+				.foregroundStyle(AirShipTheme.textSecondary)
+				.multilineTextAlignment(.center)
+		}
+		.padding(.vertical, 4)
+	}
+
+	private var modeSelector: some View {
+		Picker("Authentication Mode", selection: modeBinding) {
+			ForEach(AuthMode.allCases) { authMode in
+				Text(authMode.title).tag(authMode)
+			}
+		}
+		.pickerStyle(.segmented)
+	}
+
+	private var modeBinding: Binding<AuthMode> {
+		Binding(
+			get: { viewModel.mode },
+			set: { updatedMode in viewModel.selectMode(updatedMode) }
+		)
+	}
+
+	@ViewBuilder
+	private var feedbackBannerIfPresent: some View {
+		if let errorMessage = viewModel.errorMessage {
+			feedbackCard(text: errorMessage, color: .red)
+		} else if let statusMessage = viewModel.statusMessage {
+			feedbackCard(text: statusMessage, color: AirShipTheme.accentCyan)
+		}
+	}
+
+	private func feedbackCard(text: String, color: Color) -> some View {
+		HStack {
+			Text(text)
+				.font(.caption)
+				.foregroundStyle(color)
+			Spacer()
+			Button("Dismiss") { viewModel.dismissFeedback() }
+				.font(.caption.weight(.semibold))
+				.foregroundStyle(AirShipTheme.textSecondary)
+		}
+		.padding()
+		.glassEffect(.regular, in: .rect(cornerRadius: AirShipTheme.cardCornerRadius))
+	}
+
+	private var credentialsCard: some View {
+		VStack(spacing: 12) {
+			if viewModel.isCreateAccountMode {
+				usernameField
+			}
+
+			emailField
+			passwordField
+
+			if viewModel.isCreateAccountMode {
+				confirmPasswordField
+			}
+
+			submitButton
+		}
+		.padding()
+		.glassEffect(.regular, in: .rect(cornerRadius: AirShipTheme.cardCornerRadius))
+	}
+
+	private var usernameField: some View {
+		TextField("Username", text: $viewModel.usernameInput)
+			.foregroundStyle(AirShipTheme.textPrimary)
+			.autocorrectionDisabled()
+			.padding(12)
+			.glassEffect(.regular, in: .rect(cornerRadius: 12))
+	}
+
+	private var emailField: some View {
+		TextField("Email address", text: $viewModel.emailInput)
+			.foregroundStyle(AirShipTheme.textPrimary)
+			.autocorrectionDisabled()
+			#if os(iOS)
+				.keyboardType(.emailAddress)
+				.textInputAutocapitalization(.never)
+			#endif
+			.padding(12)
+			.glassEffect(.regular, in: .rect(cornerRadius: 12))
+	}
+
+	private var passwordField: some View {
+		SecureField("Password", text: $viewModel.passwordInput)
+			.foregroundStyle(AirShipTheme.textPrimary)
+			.padding(12)
+			.glassEffect(.regular, in: .rect(cornerRadius: 12))
+	}
+
+	private var confirmPasswordField: some View {
+		SecureField("Confirm password", text: $viewModel.confirmPasswordInput)
+			.foregroundStyle(AirShipTheme.textPrimary)
+			.padding(12)
+			.glassEffect(.regular, in: .rect(cornerRadius: 12))
+	}
+
+	private var submitButton: some View {
+		Button {
+			Task { await viewModel.submit() }
+		} label: {
+			submitButtonLabel
+		}
+		.buttonStyle(.plain)
+		.disabled(!viewModel.canSubmit)
+		.opacity(viewModel.canSubmit ? 1.0 : 0.6)
+		.padding(.top, 4)
+	}
+
+	private var submitButtonLabel: some View {
+		HStack(spacing: 8) {
+			if viewModel.isSubmitting {
+				ProgressView()
+					.tint(AirShipTheme.onAccentForeground)
+			}
+
+			Text(viewModel.mode.submitButtonTitle)
+				.font(.headline)
+		}
+		.foregroundStyle(AirShipTheme.onAccentForeground)
+		.frame(maxWidth: .infinity)
+		.padding(.vertical, 12)
+		.glassEffect(.regular.tint(AirShipTheme.accentCyan).interactive(), in: .capsule)
+	}
+
+	@ViewBuilder
+	private var forgotPasswordButtonIfNeeded: some View {
+		if !viewModel.isCreateAccountMode {
+			Button("Forgot Password?") {
+				Task { await viewModel.sendPasswordReset() }
+			}
+			.font(.subheadline.weight(.medium))
+			.foregroundStyle(AirShipTheme.accentCyan)
+			.disabled(viewModel.isSubmitting)
+		}
+	}
+
+	private func closeSheet() {
+		if let onDismiss {
+			onDismiss()
+		} else {
+			dismiss()
+		}
+	}
+}

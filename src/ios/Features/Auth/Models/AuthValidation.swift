@@ -1,6 +1,6 @@
 import Foundation
 
-public static final class AuthValidation {
+public enum AuthValidation {
 	public static func validateAuthEmail(_ rawEmail: String) -> Result<String, AuthError> {
 		let normalized = rawEmail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
 		guard !normalized.isEmpty else {

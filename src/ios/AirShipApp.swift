@@ -12,6 +12,7 @@ public struct AirShipApp: App {
 	@StateObject private var receiveViewModel: ReceiveViewModel
 	@StateObject private var trustListViewModel: TrustListViewModel
 	@StateObject private var settingsViewModel: SettingsViewModel
+	@StateObject private var authSheetCoordinator: AuthSheetCoordinator
 
 	@State private var activeTab: NavigationTab = .transfer
 
@@ -20,28 +21,30 @@ public struct AirShipApp: App {
 
 		let bridge = RustAirShipCoreBridge()
 		self.coreBridge = bridge
-		let authSessionProvider = InMemoryAuthSessionProvider(initialSession: .signedOut)
+		let authService = InMemoryAuthService(initialSession: .signedOut)
 
 		let homeModel = HomeViewModel(coreBridge: bridge)
 		let sendModel = SendViewModel(coreBridge: bridge)
 		let receiveModel = ReceiveViewModel(coreBridge: bridge)
 		let trustModel = TrustListViewModel(
 			coreBridge: bridge,
-			authSessionProvider: authSessionProvider
+			authSessionProvider: authService
 		)
 		let settingsModel = SettingsViewModel(
 			coreBridge: bridge,
-			authSessionProvider: authSessionProvider
+			authSessionProvider: authService
 		) {
 			homeModel.refreshIdentity()
 			receiveModel.refreshIdentity()
 		}
+		let authCoordinator = AuthSheetCoordinator(authService: authService)
 
 		_homeViewModel = StateObject(wrappedValue: homeModel)
 		_sendViewModel = StateObject(wrappedValue: sendModel)
 		_receiveViewModel = StateObject(wrappedValue: receiveModel)
 		_trustListViewModel = StateObject(wrappedValue: trustModel)
 		_settingsViewModel = StateObject(wrappedValue: settingsModel)
+		_authSheetCoordinator = StateObject(wrappedValue: authCoordinator)
 	}
 
 	public var body: some Scene {
@@ -72,14 +75,23 @@ public struct AirShipApp: App {
 				tabLabel(for: .transfer)
 			}
 			Tab(value: NavigationTab.trustList) {
-				TrustListView(viewModel: trustListViewModel)
+				TrustListView(viewModel: trustListViewModel) {
+					authSheetCoordinator.present()
+				}
 			} label: {
 				tabLabel(for: .trustList)
 			}
 			Tab(value: NavigationTab.settings) {
-				SettingsView(viewModel: settingsViewModel)
+				SettingsView(viewModel: settingsViewModel) {
+					authSheetCoordinator.present()
+				}
 			} label: {
 				tabLabel(for: .settings)
+			}
+		}
+		.sheet(isPresented: $authSheetCoordinator.isPresented) {
+			AuthFlowSheetView(viewModel: authSheetCoordinator.authViewModel) {
+				authSheetCoordinator.dismiss()
 			}
 		}
 	}
