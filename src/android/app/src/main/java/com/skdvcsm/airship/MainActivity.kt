@@ -244,6 +244,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        val bridge = activeBridge ?: return
+        lifecycleScope.launch { bridge.handleAppForegrounded() }
+    }
+
     override fun onDestroy() {
         val bridge = activeBridge
         activeBridge = null

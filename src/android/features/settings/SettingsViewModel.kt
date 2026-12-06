@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.airship.corebridge.AirShipCoreBridge
 import com.airship.corebridge.BridgeResult
+import com.airship.corebridge.NetworkInterfaceState
 import com.airship.designsystem.AppearanceMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,13 +49,14 @@ data class SettingsUiState(
     val appearanceMode: AppearanceMode = AppearanceMode.Auto,
     val permissionItems: List<AppPermissionItem> = emptyList(),
     val destinationFolderPath: String = "Downloads/AirShip",
-    val networkStatus: String = AppVersionDefaults.DefaultNetworkStatus,
+    val networkState: NetworkInterfaceState = NetworkInterfaceState.Active,
     val certificateFingerprint: String = "",
     val appVersionDescription: String = formattedAppVersionDescription(null, null),
     val isRestartingNetwork: Boolean = false,
     val feedbackMessage: String? = null
 ) {
     val deviceAlias: String get() = profile.username
+    val networkStatus: String get() = networkState.statusDescription
 }
 
 // -----------------------------------------------------------------------------
@@ -70,17 +72,36 @@ class SettingsViewModel(
 ) : ViewModel() {
 
     private val initialProfile = userAccountStore.loadProfile(coreBridge.getLocalUserNameId())
+    private val initialNetworkState = coreBridge.getNetworkState()
 
     private val _uiState = MutableStateFlow(
         SettingsUiState(
             profile = initialProfile,
             appearanceMode = appearanceStore.loadAppearanceMode(),
-            permissionItems = permissionInspector.inspectPermissions(AppVersionDefaults.DefaultNetworkStatus),
+            permissionItems = permissionInspector.inspectPermissions(initialNetworkState),
+            networkState = initialNetworkState,
             certificateFingerprint = coreBridge.getLocalFingerprint(),
             appVersionDescription = appVersionDescription
         )
     )
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
+
+    private var isObservingNetwork = false
+
+    fun startObservingNetworkStatus() {
+        if (isObservingNetwork) return
+        isObservingNetwork = true
+        viewModelScope.launch {
+            coreBridge.observeNetworkState().collect { state ->
+                _uiState.update { current ->
+                    current.copy(
+                        networkState = state,
+                        permissionItems = permissionInspector.inspectPermissions(state)
+                    )
+                }
+            }
+        }
+    }
 
     fun navigateTo(destination: SettingsDestination) {
         _uiState.update { it.copy(destination = destination) }
@@ -153,21 +174,20 @@ class SettingsViewModel(
     }
 
     fun refreshPermissions() {
-        val currentNetworkStatus = _uiState.value.networkStatus
+        val currentNetworkState = coreBridge.getNetworkState()
         _uiState.update {
-            it.copy(permissionItems = permissionInspector.inspectPermissions(currentNetworkStatus))
+            it.copy(
+                networkState = currentNetworkState,
+                permissionItems = permissionInspector.inspectPermissions(currentNetworkState)
+            )
         }
     }
 
     fun restartLocalNetwork() {
         viewModelScope.launch {
             _uiState.update { it.copy(isRestartingNetwork = true) }
-            val result = coreBridge.refreshDiscovery()
-            val nextStatus = if (result is BridgeResult.Success) {
-                AppVersionDefaults.DefaultNetworkStatus
-            } else {
-                "Reconnect Failed"
-            }
+            val result = coreBridge.recoverNetworkInterface()
+            val updatedState = coreBridge.getNetworkState()
             val message = when (result) {
                 is BridgeResult.Success -> "Local network discovery restarted"
                 is BridgeResult.Failure -> result.message
@@ -175,8 +195,8 @@ class SettingsViewModel(
             _uiState.update {
                 it.copy(
                     isRestartingNetwork = false,
-                    networkStatus = nextStatus,
-                    permissionItems = permissionInspector.inspectPermissions(nextStatus),
+                    networkState = updatedState,
+                    permissionItems = permissionInspector.inspectPermissions(updatedState),
                     feedbackMessage = message
                 )
             }

@@ -191,6 +191,7 @@ fun SettingsScreen(
     }
 
     LaunchedEffect(Unit) {
+        viewModel.startObservingNetworkStatus()
         viewModel.refreshPermissions()
     }
 

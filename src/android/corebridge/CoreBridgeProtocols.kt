@@ -75,9 +75,13 @@ sealed class BridgeResult<out T> {
 interface AirShipCoreBridge {
     fun getLocalUserNameId(): String
     fun getLocalFingerprint(): String
+    fun getNetworkState(): NetworkInterfaceState
+    fun observeNetworkState(): Flow<NetworkInterfaceState>
     suspend fun startBroadcasting(): BridgeResult<Unit>
     suspend fun stopBroadcasting(): BridgeResult<Unit>
     suspend fun refreshDiscovery(): BridgeResult<Unit>
+    suspend fun recoverNetworkInterface(): BridgeResult<Unit>
+    suspend fun handleAppForegrounded(): BridgeResult<Unit>
     fun observePeers(): Flow<List<PeerBridgeModel>>
     fun observeIncomingPackages(): Flow<IncomingPackageBridgeModel>
     fun observeIncomingPackageEvents(): Flow<IncomingPackageEvent>
@@ -106,14 +110,22 @@ interface AirShipCoreBridge {
 class MockCoreBridge(
     private var localUserNameId: String = "USER_KOTLIN_DEVICE",
     private var localFingerprint: String = "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef",
-    initialPeers: List<PeerBridgeModel> = emptyList()
+    initialPeers: List<PeerBridgeModel> = emptyList(),
+    initialNetworkState: NetworkInterfaceState = NetworkInterfaceState.Active
 ) : AirShipCoreBridge {
 
     private val peerStateFlow = MutableStateFlow(initialPeers)
+    private val networkStateFlow = MutableStateFlow(initialNetworkState)
     private val incomingPackagesFlow = MutableSharedFlow<IncomingPackageBridgeModel>(extraBufferCapacity = 4)
     private val incomingEventsFlow = MutableSharedFlow<IncomingPackageEvent>(extraBufferCapacity = 8)
     var cancelOutgoingTransferCallCount: Int = 0
         private set
+    var recoverNetworkCallCount: Int = 0
+        private set
+
+    fun setNetworkState(state: NetworkInterfaceState) {
+        networkStateFlow.value = state
+    }
 
     fun emitIncomingEvent(event: IncomingPackageEvent) {
         if (event is IncomingPackageEvent.OfferReceived) {
@@ -126,11 +138,29 @@ class MockCoreBridge(
 
     override fun getLocalFingerprint(): String = localFingerprint
 
-    override suspend fun startBroadcasting(): BridgeResult<Unit> = BridgeResult.Success(Unit)
+    override fun getNetworkState(): NetworkInterfaceState = networkStateFlow.value
 
-    override suspend fun stopBroadcasting(): BridgeResult<Unit> = BridgeResult.Success(Unit)
+    override fun observeNetworkState(): Flow<NetworkInterfaceState> = networkStateFlow.asStateFlow()
+
+    override suspend fun startBroadcasting(): BridgeResult<Unit> {
+        networkStateFlow.value = NetworkInterfaceState.Active
+        return BridgeResult.Success(Unit)
+    }
+
+    override suspend fun stopBroadcasting(): BridgeResult<Unit> {
+        networkStateFlow.value = NetworkInterfaceState.Stopped
+        return BridgeResult.Success(Unit)
+    }
 
     override suspend fun refreshDiscovery(): BridgeResult<Unit> = BridgeResult.Success(Unit)
+
+    override suspend fun recoverNetworkInterface(): BridgeResult<Unit> {
+        recoverNetworkCallCount += 1
+        networkStateFlow.value = NetworkInterfaceState.Active
+        return BridgeResult.Success(Unit)
+    }
+
+    override suspend fun handleAppForegrounded(): BridgeResult<Unit> = BridgeResult.Success(Unit)
 
     override fun observePeers(): Flow<List<PeerBridgeModel>> = peerStateFlow.asStateFlow()
 

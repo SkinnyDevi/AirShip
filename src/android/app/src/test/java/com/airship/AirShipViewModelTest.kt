@@ -1,11 +1,17 @@
 package com.airship
 
+import com.airship.corebridge.BridgeResult
 import com.airship.corebridge.IncomingItemBridgeModel
 import com.airship.corebridge.IncomingPackageBridgeModel
 import com.airship.corebridge.IncomingPackageEvent
 import com.airship.corebridge.MockCoreBridge
+import com.airship.corebridge.NetworkInterfaceRecoveryWorker
+import com.airship.corebridge.NetworkInterfaceState
+import com.airship.corebridge.NetworkRecoveryPolicy
+import com.airship.corebridge.NetworkRecoveryTransport
 import com.airship.corebridge.PeerBridgeModel
 import com.airship.corebridge.TransferCancellationConstants
+import com.airship.corebridge.computeRecoveryDelayMillis
 import com.airship.designsystem.AppNavigationTab
 import com.airship.designsystem.AppearanceMode
 import com.airship.designsystem.ResolvedAppearanceScheme
@@ -35,6 +41,7 @@ import com.airship.features.trustlist.TrustListViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -312,5 +319,64 @@ class AirShipViewModelTest {
 
         assertEquals(1, mockBridge.cancelOutgoingTransferCallCount)
         assertEquals(SendTransferStatus.Staged, sendViewModel.uiState.value.transferStatus)
+    }
+
+    // -------------------------------------------------------------------------
+    // Android Network Interface Recovery Worker
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun testNetworkRecoveryWorkerWifiLifecycleAndBackoff() = runTest {
+        val policy = NetworkRecoveryPolicy(
+            initialDelayMillis = 100L,
+            maximumDelayMillis = 400L,
+            maxConsecutiveAttempts = 3
+        )
+        assertEquals(100L, computeRecoveryDelayMillis(1, policy))
+        assertEquals(200L, computeRecoveryDelayMillis(2, policy))
+        assertEquals(400L, computeRecoveryDelayMillis(3, policy))
+        assertEquals(400L, computeRecoveryDelayMillis(4, policy))
+
+        var startCount = 0
+        var stopCount = 0
+        var shouldSucceed = true
+        val fakeTransport = object : NetworkRecoveryTransport {
+            override suspend fun startTransport(): BridgeResult<Unit> {
+                startCount += 1
+                return if (shouldSucceed) BridgeResult.Success(Unit) else BridgeResult.Failure("NSD error")
+            }
+
+            override suspend fun stopTransport() {
+                stopCount += 1
+            }
+        }
+
+        val worker = NetworkInterfaceRecoveryWorker(fakeTransport, backgroundScope, policy)
+        worker.start()
+        assertEquals(NetworkInterfaceState.Active, worker.stateFlow.value)
+
+        // Wi-Fi lost -> WaitingForWifi (stops transport cleanly), then Wi-Fi returns -> Active
+        worker.handleWifiLost()
+        assertEquals(NetworkInterfaceState.WaitingForWifi, worker.stateFlow.value)
+        worker.handleWifiAvailable()
+        assertEquals(NetworkInterfaceState.Active, worker.stateFlow.value)
+
+        // Wi-Fi IP/link change -> tears down and restarts cleanly
+        val previousStops = stopCount
+        worker.handleWifiLinkChanged()
+        assertTrue(stopCount > previousStops)
+        assertEquals(NetworkInterfaceState.Active, worker.stateFlow.value)
+
+        // Recoverable NSD failure -> Reconnecting(1) -> recovers to Active after backoff
+        worker.handleTransportFailure("NSD registration failed", isRecoverable = true)
+        assertEquals(NetworkInterfaceState.Reconnecting(1), worker.stateFlow.value)
+        advanceTimeBy(150L)
+        assertEquals(NetworkInterfaceState.Active, worker.stateFlow.value)
+
+        // Non-recoverable failure -> Failed without retrying
+        shouldSucceed = false
+        worker.handleTransportFailure("Missing Wi-Fi permission", isRecoverable = false)
+        assertTrue(worker.stateFlow.value is NetworkInterfaceState.Failed)
+        assertFalse(worker.stateFlow.value.isRecoverableFailure)
     }
 }

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
+import com.airship.corebridge.NetworkInterfaceState
 
 // -----------------------------------------------------------------------------
 // 1. Permission Enums & Models
@@ -59,33 +60,39 @@ fun resolvePermissionAction(
     }
 }
 
-fun buildLocalNetworkPermissionItem(networkStatus: String): AppPermissionItem =
-    AppPermissionItem(
+fun buildLocalNetworkPermissionItem(networkState: NetworkInterfaceState): AppPermissionItem {
+    val status = when (networkState) {
+        is NetworkInterfaceState.Active -> AppPermissionStatus.Authorized
+        is NetworkInterfaceState.Failed -> AppPermissionStatus.Denied
+        else -> AppPermissionStatus.NotDetermined
+    }
+    return AppPermissionItem(
         kind = AppPermissionKind.LocalNetworkDiscovery,
-        status = AppPermissionStatus.Authorized,
+        status = status,
         action = AppPermissionAction.OpenDetailView,
-        detailSummary = networkStatus
+        detailSummary = networkState.statusDescription
     )
+}
 
 // -----------------------------------------------------------------------------
 // 3. Permission Inspector Interface & Implementations (DIP / LSP)
 // -----------------------------------------------------------------------------
 
 interface PermissionInspector {
-    fun inspectPermissions(networkStatus: String): List<AppPermissionItem>
+    fun inspectPermissions(networkState: NetworkInterfaceState): List<AppPermissionItem>
 }
 
 class AndroidPermissionInspector(
     private val context: Context
 ) : PermissionInspector {
 
-    override fun inspectPermissions(networkStatus: String): List<AppPermissionItem> =
+    override fun inspectPermissions(networkState: NetworkInterfaceState): List<AppPermissionItem> =
         listOf(
             inspectCameraPermission(),
             inspectMediaPermission(),
             inspectNearbyWifiPermission(),
             inspectNotificationPermission(),
-            buildLocalNetworkPermissionItem(networkStatus)
+            buildLocalNetworkPermissionItem(networkState)
         )
 
     private fun isGranted(permission: String): Boolean =
@@ -166,7 +173,7 @@ class AndroidPermissionInspector(
 class MockPermissionInspector(
     private var staticItems: List<AppPermissionItem> = emptyList()
 ) : PermissionInspector {
-    override fun inspectPermissions(networkStatus: String): List<AppPermissionItem> {
+    override fun inspectPermissions(networkState: NetworkInterfaceState): List<AppPermissionItem> {
         if (staticItems.isNotEmpty()) return staticItems
         return listOf(
             AppPermissionItem(
@@ -175,7 +182,7 @@ class MockPermissionInspector(
                 action = AppPermissionAction.None,
                 detailSummary = "Camera ready"
             ),
-            buildLocalNetworkPermissionItem(networkStatus)
+            buildLocalNetworkPermissionItem(networkState)
         )
     }
 }

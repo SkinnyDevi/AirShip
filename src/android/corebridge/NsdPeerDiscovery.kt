@@ -24,7 +24,8 @@ internal class NsdPeerDiscovery(
     context: Context,
     private val localPeerId: String,
     private val localAlias: String,
-    private val localFingerprint: String
+    private val localFingerprint: String,
+    private val onTransportFailure: (reason: String, isRecoverable: Boolean) -> Unit = { _, _ -> }
 ) {
     private val nsdManager = context.getSystemService(Context.NSD_SERVICE) as NsdManager
     private val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
@@ -92,7 +93,9 @@ internal class NsdPeerDiscovery(
             override fun onServiceRegistered(info: NsdServiceInfo) {
                 registeredServiceName = info.serviceName
             }
-            override fun onRegistrationFailed(info: NsdServiceInfo, errorCode: Int) = Unit
+            override fun onRegistrationFailed(info: NsdServiceInfo, errorCode: Int) {
+                onTransportFailure("NSD registration failed (code $errorCode)", true)
+            }
             override fun onServiceUnregistered(info: NsdServiceInfo) = Unit
             override fun onUnregistrationFailed(info: NsdServiceInfo, errorCode: Int) = Unit
         }
@@ -115,6 +118,7 @@ internal class NsdPeerDiscovery(
             override fun onDiscoveryStopped(serviceType: String) = Unit
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
                 stopDiscoveryOnly()
+                onTransportFailure("NSD discovery failed (code $errorCode)", true)
             }
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
         }

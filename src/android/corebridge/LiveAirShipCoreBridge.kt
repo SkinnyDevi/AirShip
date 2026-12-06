@@ -23,11 +23,13 @@ import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.EOFException
 import java.io.File
 import java.io.FileOutputStream
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.util.UUID
 
 private sealed class IncomingDecision {
@@ -89,6 +91,17 @@ private fun regenerateLocalIdentityPreference(context: Context): Triple<String, 
 }
 
 private const val RECEIVED_FOLDER_NAME = "AirShip"
+private const val PENDING_OFFER_POLL_TIMEOUT_MILLIS = 250
+
+private fun friendlyTransferErrorMessage(error: Throwable, fallback: String): String {
+    val rawMessage = error.message.orEmpty()
+    val isSocketDisconnect = error is EOFException ||
+        rawMessage.contains("Broken pipe", ignoreCase = true) ||
+        rawMessage.contains("Connection reset", ignoreCase = true) ||
+        rawMessage.contains("Socket closed", ignoreCase = true)
+    if (isSocketDisconnect) return "Connection lost with peer. Please try again."
+    return rawMessage.ifBlank { fallback }
+}
 
 private fun sanitizeReceivedFileName(rawName: String): String =
     rawName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "airship_file" }
@@ -139,7 +152,7 @@ class LiveAirShipCoreBridge(
     private var localFingerprint = localIdentity.third
 
     @Volatile
-    private var nsdDiscovery = NsdPeerDiscovery(appContext, localUserNameId, localDisplayAlias, localFingerprint)
+    private var nsdDiscovery = createNsdDiscovery()
     private val storedPeersFlow = MutableStateFlow<Map<String, PeerBridgeModel>>(emptyMap())
     private val incomingPackagesFlow = MutableSharedFlow<IncomingPackageBridgeModel>(extraBufferCapacity = 4)
     private val incomingEventsFlow = MutableSharedFlow<IncomingPackageEvent>(extraBufferCapacity = 8)
@@ -153,38 +166,105 @@ class LiveAirShipCoreBridge(
     @Volatile
     private var activeOutgoing: ActiveOutgoingTransfer? = null
 
+    private val recoveryWorker = NetworkInterfaceRecoveryWorker(
+        transport = object : NetworkRecoveryTransport {
+            override suspend fun startTransport(): BridgeResult<Unit> = startTransportInternal()
+            override suspend fun stopTransport() = stopTransportInternal()
+        },
+        scope = scope
+    )
+
+    private val wifiMonitor = AndroidWifiConnectivityMonitor(
+        context = appContext,
+        onWifiAvailable = { scope.launch { recoveryWorker.handleWifiAvailable() } },
+        onWifiLinkChanged = { scope.launch { recoveryWorker.handleWifiLinkChanged() } },
+        onWifiLost = { scope.launch { recoveryWorker.handleWifiLost() } }
+    )
+
+    private fun createNsdDiscovery(): NsdPeerDiscovery = NsdPeerDiscovery(
+        context = appContext,
+        localPeerId = localUserNameId,
+        localAlias = localDisplayAlias,
+        localFingerprint = localFingerprint,
+        onTransportFailure = { reason, isRecoverable ->
+            recoveryWorker.handleTransportFailure(reason, isRecoverable)
+        }
+    )
+
     override fun getLocalUserNameId(): String = localUserNameId
 
     override fun getLocalFingerprint(): String = localFingerprint
 
+    override fun getNetworkState(): NetworkInterfaceState = recoveryWorker.stateFlow.value
+
+    override fun observeNetworkState(): Flow<NetworkInterfaceState> = recoveryWorker.stateFlow
+
     override suspend fun startBroadcasting(): BridgeResult<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            if (serverSocket == null) {
-                val boundServer = ServerSocket(0)
-                serverSocket = boundServer
-                nsdDiscovery.start(boundServer.localPort)
-                launchAcceptLoop(boundServer)
-            }
-            BridgeResult.Success(Unit)
-        }.getOrElse { BridgeResult.Failure(it.message ?: "Failed to start local network") }
+        wifiMonitor.startObserving()
+        if (!wifiMonitor.hasActiveWifi()) {
+            recoveryWorker.start()
+            recoveryWorker.handleWifiLost()
+            return@withContext BridgeResult.Success(Unit)
+        }
+        recoveryWorker.start()
     }
 
     override suspend fun stopBroadcasting(): BridgeResult<Unit> = withContext(Dispatchers.IO) {
-        nsdDiscovery.stop()
-        runCatching { serverSocket?.close() }
-        serverSocket = null
+        wifiMonitor.stopObserving()
+        recoveryWorker.stop()
         BridgeResult.Success(Unit)
     }
 
     override suspend fun refreshDiscovery(): BridgeResult<Unit> = withContext(Dispatchers.IO) {
+        if (!wifiMonitor.hasActiveWifi()) {
+            recoveryWorker.handleWifiLost()
+            return@withContext BridgeResult.Failure("Wi-Fi is not connected")
+        }
         runCatching {
-            if (serverSocket == null) {
-                startBroadcasting()
+            if (serverSocket == null || !recoveryWorker.stateFlow.value.isHealthy) {
+                recoveryWorker.triggerManualRecovery()
             } else {
                 nsdDiscovery.refresh()
                 BridgeResult.Success(Unit)
             }
         }.getOrElse { BridgeResult.Failure(it.message ?: "Failed to refresh discovery") }
+    }
+
+    override suspend fun recoverNetworkInterface(): BridgeResult<Unit> = withContext(Dispatchers.IO) {
+        wifiMonitor.startObserving()
+        if (!wifiMonitor.hasActiveWifi()) {
+            recoveryWorker.handleWifiLost()
+            return@withContext BridgeResult.Failure("Wi-Fi is turned off. Connect to a Wi-Fi network first.")
+        }
+        recoveryWorker.triggerManualRecovery()
+    }
+
+    override suspend fun handleAppForegrounded(): BridgeResult<Unit> = withContext(Dispatchers.IO) {
+        wifiMonitor.startObserving()
+        if (!wifiMonitor.hasActiveWifi()) {
+            recoveryWorker.handleWifiLost()
+            return@withContext BridgeResult.Success(Unit)
+        }
+        if (serverSocket == null || serverSocket?.isClosed == true) {
+            return@withContext recoveryWorker.triggerManualRecovery()
+        }
+        recoveryWorker.handleAppForegrounded()
+    }
+
+    private fun startTransportInternal(): BridgeResult<Unit> = runCatching {
+        if (serverSocket == null || serverSocket?.isClosed == true) {
+            val boundServer = ServerSocket(0)
+            serverSocket = boundServer
+            nsdDiscovery.start(boundServer.localPort)
+            launchAcceptLoop(boundServer)
+        }
+        BridgeResult.Success(Unit)
+    }.getOrElse { BridgeResult.Failure(it.message ?: "Failed to start local network") }
+
+    private fun stopTransportInternal() {
+        nsdDiscovery.stop()
+        runCatching { serverSocket?.close() }
+        serverSocket = null
     }
 
     override fun observePeers(): Flow<List<PeerBridgeModel>> =
@@ -249,7 +329,7 @@ class LiveAirShipCoreBridge(
     private fun restartDiscoveryWithUpdatedIdentity() {
         val boundPort = serverSocket?.localPort
         nsdDiscovery.stop()
-        nsdDiscovery = NsdPeerDiscovery(appContext, localUserNameId, localDisplayAlias, localFingerprint)
+        nsdDiscovery = createNsdDiscovery()
         if (boundPort != null) {
             nsdDiscovery.start(boundPort)
         }
@@ -267,7 +347,7 @@ class LiveAirShipCoreBridge(
             executeOutgoingTcpTransfer(targetEndpoint, items)
             BridgeResult.Success(Unit)
         }.getOrElse { error ->
-            BridgeResult.Failure(error.message ?: "TCP transfer failed")
+            BridgeResult.Failure(friendlyTransferErrorMessage(error, "Transfer failed"))
         }
     }
 
@@ -335,11 +415,15 @@ class LiveAirShipCoreBridge(
             activeSocket.soTimeout = AirShipProtocolConstants.SocketTimeoutMillis
             val input = DataInputStream(BufferedInputStream(activeSocket.getInputStream()))
             val output = DataOutputStream(BufferedOutputStream(activeSocket.getOutputStream()))
-            runCatching { processIncomingSession(input, output) }
+            runCatching { processIncomingSession(activeSocket, input, output) }
         }
     }
 
-    private suspend fun processIncomingSession(input: DataInputStream, output: DataOutputStream) {
+    private suspend fun processIncomingSession(
+        activeSocket: Socket,
+        input: DataInputStream,
+        output: DataOutputStream
+    ) {
         val offerFrame = WireFrame.readFrom(input)
         if (offerFrame.frameType != WireFrameType.ManifestOffer) return
         val manifest = decodeManifestOfferFrame(offerFrame)
@@ -357,28 +441,41 @@ class LiveAirShipCoreBridge(
         incomingPackagesFlow.emit(offerModel)
         incomingEventsFlow.emit(IncomingPackageEvent.OfferReceived(offerModel))
 
-        val watcherJob = launchSenderCancellationWatcher(input, decisionDeferred)
-        val decision = decisionDeferred.await()
-        watcherJob.cancel()
+        val decision = awaitIncomingDecision(activeSocket, input, decisionDeferred)
         handleIncomingDecision(manifest, decision, input, output)
         activeOffer = null
     }
 
-    private fun launchSenderCancellationWatcher(
+    private suspend fun awaitIncomingDecision(
+        activeSocket: Socket,
         input: DataInputStream,
         decisionDeferred: CompletableDeferred<IncomingDecision>
-    ) = scope.launch {
-        runCatching {
+    ): IncomingDecision {
+        activeSocket.soTimeout = PENDING_OFFER_POLL_TIMEOUT_MILLIS
+        try {
             while (!decisionDeferred.isCompleted) {
-                val frame = WireFrame.readFrom(input)
-                if (frame.frameType == WireFrameType.TransferError) {
-                    val reason = decodeReasonMessage(frame)
-                        .ifBlank { TransferCancellationConstants.WireCancelledBySenderMessage }
-                    decisionDeferred.complete(IncomingDecision.CancelledBySender(reason))
-                    return@launch
-                }
+                pollForSenderCancellation(input, decisionDeferred)
             }
-        }.onFailure {
+            return decisionDeferred.await()
+        } finally {
+            activeSocket.soTimeout = AirShipProtocolConstants.SocketTimeoutMillis
+        }
+    }
+
+    private fun pollForSenderCancellation(
+        input: DataInputStream,
+        decisionDeferred: CompletableDeferred<IncomingDecision>
+    ) {
+        try {
+            val frame = WireFrame.readFrom(input)
+            if (frame.frameType == WireFrameType.TransferError) {
+                val reason = decodeReasonMessage(frame)
+                    .ifBlank { TransferCancellationConstants.WireCancelledBySenderMessage }
+                decisionDeferred.complete(IncomingDecision.CancelledBySender(reason))
+            }
+        } catch (_: SocketTimeoutException) {
+            Unit
+        } catch (_: Exception) {
             if (!decisionDeferred.isCompleted) {
                 decisionDeferred.complete(
                     IncomingDecision.CancelledBySender(TransferCancellationConstants.WireCancelledBySenderMessage)
@@ -424,7 +521,7 @@ class LiveAirShipCoreBridge(
         WireFrame(WireFrameType.TransferComplete).writeTo(output)
         BridgeResult.Success(savedItems)
     }.getOrElse { error ->
-        BridgeResult.Failure(error.message ?: "Failed receiving items")
+        BridgeResult.Failure(friendlyTransferErrorMessage(error, "Failed receiving items"))
     }
 
     private fun receiveAndPersistSingleItem(
@@ -432,6 +529,11 @@ class LiveAirShipCoreBridge(
         input: DataInputStream
     ): IncomingItemBridgeModel {
         val headerFrame = WireFrame.readFrom(input)
+        if (headerFrame.frameType == WireFrameType.TransferError) {
+            val reason = decodeReasonMessage(headerFrame)
+                .ifBlank { TransferCancellationConstants.WireCancelledBySenderMessage }
+            throw IllegalStateException(reason)
+        }
         if (headerFrame.frameType != WireFrameType.ItemHeader) {
             throw IllegalStateException("Expected ItemHeader frame")
         }

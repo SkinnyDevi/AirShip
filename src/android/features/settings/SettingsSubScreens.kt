@@ -74,6 +74,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.airship.corebridge.NetworkInterfaceState
 import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AppearanceMode
 import com.airship.designsystem.airShipGlassSurface
@@ -619,7 +620,12 @@ internal fun LocalNetworkDiscoverySubScreen(
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(text = "Interface Status", color = AirShipColors.TextPrimary, fontWeight = FontWeight.Medium)
-                    Text(text = uiState.networkStatus, color = AirShipColors.StatusGreen, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    val statusColor = when (uiState.networkState) {
+                        is NetworkInterfaceState.Active -> AirShipColors.StatusGreen
+                        is NetworkInterfaceState.Failed, is NetworkInterfaceState.Stopped -> AirShipColors.DestructiveRed
+                        else -> Color(0xFFFF9500)
+                    }
+                    Text(text = uiState.networkStatus, color = statusColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(text = "Save Location", color = AirShipColors.TextPrimary, fontWeight = FontWeight.Medium)
