@@ -224,7 +224,7 @@ private fun PackageReceivedState(
             contentPadding = PaddingValues(vertical = ReceiveScreenMetrics.PrimaryButtonVerticalPadding),
             colors = ButtonDefaults.buttonColors(
                 containerColor = AirShipColors.AccentCyan,
-                contentColor = AirShipColors.PrimaryDarkBackground
+                contentColor = AirShipColors.OnAccentForeground
             ),
             shape = CircleShape
         ) {
@@ -300,7 +300,7 @@ private fun CompletedState(
             contentPadding = PaddingValues(vertical = ReceiveScreenMetrics.PrimaryButtonVerticalPadding),
             colors = ButtonDefaults.buttonColors(
                 containerColor = AirShipColors.AccentCyan,
-                contentColor = AirShipColors.PrimaryDarkBackground
+                contentColor = AirShipColors.OnAccentForeground
             ),
             shape = CircleShape
         ) {

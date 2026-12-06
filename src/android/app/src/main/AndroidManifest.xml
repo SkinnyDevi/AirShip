@@ -40,6 +40,7 @@
 
         <activity
             android:name="com.airship.MainActivity"
+            android:configChanges="uiMode"
             android:exported="true"
             android:label="AirShip">
             <intent-filter>

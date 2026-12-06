@@ -72,29 +72,6 @@ private object FloatingBottomBarMetrics {
     val GlassShadowElevation = 16.dp
     const val ActivePillScaleWhileDragging = 1.06f
     const val MaxNormalizedPosition = 0.999f
-
-    val GlassBaseTint = Color(0xFF141418).copy(alpha = 0.72f)
-    val GlassSurfaceSheen = Brush.verticalGradient(
-        colors = listOf(
-            Color.White.copy(alpha = 0.12f),
-            Color.White.copy(alpha = 0.04f),
-            Color.Black.copy(alpha = 0.08f)
-        )
-    )
-    val GlassSpecularBorder = Brush.verticalGradient(
-        colors = listOf(
-            Color.White.copy(alpha = 0.30f),
-            Color.White.copy(alpha = 0.18f),
-            Color.White.copy(alpha = 0.08f)
-        )
-    )
-    val ActivePillFill = Color.White.copy(alpha = 0.16f)
-    val ActivePillSpecularBorder = Brush.verticalGradient(
-        colors = listOf(
-            Color.White.copy(alpha = 0.28f),
-            Color.White.copy(alpha = 0.06f)
-        )
-    )
 }
 
 internal fun resolveNavigationTab(
@@ -115,19 +92,20 @@ private fun <T> bouncySpringSpec() = spring<T>(
     stiffness = Spring.StiffnessMediumLow
 )
 
+@Composable
 private fun Modifier.glassCapsuleSurface(): Modifier = this
     .shadow(
         elevation = FloatingBottomBarMetrics.GlassShadowElevation,
         shape = CircleShape,
-        ambientColor = Color.Black.copy(alpha = 0.25f),
-        spotColor = Color.Black.copy(alpha = 0.35f)
+        ambientColor = Color.Black.copy(alpha = 0.20f),
+        spotColor = Color.Black.copy(alpha = 0.28f)
     )
     .clip(CircleShape)
-    .background(FloatingBottomBarMetrics.GlassBaseTint)
-    .background(FloatingBottomBarMetrics.GlassSurfaceSheen)
+    .background(AirShipColors.GlassBaseTint)
+    .background(AirShipColors.GlassSurfaceSheen)
     .border(
         width = FloatingBottomBarMetrics.GlassBorderWidth,
-        brush = FloatingBottomBarMetrics.GlassSpecularBorder,
+        brush = AirShipColors.GlassSpecularBorder,
         shape = CircleShape
     )
 
@@ -180,10 +158,10 @@ private fun ActiveSelectionPill(
                     scaleY = indicatorScale
                 }
                 .clip(CircleShape)
-                .background(FloatingBottomBarMetrics.ActivePillFill)
+                .background(AirShipColors.ActivePillFill)
                 .border(
                     width = FloatingBottomBarMetrics.GlassBorderWidth,
-                    brush = FloatingBottomBarMetrics.ActivePillSpecularBorder,
+                    brush = AirShipColors.ActivePillSpecularBorder,
                     shape = CircleShape
                 )
         )

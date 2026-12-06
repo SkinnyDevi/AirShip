@@ -163,9 +163,9 @@ private fun SubmitTextButton(
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = AirShipColors.AccentCyan,
-            contentColor = AirShipColors.PrimaryDarkBackground,
+            contentColor = AirShipColors.OnAccentForeground,
             disabledContainerColor = AirShipColors.AccentCyan.copy(alpha = TextAttachmentSheetMetrics.DisabledAlpha),
-            disabledContentColor = AirShipColors.PrimaryDarkBackground.copy(alpha = TextAttachmentSheetMetrics.DisabledAlpha)
+            disabledContentColor = AirShipColors.OnAccentForeground.copy(alpha = TextAttachmentSheetMetrics.DisabledAlpha)
         )
     ) {
         Text(text = "Add Text", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)

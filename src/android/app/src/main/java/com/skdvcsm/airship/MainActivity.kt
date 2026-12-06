@@ -12,15 +12,17 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -31,7 +33,9 @@ import com.airship.corebridge.LiveAirShipCoreBridge
 import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AirShipTheme
 import com.airship.designsystem.AppNavigationTab
+import com.airship.designsystem.ResolvedAppearanceScheme
 import com.airship.designsystem.TransferModeOption
+import com.airship.designsystem.resolveAppearanceScheme
 import com.airship.features.home.HomeViewModel
 import com.airship.features.receive.ReceiveScreen
 import com.airship.features.receive.ReceiveScreenStatus
@@ -40,6 +44,7 @@ import com.airship.features.send.SendScreen
 import com.airship.features.send.SendViewModel
 import com.airship.features.settings.SettingsScreen
 import com.airship.features.settings.SettingsViewModel
+import com.airship.features.settings.SharedPreferencesAppearanceStore
 import com.airship.features.trustlist.TrustListScreen
 import com.airship.features.trustlist.TrustListViewModel
 import kotlinx.coroutines.launch
@@ -144,7 +149,7 @@ private fun AirShipRootContent(
     trustListViewModel: TrustListViewModel,
     settingsViewModel: SettingsViewModel
 ) {
-    var activeTab by remember { mutableStateOf(AppNavigationTab.Transfer) }
+    var activeTab by rememberSaveable { mutableStateOf(AppNavigationTab.Transfer) }
     val homeUiState by homeViewModel.uiState.collectAsState()
     val receiveUiState by receiveViewModel.uiState.collectAsState()
 
@@ -198,10 +203,26 @@ class MainActivity : ComponentActivity() {
         val sendViewModel = SendViewModel(coreBridge)
         val receiveViewModel = ReceiveViewModel(coreBridge)
         val trustListViewModel = TrustListViewModel(coreBridge)
-        val settingsViewModel = SettingsViewModel(coreBridge)
+        val settingsViewModel = SettingsViewModel(
+            coreBridge = coreBridge,
+            appearanceStore = SharedPreferencesAppearanceStore(applicationContext)
+        )
 
         setContent {
-            AirShipTheme {
+            val settingsUiState by settingsViewModel.uiState.collectAsState()
+            val resolvedScheme = resolveAppearanceScheme(
+                mode = settingsUiState.appearanceMode,
+                isSystemInDarkTheme = isSystemInDarkTheme()
+            )
+            SideEffect {
+                val barStyle = if (resolvedScheme == ResolvedAppearanceScheme.Light) {
+                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.dark(Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+            }
+            AirShipTheme(appearanceMode = settingsUiState.appearanceMode) {
                 AirShipRootContent(
                     homeViewModel = homeViewModel,
                     sendViewModel = sendViewModel,

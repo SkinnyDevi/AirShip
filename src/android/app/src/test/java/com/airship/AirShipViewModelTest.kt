@@ -3,8 +3,11 @@ package com.airship
 import com.airship.corebridge.MockCoreBridge
 import com.airship.corebridge.PeerBridgeModel
 import com.airship.designsystem.AppNavigationTab
+import com.airship.designsystem.AppearanceMode
+import com.airship.designsystem.ResolvedAppearanceScheme
 import com.airship.designsystem.orbitalPeerOffset
 import com.airship.designsystem.radarPeerDisplayLabel
+import com.airship.designsystem.resolveAppearanceScheme
 import com.airship.designsystem.resolveNavigationTab
 import com.airship.designsystem.sonarPulseProgress
 import com.airship.features.receive.ReceiveScreenStatus
@@ -15,6 +18,8 @@ import com.airship.features.send.SendViewModel
 import com.airship.features.send.formatReadyToSendSummary
 import com.airship.features.send.formatSendActionTitle
 import com.airship.features.send.formatStagedByteSize
+import com.airship.features.settings.InMemoryAppearancePreferencesStore
+import com.airship.features.settings.SettingsViewModel
 import com.airship.features.trustlist.TrustListViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -190,5 +195,27 @@ class AirShipViewModelTest {
 
         assertEquals(0.5, sonarPulseProgress(elapsedSeconds = 1.4, cycleDuration = 2.8, waveOffset = 0.0), 0.001)
         assertEquals(0.0, sonarPulseProgress(elapsedSeconds = 1.4, cycleDuration = 2.8, waveOffset = 0.5), 0.001)
+    }
+
+    // -------------------------------------------------------------------------
+    // Appearance Theme: Auto, Light & Dark Resolution + Persistence
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun testAppearanceModeResolutionAndSettingsPersistence() {
+        assertEquals(ResolvedAppearanceScheme.Dark, resolveAppearanceScheme(AppearanceMode.Auto, isSystemInDarkTheme = true))
+        assertEquals(ResolvedAppearanceScheme.Light, resolveAppearanceScheme(AppearanceMode.Auto, isSystemInDarkTheme = false))
+        assertEquals(ResolvedAppearanceScheme.Light, resolveAppearanceScheme(AppearanceMode.Light, isSystemInDarkTheme = true))
+        assertEquals(ResolvedAppearanceScheme.Dark, resolveAppearanceScheme(AppearanceMode.Dark, isSystemInDarkTheme = false))
+        assertEquals(AppearanceMode.Auto, AppearanceMode.fromStorageValue("unknown"))
+        assertEquals(AppearanceMode.Light, AppearanceMode.fromStorageValue("light"))
+
+        val store = InMemoryAppearancePreferencesStore(AppearanceMode.Auto)
+        val settingsViewModel = SettingsViewModel(mockBridge, store)
+        assertEquals(AppearanceMode.Auto, settingsViewModel.uiState.value.appearanceMode)
+
+        settingsViewModel.selectAppearanceMode(AppearanceMode.Light)
+        assertEquals(AppearanceMode.Light, settingsViewModel.uiState.value.appearanceMode)
+        assertEquals(AppearanceMode.Light, store.loadAppearanceMode())
     }
 }

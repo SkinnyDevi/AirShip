@@ -214,7 +214,7 @@ private fun ScanAgainButton(
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = AirShipColors.AccentCyan,
-            contentColor = AirShipColors.PrimaryDarkBackground
+            contentColor = AirShipColors.OnAccentForeground
         )
     ) {
         Text(
@@ -439,7 +439,7 @@ private fun CompletedTransferView(onCompleteDone: () -> Unit) {
             shape = CircleShape,
             colors = ButtonDefaults.buttonColors(
                 containerColor = AirShipColors.AccentCyan,
-                contentColor = AirShipColors.PrimaryDarkBackground
+                contentColor = AirShipColors.OnAccentForeground
             )
         ) {
             Text(
