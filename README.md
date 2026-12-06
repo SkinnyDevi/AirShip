@@ -33,9 +33,16 @@ AirShip se ejecuta desde el código fuente del repositorio. Para instalar una ve
 ### Requisitos
 
 - Git.
-- Rust estable con soporte para la edición 2024.
-- Android Studio, Android SDK Platform 37 y JDK 25 para Android.
-- Xcode compatible con iOS 26 y Swift 6.2 para iOS.
+- Rust estable (`rustc` con soporte para la edición 2024, `clippy` y `rustfmt`).
+- Para **iOS**: Xcode compatible con iOS 26 y Swift 6.2, además de los targets de Rust para Apple:
+
+```bash
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin
+# Opcional, solo si necesitas compatibilidad con simuladores Intel:
+# rustup target add x86_64-apple-ios
+```
+
+- Para **Android**: Android Studio, Android SDK Platform 37 y JDK 25.
 
 ### Obtener el código
 
@@ -58,14 +65,31 @@ El proyecto requiere Android 8.0 (API 26) o posterior.
 
 ### iOS
 
-Abre `src/ios/AirShip.xcodeproj` en Xcode, selecciona el esquema `AirShip` y elige un simulador o dispositivo compatible. Pulsa **Run** para compilar e iniciar la aplicación.
+`src/ios/Frameworks/AirShipCoreFFI.xcframework` y `src/ios/CoreBridge/Generated/` no se versionan en Git. Antes de abrir Xcode o ejecutar SwiftPM (y cada vez que modifiques `src/core`), genera el XCFramework y los bindings Swift desde la raíz del repositorio:
 
-Para compilar y ejecutar las pruebas del paquete Swift desde la terminal:
+```bash
+./scripts/build-ios-rust.sh
+```
+
+> Si `xcode-select` apunta a CommandLineTools en lugar de Xcode, exporta `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` antes de ejecutar el script o `swift`/`xcodebuild`.
+> Además, `src/ios/GoogleService-Info.plist` está ignorado por Git; añade tu archivo de configuración de Firebase en `src/ios/GoogleService-Info.plist` para ejecutar la app con Firebase.
+
+Después, abre `src/ios/AirShip.xcodeproj` en Xcode, selecciona el esquema `AirShip` y elige un simulador o dispositivo compatible. Pulsa **Run** para compilar e iniciar la aplicación.
+
+Para compilar y ejecutar las pruebas del paquete Swift o la app de simulador (`arm64`) desde la terminal:
 
 ```bash
 cd src/ios
 swift build
 swift test
+
+xcodebuild build \
+  -project AirShip.xcodeproj \
+  -scheme AirShip \
+  -destination 'generic/platform=iOS Simulator' \
+  ARCHS=arm64 \
+  ONLY_ACTIVE_ARCH=YES \
+  CODE_SIGNING_ALLOWED=NO
 ```
 
 ## Guía para desarrolladores
@@ -77,6 +101,7 @@ El repositorio separa el núcleo compartido de los clientes nativos:
 ```text
 AirShip/
 ├── .github/workflows/       # Integración continua
+├── scripts/                 # Scripts de compilación para artefactos FFI (iOS XCFramework)
 ├── src/
 │   ├── core/                # Núcleo compartido en Rust
 │   ├── android/             # Aplicación nativa Kotlin y Jetpack Compose
@@ -95,16 +120,16 @@ El workspace raíz agrupa seis crates en `src/core`. Sus dependencias siguen una
 | --- | --- |
 | `primitives` | Tipos básicos, identificadores, huellas criptográficas, búferes y errores. |
 | `domain` | Entidades de pares, manifiestos de paquetes y evaluación de confianza. |
-| `crypto` | Identidad local y operaciones relacionadas con claves y huellas. |
-| `storage` | Abstracciones y motor de almacenamiento para datos de la aplicación. |
-| `network` | Descubrimiento de dispositivos, conexiones TCP y transferencia mediante el protocolo de AirShip. |
-| `ffi` | Controlador y modelos que conectan los crates del núcleo con las aplicaciones cliente. |
+| `crypto` | Identidad Ed25519 persistente (`identity.json`) y verificación de huellas. |
+| `storage` | Persistencia JSON atómica (`peers.json`, `transfer_logs.json`) y almacenes en memoria. |
+| `network` | Protocolo binario TCP (`0x01`–`0x09`) con manifiestos JSON y verificación SHA-256. |
+| `ffi` | Controlador UniFFI (`AirShipCoreController`), callbacks y CLI `uniffi-bindgen`. |
 
 Comandos de validación:
 
 ```bash
 cargo fmt --all -- --check
-cargo clippy --workspace -- -D warnings
+cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
@@ -124,11 +149,11 @@ cd src/android
 
 ### Arquitectura Swift
 
-El cliente iOS está organizado como un paquete Swift y un proyecto Xcode. `CoreBridge` define la comunicación con los servicios de red y transferencia; `Features` agrupa las funcionalidades de inicio, envío, recepción, lista de confianza y ajustes; `Components` contiene los elementos reutilizables de SwiftUI.
+El cliente iOS está organizado como un paquete Swift (`AirShipKit` + `AirShipCoreBindings` + `AirShipCoreFFI`) y un proyecto Xcode (`AirShip.xcodeproj`). `CoreBridge` separa los modelos/protocolos (`Models/`, `Protocols/`), los adaptadores nativos de Apple (`Platform/`: Bonjour vía `Network`/`dnssd`, aserciones en segundo plano y recuperación de red), el puente de producción sobre Rust (`RustCore/`: `RustAirShipCoreBridge`), los bindings generados (`Generated/`), los stubs de prueba (`Mock/`) y el código legado solo-Swift (`Native/`).
 
-Las pantallas se apoyan en modelos de vista y en un protocolo de puente para separar la interfaz del servicio concreto. El paquete se define en `src/ios/Package.swift` y sus pruebas están en `src/ios/Tests`.
+`Features` agrupa las pantallas y ViewModels (`Auth`, `Home`, `Send`, `Receive`, `TrustList`, `Settings`), y `Components` contiene los elementos reutilizables de SwiftUI. El punto de entrada `src/ios/AirShipApp.swift` conecta `RustAirShipCoreBridge` con los ViewModels, y las pruebas en `src/ios/Tests` validan tanto los ViewModels (`MockCoreBridge`) como transferencias loopback completas contra Rust (`RustCoreBridgeIntegrationTests`).
 
-Validación del paquete:
+Validación del paquete (tras ejecutar `./scripts/build-ios-rust.sh` desde la raíz):
 
 ```bash
 cd src/ios
@@ -142,9 +167,9 @@ Los workflows de `.github/workflows` ejecutan comprobaciones en las ramas indica
 
 | Workflow | Rama(s) | Comprobaciones |
 | --- | --- | --- |
-| `core-test.yml` | `develop`, `master` | Formato Rust, Clippy y pruebas del workspace. |
+| `core-test.yml` | `develop`, `master` | Formato Rust, Clippy (`--all-targets`) y pruebas del workspace. |
 | `android-test.yml` | `develop`, `master` | Pruebas unitarias Android y generación del APK de depuración. |
-| `ios-test.yml` | `master` | Compilación y pruebas Swift, además de compilación del proyecto para el simulador iOS. |
+| `ios-test.yml` | `master` | Compilación de `AirShipCoreFFI.xcframework` y bindings Swift (`./scripts/build-ios-rust.sh`), pruebas SwiftPM y build `arm64` para simulador iOS. |
 
 ## Licencia
 

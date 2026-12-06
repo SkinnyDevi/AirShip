@@ -2,15 +2,15 @@
 
 AirShip is a native cross-platform peer-to-peer (P2P) local file and text sharing application for iOS and Android with a cryptographic trust-list permission layer.
 
-* **Core Engine (src/core — Rust + UniFFI)**: Handles mDNS discovery, TLS 1.3 / QUIC sockets, Ed25519 identity keys, trust evaluation, and chunked file streaming without garbage-collection pauses.
-* **iOS Client (src/ios — Swift 6 + SwiftUI)**: Implements native iOS UI, platform permissions, system share extensions, and lifecycle hooks consuming compiled Rust XCFrameworks.
-* **Android Client (src/android — Kotlin 2 + Jetpack Compose)**: Implements Material 3 / custom Compose UI, foreground transfer services, and storage APIs consuming Rust JNI libraries.
+* **Core Engine (src/core — Rust + UniFFI)**: Handles Ed25519 identity keys, atomic JSON persistence, trust evaluation, canonical `0x01`–`0x09` framed TCP streaming, and chunked file I/O without garbage-collection pauses (mTLS 1.3 and UDP fallback discovery are planned extensions on top of the active TCP transport).
+* **iOS Client (src/ios — Swift 6 + SwiftUI)**: Implements native iOS UI, platform permissions, Bonjour discovery (`Network`/`dnssd`), background task assertions, and lifecycle hooks consuming `AirShipCoreFFI.xcframework` via `RustAirShipCoreBridge`.
+* **Android Client (src/android — Kotlin 2 + Jetpack Compose)**: Implements Material 3 / custom Compose UI, `NsdManager` discovery, `MulticastLock`, foreground transfer services, and scoped storage APIs (currently using a Kotlin socket bridge pending Rust JNI/UniFFI integration).
 
 | Layer | Technology | Responsibility | Binding Mechanism |
 | --- | --- | --- | --- |
-| Shared Core | Rust (2024 Edition) | Discovery, mTLS, Trust Engine, File I/O | UniFFI Procedural Macros |
-| iOS Native | Swift 6, SwiftUI | UI Rendering, Sandboxed File Picker, Lifecycle | XCFramework + Swift Package |
-| Android Native | Kotlin 2, Compose | UI Rendering, MulticastLock, Scoped Storage | JNI + JNA AAR Artifact |
+| Shared Core | Rust (2024 Edition) | Identity, Storage, Trust Engine, Framed TCP I/O | UniFFI Procedural Macros (`0.28`) |
+| iOS Native | Swift 6, SwiftUI | UI Rendering, Bonjour (`dnssd`), File Picker, Lifecycle | `AirShipCoreFFI.xcframework` + `AirShipCoreBindings` |
+| Android Native | Kotlin 2, Compose | UI Rendering, `NsdManager`, `MulticastLock`, Scoped Storage | JNI + JNA AAR Artifact (Planned) |
 
 Rust outperforms Kotlin Multiplatform (KMP) and C++ for AirShip because P2P file transfer requires identical low-level TCP/QUIC socket behavior, raw multicast UDP packet handling, and zero-copy byte streaming across both OS kernels.
 
@@ -19,16 +19,23 @@ Rust outperforms Kotlin Multiplatform (KMP) and C++ for AirShip because P2P file
 All agent-generated code must strictly follow this three-folder root architecture under **src**:
 
 * **src/core**: Rust workspace containing domain logic, networking, persistence, and FFI definitions.
-* **src/core/primitives**: Byte buffers, cryptographic hashes, UUIDs, and error types.
-* **src/core/domain**: Peer entities, trust-list models, package manifests, and transfer state machines.
-* **src/core/crypto**: Ed25519 keypair generation, X.509 certificate pinning, and TLS 1.3 configurations.
-* **src/core/network**: mDNS service broadcasting, UDP fallback discovery, and HTTP/2 or QUIC streaming servers.
-* **src/core/storage**: SQLite or redb embedded persistence for trusted peer fingerprints and transfer logs.
-* **src/core/ffi**: Thin UniFFI boundary exposing thread-safe controllers and callbacks to Swift and Kotlin.
+* **src/core/primitives**: Byte buffers, SHA-256 byte/file hashing, cryptographic hash wrappers, peer IDs, and error types.
+* **src/core/domain**: Peer entities, trust-list models, package manifests, and trust evaluation rules.
+* **src/core/crypto**: Ed25519 keypair generation (`Ed25519IdentityGenerator`), persistent `FileDeviceIdentityStore` (`identity.json`), and certificate pin models.
+* **src/core/network**: Canonical `0x01`–`0x09` JSON wire codec, `TcpTransferClient`, and `TcpPackageReceiver` (binding TCP and returning the assigned port to OS-native discovery; mTLS 1.3 and UDP fallback beacons planned).
+* **src/core/storage**: Atomic file-backed persistence (`FileStorageEngine` for `peers.json` and `transfer_logs.json`) and in-memory test stores.
+* **src/core/ffi**: Thin UniFFI (`0.28`) boundary (`AirShipCoreController`, callback interfaces, and optional `bindgen-cli` binary) exposing thread-safe operations to Swift and Kotlin.
 
-* **src/ios**: Native Xcode project following MVVM + Clean Architecture (Domain/Ports in `Models` & `Protocols`, Infrastructure adapters in `Services` & `CoreBridge`, Presentation in `ViewModels` & `Views`, wired at the `AirShipApp.swift` composition root).
-* **src/ios/CoreBridge**: Generated UniFFI Swift bindings, reactive Combine/AsyncStream wrappers, and local/LAN infrastructure adapters.
+* **src/ios**: Native Xcode project following MVVM + Clean Architecture (Domain/Ports in `Models` & `Protocols`, Infrastructure adapters in `Services` & `CoreBridge`, Presentation in `ViewModels` & `Views`, wired at the `AirShipApp.swift` composition root using `RustAirShipCoreBridge`).
+* **src/ios/CoreBridge**: Split into Clean Architecture sub-layers:
+  * `Models/` & `Protocols/`: Shared bridge models (`LocalDeviceIdentity`, `TransferProtocolConstants`, `PeerBridgeModel`) and `AirShipCoreBridgeProtocol`.
+  * `Platform/`: OS-only Apple adapters (`BonjourPortAdvertiser`, `BonjourPeerBrowser`, `BonjourEndpointResolver`, `BackgroundTransferAssertion`, `NetworkInterfaceRecoveryWorker`, `TcpTransportParameters`).
+  * `RustCore/`: Production Rust-backed `RustAirShipCoreBridge`, `RustCoreControllerAdapter`, `RustCoreMapping`, and `RustCoreCallbacks`.
+  * `Generated/`: Gitignored `uniffi-bindgen` Swift output (`airship_ffi.swift`), built by `scripts/build-ios-rust.sh` alongside gitignored `src/ios/Frameworks/AirShipCoreFFI.xcframework` and compiled in its own `AirShipCoreBindings` target (`Package.swift`, `.swiftLanguageMode(.v5)`).
+  * `Mock/`: `MockCoreBridge` for fast ViewModel tests.
+  * `Native/`: Preserved legacy Swift-only networking/codec implementation, decoupled from `RustCore`, `Platform`, and `Features`.
 * **src/ios/Components**: Reusable UI primitives including the blimp logo, segmented toggles, and floating bottom bar.
+* **src/ios/Features/Auth**: Authentication session models, protocols (`AuthSessionProviding`), and providers.
 * **src/ios/Features/Home**: Identity display screen showing the local user ID and primary mode switcher.
 * **src/ios/Features/Send**: Package builder supporting Photos, Camera, Files, and Text inputs.
 * **src/ios/Features/Receive**: Listener view handling waiting states and incoming package queues.
@@ -56,11 +63,11 @@ AirShip operates entirely offline over local area networks (Wi-Fi LAN, Hotspot, 
 
 **Trust List & Permission Evaluation Flow**
 
-1. **Handshake & Verification**: All connections upgrade to mutual TLS (mTLS) 1.3 where both peers validate each other's Ed25519-signed X.509 certificates against local storage.
-2. **Manifest Exchange**: The sender transmits an encrypted JSON package manifest listing file names, byte sizes, MIME types (Photos, Camera media, Files, or Pasted Text), and SHA-256 checksums.
-3. **Trusted Peer Fast-Path (Auto-Download)**: If the local user has an active authenticated Firebase session and the sender's verified public key fingerprint has an active trust flag (solid heart icon in the Trust List), **src/core** returns `HTTP 200 OK` and streams the payload directly to local storage.
+1. **Handshake & Verification (Target mTLS Spec)**: Target protocol upgrades connections to mutual TLS (mTLS) 1.3 where both peers validate Ed25519-signed X.509 certificates against local storage. *(Current wire status: `src/core/network` and `src/android` use framed TCP with `0x01`–`0x09` headers and camelCase JSON payloads; mTLS 1.3 upgrade and UDP 53317 fallback beacons are pending.)*
+2. **Manifest Exchange**: The sender transmits a JSON package manifest (`WirePackageManifest`, frame `0x01`) listing file names, byte sizes, MIME types (Photos, Camera media, Files, or Pasted Text), and SHA-256 checksums.
+3. **Trusted Peer Fast-Path (Auto-Download)**: If the local user has an active authenticated Firebase session and the sender's verified public key fingerprint has an active trust flag (solid heart icon in the Trust List), `AirShipCoreController::evaluate_sender_trust` authorizes `HTTP 200 OK` fast-path streaming directly to local storage *(note: `TcpPackageReceiver` currently emits `ManifestPending { status: 202 }` for explicit receiver approval while fast-path auto-accept wiring is finalized)*.
 4. **Untrusted / Unauthenticated Gatekeeping (Manual Approval)**: If the local user is not signed in with Firebase, or if the sender is not trusted (outlined heart icon or unknown peer), **src/core** returns `HTTP 202 Accepted (Pending Approval)` and pauses the stream. Adding trusted peers and authorizing automatic downloads are strictly gated behind an authenticated Firebase account.
-5. **User Resolution**: The receiver UI transitions to "Package Received!" displaying the manifest items with individual download buttons and a "Download All" button.
+5. **User Resolution**: The receiver UI transitions to "Package Received!" displaying the manifest items with individual download buttons (selective `0x03 RequestItems`) and a "Download All" button, verifying byte sizes and SHA-256 checksums on every item.
 
 ## 4. UI Architecture & Screen Specifications
 
@@ -94,7 +101,8 @@ All code across Rust, Swift, and Kotlin must strictly enforce the following arch
 **Lower-to-Higher Complexity Ordering (Bottom-Up Construction)**
 
 * **File-Level Ordering**: Every source file must be ordered from lowest complexity to highest complexity: constants and primitive types first, pure helper functions second, domain structs/classes third, and complex orchestrators last.
-* **Module-Level Ordering**: Build and import dependencies strictly upward from leaf primitives (`primitives` -> `domain` -> `crypto` -> `network` -> `ffi` -> `ViewModel` -> `View`). Lower layers must never import higher layers.
+* **Module-Level Ordering**: Build and import dependencies strictly upward from leaf primitives (`primitives` -> `domain` -> `crypto` / `storage` -> `network` -> `ffi` -> `CoreBridge` -> `ViewModel` -> `View`). Lower layers must never import higher layers.
+* **FFI Concurrency & Generated Bindings Isolation**: Never block Swift's cooperative thread pool or Android's main thread with synchronous UniFFI socket/disk calls (`sendPackage`, `downloadIncomingItems`, `startListening`, `stopListening`, `finishIncomingPackage`, `rejectIncomingPackage`)—always dispatch them onto a dedicated background queue (`DispatchQueue` / `Dispatchers.IO`). Never hand-edit generated UniFFI bindings (`CoreBridge/Generated/airship_ffi.swift`); isolate them in `AirShipCoreBindings` (`swiftLanguageMode(.v5)`).
 
 **Modular & Decoupled Architecture (Ports & Adapters / Clean Layers)**
 
@@ -144,20 +152,23 @@ Keep every layer cleanly separated so business rules, UI, and external SDKs can 
 **Platform Permissions & OS Lifecycle Requirements**
 
 * **iOS (Info.plist & Entitlements)**:
-* Configure `NSLocalNetworkUsageDescription` and `NSBonjourServices` (`_airship._tcp`) for local peer discovery.
+* Configure `NSLocalNetworkUsageDescription` and `NSBonjourServices` (`_airship._tcp`) for local peer discovery. `BonjourPortAdvertiser` and `BonjourEndpointResolver` (`dnssd`) advertise/resolve Rust's bound TCP port without opening a second listening socket.
 * Configure `NSCameraUsageDescription` and `NSPhotoLibraryUsageDescription` for the Camera and Photos package builders.
-* Acquire `UIApplication.beginBackgroundTask` assertions when streaming active transfers so iOS does not suspend sockets mid-download.
+* Acquire `UIApplication.beginBackgroundTask` assertions (`BackgroundTransferAssertion`) around active Rust FFI transfers so iOS does not suspend sockets mid-download.
 
 * **Android (AndroidManifest.xml & Services)**:
 * Request `ACCESS_WIFI_STATE`, `CHANGE_WIFI_MULTICAST_STATE`, and `NEARBY_WIFI_DEVICES` (with `neverForLocation` flag on Android 13+).
 * Acquire and release `WifiManager.MulticastLock` strictly during active mDNS discovery sessions to preserve battery.
-* Run active file transfers inside a `ForegroundService` (` connectedDevice` / `dataSync` type) with persistent notification progress and write received files via `MediaStore` or Storage Access Framework (SAF).
+* Run active file transfers inside a `ForegroundService` (`connectedDevice` / `dataSync` type) with persistent notification progress and write received files via `MediaStore` or Storage Access Framework (SAF). Keep `com.sun.jna.**` and `uniffi.**` in `proguard-rules.pro` for minified (`isMinifyEnabled = true`) release builds once JNA/UniFFI is integrated.
 
 ## 7. Testing & Verification Requirements
 
 * **Core Unit & Integration Tests**: Every module in **src/core** requires unit tests covering both trusted (auto-accept) and untrusted (manual accept) state transitions using in-memory loopback TLS streams before binding generation.
-* **ViewModel State Tests**: Both **src/ios** and **src/android** ViewModels must test state transitions (Empty -> Staged -> Sending -> Completed, and Waiting -> Package Received -> Downloading) using fake UniFFI protocol stubs.
-* **Pre-Commit Verification**: Code agents must verify `cargo clippy -- -D warnings`, `cargo test`, `swift test`, and `./gradlew testDebugUnitTest` pass with zero warnings before completing any task.
+* **ViewModel & Bridge Integration Tests**: Both **src/ios** and **src/android** ViewModels must test state transitions (Empty -> Staged -> Sending -> Completed, and Waiting -> Package Received -> Downloading) using fake/mock bridge stubs (`MockCoreBridge`), while `RustCoreBridgeIntegrationTests` verifies loopback transfers through `RustAirShipCoreBridge` + Rust FFI.
+* **Pre-Commit Verification**: Code agents must verify the following pass with zero warnings before completing any task:
+  * Rust: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace`.
+  * iOS: Run `./scripts/build-ios-rust.sh` whenever `src/core` changes (or on a clean checkout, since `AirShipCoreFFI.xcframework` and `src/ios/CoreBridge/Generated` are gitignored), then run `swift test --package-path src/ios` and `xcodebuild build -project src/ios/AirShip.xcodeproj -scheme AirShip -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO` (using `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` if `xcode-select` points to CommandLineTools).
+  * Android: `./src/android/gradlew -p src/android testDebugUnitTest` (plus `./src/android/gradlew -p src/android assembleDebug`).
 
 ## 8. Firebase Authentication & Firestore Cloud Sync
 
@@ -168,7 +179,7 @@ AirShip uses **Firebase Authentication** (Email/Password) and **Cloud Firestore*
 * **Provider & App Config**: Email/Password sign-in is enabled in Firebase Auth (`FirebaseAuth`). On iOS, `FirebaseApp.configure()` runs in `src/ios/AirShipApp.swift` with `GoogleService-Info.plist` and `FirebaseAppCheck` (Debug provider for development/Simulator, App Attest for release).
 * **Gated Capabilities**: Anonymous/signed-out users may still send and receive files over LAN with **manual approval required** on every incoming package. **Adding trusted peers, toggling trust (`isTrusted`), and authorizing automatic downloads are strictly locked behind an authenticated Firebase account.**
 * **Sign-Out & Deletion**: Signing out or deleting an account must revoke active cloud-synced trust/auto-download privileges locally so an unauthenticated session cannot auto-accept incoming packages. Account deletion must re-authenticate the user before removing Firestore data and deleting the Firebase Auth user; email updates must follow Firebase's verification-before-update flow (`sendEmailVerification(beforeUpdatingEmail:)`).
-* **Clean Architecture Boundary**: Keep `AirShipKit` (`src/ios/Package.swift`) protocol-driven (`UserAccountStoring`, trust sync protocols) with no direct Firebase dependency inside unit-tested domain/ViewModel protocols unless explicitly migrated; inject concrete Firebase/Firestore adapters at the app composition root (`AirShipApp.swift`) so `swift test` continues running deterministically with mocks.
+* **Clean Architecture Boundary**: Keep `AirShipKit` (`src/ios/Package.swift`) protocol-driven (`UserAccountStoring`, `AuthSessionProviding`, trust sync protocols) with no direct Firebase dependency inside unit-tested domain/ViewModel protocols unless explicitly migrated; inject concrete Firebase/Firestore adapters at the app composition root (`AirShipApp.swift`, which currently wires `InMemoryAuthSessionProvider(initialSession: .signedOut)` until live Firebase Auth adapters are connected; Android auth/cloud sync is pending).
 
 **Firestore Data Structure**
 
