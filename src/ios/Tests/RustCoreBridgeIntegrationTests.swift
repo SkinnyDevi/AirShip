@@ -485,4 +485,62 @@ final class RustCoreBridgeIntegrationTests: XCTestCase {
 
 		try await bridge.stopBroadcasting()
 	}
+
+	func testDiscoveredAliasRefreshesStoredPeerAliasWhenFingerprintMatches() async throws {
+		let storageURL = try makeTempDirectoryURL(label: "alias_refresh_storage")
+		let downloadsURL = try makeTempDirectoryURL(label: "alias_refresh_downloads")
+		let browser = LoopbackPeerBrowser()
+		let bridge = try RustAirShipCoreBridge(
+			storageDirectoryURL: storageURL,
+			downloadsDirectoryURL: downloadsURL,
+			defaultAlias: "Physical iPhone",
+			portAdvertiser: RecordingPortAdvertiser(),
+			browser: browser,
+			backgroundAssertion: NoopBackgroundAssertion(),
+			bindHost: "127.0.0.1"
+		)
+
+		let matchingFingerprint = String(repeating: "b", count: 64)
+		try await bridge.addPeer(
+			identifier: "USER_SIM_01",
+			alias: "iPhone 18 Pro Max",
+			fingerprintHex: matchingFingerprint,
+			isTrusted: true
+		)
+
+		let updatedOnlinePeer = PeerBridgeModel(
+			id: "USER_SIM_01",
+			displayAlias: "SimUser",
+			fingerprintHex: matchingFingerprint,
+			isTrusted: false
+		)
+		await browser.setTargetPeer(updatedOnlinePeer, port: 53320)
+
+		var discoveredIterator = bridge.observeDiscoveredPeers().makeAsyncIterator()
+		_ = await discoveredIterator.next()
+		try await bridge.startBroadcasting()
+		let observedUpdated = await discoveredIterator.next()
+		XCTAssertEqual(observedUpdated?.first?.displayAlias, "SimUser")
+		XCTAssertEqual(observedUpdated?.first?.isTrusted, true)
+
+		try await bridge.stopBroadcasting()
+		let offlinePeersAfterStop = try await bridge.listPeers()
+		XCTAssertEqual(offlinePeersAfterStop.count, 1)
+		XCTAssertEqual(offlinePeersAfterStop.first?.displayAlias, "SimUser")
+		XCTAssertEqual(offlinePeersAfterStop.first?.isTrusted, true)
+
+		let spoofedPeer = PeerBridgeModel(
+			id: "USER_SIM_01",
+			displayAlias: "SpoofedName",
+			fingerprintHex: String(repeating: "c", count: 64),
+			isTrusted: false
+		)
+		await browser.setTargetPeer(spoofedPeer, port: 53321)
+		try await bridge.startBroadcasting()
+		_ = await discoveredIterator.next()
+		try await bridge.stopBroadcasting()
+
+		let persistedAfterSpoof = try await bridge.listPeers()
+		XCTAssertEqual(persistedAfterSpoof.first?.displayAlias, "SimUser")
+	}
 }

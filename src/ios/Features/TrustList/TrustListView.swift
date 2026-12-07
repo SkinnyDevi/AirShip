@@ -20,6 +20,12 @@ public struct TrustListView: View {
 		.task {
 			await viewModel.startObservingAuthSession()
 		}
+		.task {
+			await viewModel.startObservingDiscoveredPeers()
+		}
+		.onAppear {
+			Task { await viewModel.loadPeers() }
+		}
 	}
 
 	@ViewBuilder

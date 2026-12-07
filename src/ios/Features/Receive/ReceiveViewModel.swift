@@ -285,15 +285,33 @@ public final class ReceiveViewModel: ObservableObject {
 	}
 
 	private func refreshDisplayedUsername(for session: AuthSessionState) async {
+		let resolvedAlias = await resolveDisplayedAlias(for: session)
+		guard session == authSessionProvider.currentSession() else { return }
+		localDisplayAlias = resolvedAlias
+
+		await syncLocalBridgeAliasIfNeeded(resolvedAlias, session: session)
+	}
+
+	private func resolveDisplayedAlias(for session: AuthSessionState) async -> String {
 		if let accountReader,
 			let profile = try? await accountReader.fetchCurrentProfile(),
 			let trimmedProfileName = nonEmptyTrimmedString(profile.username)
 		{
-			localDisplayAlias = trimmedProfileName
-			return
+			return trimmedProfileName
 		}
 
-		localDisplayAlias = resolvedFallbackUsername(for: session)
+		return resolvedFallbackUsername(for: session)
+	}
+
+	private func syncLocalBridgeAliasIfNeeded(
+		_ resolvedAlias: String,
+		session: AuthSessionState
+	) async {
+		guard session == authSessionProvider.currentSession() else { return }
+		guard let trimmedAlias = nonEmptyTrimmedString(resolvedAlias) else { return }
+		let currentBridgeAlias = nonEmptyTrimmedString(coreBridge.getLocalDisplayAlias())
+		guard trimmedAlias != currentBridgeAlias else { return }
+		try? await coreBridge.updateLocalAlias(trimmedAlias)
 	}
 
 	private func resolvedFallbackUsername(for session: AuthSessionState) -> String {

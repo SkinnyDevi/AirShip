@@ -90,6 +90,51 @@ private func mergePeers(
 	return sortedPeersByAlias(peersById.values)
 }
 
+private let placeholderFingerprintHex = String(repeating: "0", count: 64)
+
+private func refreshedStoredPeerFingerprint(
+	storedFingerprint: String,
+	discoveredFingerprint: String
+) -> String? {
+	let trimmedStored = storedFingerprint.trimmingCharacters(in: .whitespacesAndNewlines)
+	let trimmedDiscovered = discoveredFingerprint.trimmingCharacters(in: .whitespacesAndNewlines)
+	if trimmedStored.caseInsensitiveCompare(trimmedDiscovered) == .orderedSame {
+		return trimmedStored
+	}
+
+	let isPlaceholder = trimmedStored == placeholderFingerprintHex || trimmedStored.isEmpty
+	guard isPlaceholder, trimmedDiscovered.count == 64 else {
+		return nil
+	}
+
+	return trimmedDiscovered
+}
+
+private func resolvedPeerAliasUpdate(
+	storedPeer: PeerBridgeModel,
+	discoveredPeer: PeerBridgeModel
+) -> (alias: String, fingerprintHex: String)? {
+	let trimmedAlias = discoveredPeer.displayAlias.trimmingCharacters(in: .whitespacesAndNewlines)
+	let isMeaningfulAlias =
+		!trimmedAlias.isEmpty
+		&& trimmedAlias.caseInsensitiveCompare(discoveredPeer.id) != .orderedSame
+
+	guard isMeaningfulAlias, trimmedAlias != storedPeer.displayAlias else {
+		return nil
+	}
+
+	guard
+		let resolvedFingerprint = refreshedStoredPeerFingerprint(
+			storedFingerprint: storedPeer.fingerprintHex,
+			discoveredFingerprint: discoveredPeer.fingerprintHex
+		)
+	else {
+		return nil
+	}
+
+	return (trimmedAlias, resolvedFingerprint)
+}
+
 private actor RustCoreBridgeCoordinator {
 	private let rustCore: any RustCoreControlling
 	private let portAdvertiser: any BonjourPortAdvertising
@@ -479,7 +524,49 @@ private actor RustCoreBridgeCoordinator {
 	) {
 		guard generation == serviceGeneration else { return }
 		discoveredPeers = records.map(\.peerModel)
+		refreshStoredAliasesFromDiscovery()
 		broadcastCurrentPeers()
+	}
+
+	private func refreshStoredAliasesFromDiscovery() {
+		let discoveredById = Dictionary(
+			discoveredPeers.map { ($0.id, $0) },
+			uniquingKeysWith: { first, _ in first }
+		)
+		var didUpdateStoredPeers = false
+		for storedPeer in storedPeers {
+			if applyDiscoveredAliasUpdate(to: storedPeer, discoveredById: discoveredById) {
+				didUpdateStoredPeers = true
+			}
+		}
+
+		if didUpdateStoredPeers {
+			storedPeers = (try? rustCore.listAllPeers()) ?? storedPeers
+		}
+	}
+
+	private func applyDiscoveredAliasUpdate(
+		to storedPeer: PeerBridgeModel,
+		discoveredById: [String: PeerBridgeModel]
+	) -> Bool {
+		guard let discovered = discoveredById[storedPeer.id],
+			let update = resolvedPeerAliasUpdate(storedPeer: storedPeer, discoveredPeer: discovered)
+		else {
+			return false
+		}
+
+		do {
+			try rustCore.addPeer(
+				identifier: storedPeer.id,
+				alias: update.alias,
+				fingerprintHex: update.fingerprintHex,
+				isTrusted: storedPeer.isTrusted
+			)
+
+			return true
+		} catch {
+			return false
+		}
 	}
 
 	private func broadcastCurrentPeers() {

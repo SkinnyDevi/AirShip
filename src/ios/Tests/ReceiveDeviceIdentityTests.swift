@@ -19,6 +19,7 @@ final class ReceiveDeviceIdentityTests: XCTestCase {
 		addTeardownBlock {
 			UserDefaults.standard.removePersistentDomain(forName: suiteName)
 		}
+
 		return LocalUserAccountStore(
 			suiteName: suiteName,
 			defaultUsernameProvider: defaultUsernameProvider
@@ -96,5 +97,95 @@ final class ReceiveDeviceIdentityTests: XCTestCase {
 		authProvider.updateSession(.signedIn(account))
 		try await Task.sleep(for: .milliseconds(30))
 		XCTAssertEqual(receiveViewModel.localDisplayAlias, "OfflineCloudUser")
+	}
+
+	func testReceiveViewModelSyncsCloudUsernameToCoreBridgeOnSignInAndPreservesOnSignOut()
+		async throws
+	{
+		let bridge = MockCoreBridge(localDisplayAlias: "iPhone 18 Pro Max")
+		let localStore = makeIsolatedStore(prefix: "airship.test.receive.sync.local") {
+			bridge.getLocalDisplayAlias()
+		}
+		let cloudStore = makeIsolatedStore(prefix: "airship.test.receive.sync.cloud") {
+			"SimUsername"
+		}
+		_ = try await cloudStore.updateUsername("SimUsername")
+
+		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedOut)
+		let sessionStore = SessionAwareUserAccountStore(
+			localStore: localStore,
+			cloudStore: cloudStore,
+			authSessionProvider: authProvider
+		)
+		let receiveViewModel = ReceiveViewModel(
+			coreBridge: bridge,
+			authSessionProvider: authProvider,
+			accountReader: sessionStore
+		)
+		let observerTask = Task { await receiveViewModel.startObservingAuthSession() }
+		defer { observerTask.cancel() }
+
+		try await Task.sleep(for: .milliseconds(30))
+		XCTAssertEqual(bridge.getLocalDisplayAlias(), "iPhone 18 Pro Max")
+
+		let account = AuthenticatedAccount(
+			uid: "uid-sim",
+			email: "sim@example.com",
+			displayName: "SimUsername"
+		)
+		authProvider.updateSession(.signedIn(account))
+		try await Task.sleep(for: .milliseconds(30))
+
+		XCTAssertEqual(receiveViewModel.localDisplayAlias, "SimUsername")
+		XCTAssertEqual(bridge.getLocalDisplayAlias(), "SimUsername")
+
+		authProvider.updateSession(.signedOut)
+		try await Task.sleep(for: .milliseconds(30))
+
+		XCTAssertEqual(receiveViewModel.localDisplayAlias, "SimUsername")
+		XCTAssertEqual(bridge.getLocalDisplayAlias(), "SimUsername")
+	}
+
+	func testReceiveViewModelSyncsBridgeAliasBackToStoredGuestAliasOnSignOut() async throws {
+		let bridge = MockCoreBridge(localDisplayAlias: "iPhone 18 Pro Max")
+		let localStore = makeIsolatedStore(prefix: "airship.test.receive.guest.local") {
+			bridge.getLocalDisplayAlias()
+		}
+		let cloudStore = makeIsolatedStore(prefix: "airship.test.receive.guest.cloud") {
+			"Lolmao18"
+		}
+		_ = try await localStore.updateUsername("iPhone 18 Pro Max")
+		_ = try await cloudStore.updateUsername("Lolmao18")
+
+		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedOut)
+		let sessionStore = SessionAwareUserAccountStore(
+			localStore: localStore,
+			cloudStore: cloudStore,
+			authSessionProvider: authProvider
+		)
+		let receiveViewModel = ReceiveViewModel(
+			coreBridge: bridge,
+			authSessionProvider: authProvider,
+			accountReader: sessionStore
+		)
+		let observerTask = Task { await receiveViewModel.startObservingAuthSession() }
+		defer { observerTask.cancel() }
+
+		let account = AuthenticatedAccount(
+			uid: "uid-lolmao",
+			email: "lolmao@example.com",
+			displayName: "Lolmao18"
+		)
+		authProvider.updateSession(.signedIn(account))
+		try await Task.sleep(for: .milliseconds(30))
+
+		XCTAssertEqual(receiveViewModel.localDisplayAlias, "Lolmao18")
+		XCTAssertEqual(bridge.getLocalDisplayAlias(), "Lolmao18")
+
+		authProvider.updateSession(.signedOut)
+		try await Task.sleep(for: .milliseconds(30))
+
+		XCTAssertEqual(receiveViewModel.localDisplayAlias, "iPhone 18 Pro Max")
+		XCTAssertEqual(bridge.getLocalDisplayAlias(), "iPhone 18 Pro Max")
 	}
 }
