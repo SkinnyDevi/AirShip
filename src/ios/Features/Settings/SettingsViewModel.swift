@@ -166,7 +166,7 @@ public final class SettingsViewModel: ObservableObject {
 
 	public func startObservingAuthSession() async {
 		for await session in authSessionProvider.observeSession() {
-			applyAuthSessionState(session)
+			await applyAuthSessionState(session)
 		}
 	}
 
@@ -317,8 +317,12 @@ public final class SettingsViewModel: ObservableObject {
 		permissionsViewModel.updateLocalNetworkState(networkInterfaceState)
 	}
 
-	private func applyAuthSessionState(_ session: AuthSessionState) {
+	private func applyAuthSessionState(_ session: AuthSessionState) async {
+		let previousSession = authSessionState
 		authSessionState = session
+		if session != previousSession {
+			await loadUserProfile()
+		}
 	}
 
 	private func applyNetworkState(_ updatedState: NetworkInterfaceState) {

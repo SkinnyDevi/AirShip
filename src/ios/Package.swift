@@ -39,6 +39,7 @@ let package = Package(
 				"GoogleService-Info.plist",
 				"Frameworks",
 				"CoreBridge/Generated",
+				"Firebase",
 			],
 			sources: [
 				"CoreBridge",

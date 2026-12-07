@@ -18,6 +18,9 @@
 		A10000010000000000000001 /* AirShipApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000001 /* AirShipApp.swift */; };
 		A10000010000000000000002 /* AirShipKit in Frameworks */ = {isa = PBXBuildFile; productRef = A10000090000000000000001 /* AirShipKit */; };
 		A10000010000000000000003 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000004 /* Assets.xcassets */; };
+		A10000010000000000000004 /* FirebaseAppCheckConfigurator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000005 /* FirebaseAppCheckConfigurator.swift */; };
+		A10000010000000000000005 /* FirebaseAuthAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000006 /* FirebaseAuthAdapter.swift */; };
+		A10000010000000000000006 /* FirestoreUserAccountStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000007 /* FirestoreUserAccountStore.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -26,6 +29,9 @@
 		A10000020000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A10000020000000000000003 /* AirShip.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AirShip.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000020000000000000004 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = Resources/Assets.xcassets; sourceTree = "<group>"; };
+		A10000020000000000000005 /* FirebaseAppCheckConfigurator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FirebaseAppCheckConfigurator.swift; path = Firebase/FirebaseAppCheckConfigurator.swift; sourceTree = "<group>"; };
+		A10000020000000000000006 /* FirebaseAuthAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FirebaseAuthAdapter.swift; path = Firebase/FirebaseAuthAdapter.swift; sourceTree = "<group>"; };
+		A10000020000000000000007 /* FirestoreUserAccountStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FirestoreUserAccountStore.swift; path = Firebase/FirestoreUserAccountStore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -51,6 +57,7 @@
 			isa = PBXGroup;
 			children = (
 				A10000020000000000000001 /* AirShipApp.swift */,
+				A10000040000000000000003 /* Firebase */,
 				A10000020000000000000002 /* Info.plist */,
 				A10000020000000000000004 /* Assets.xcassets */,
 				815CD30C30C58CB500E4E553 /* GoogleService-Info.plist */,
@@ -64,6 +71,16 @@
 				A10000020000000000000003 /* AirShip.app */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		A10000040000000000000003 /* Firebase */ = {
+			isa = PBXGroup;
+			children = (
+				A10000020000000000000005 /* FirebaseAppCheckConfigurator.swift */,
+				A10000020000000000000006 /* FirebaseAuthAdapter.swift */,
+				A10000020000000000000007 /* FirestoreUserAccountStore.swift */,
+			);
+			name = Firebase;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -151,6 +168,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000010000000000000001 /* AirShipApp.swift in Sources */,
+				A10000010000000000000004 /* FirebaseAppCheckConfigurator.swift in Sources */,
+				A10000010000000000000005 /* FirebaseAuthAdapter.swift in Sources */,
+				A10000010000000000000006 /* FirestoreUserAccountStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

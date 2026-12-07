@@ -1,5 +1,4 @@
 import AirShipKit
-import FirebaseCore
 import SwiftUI
 
 @main
@@ -17,31 +16,44 @@ public struct AirShipApp: App {
 	@State private var activeTab: NavigationTab = .transfer
 
 	public init() {
-		FirebaseApp.configure()
+		FirebaseAppCheckConfigurator.configureAppCheckAndFirebase()
 
 		let bridge = RustAirShipCoreBridge()
 		self.coreBridge = bridge
-		let authService = InMemoryAuthService(initialSession: .signedOut)
+		let authAdapter = FirebaseAuthAdapter()
+		let localAccountStore = LocalUserAccountStore {
+			bridge.getLocalDisplayAlias()
+		}
+		let cloudAccountStore = FirestoreUserAccountStore(
+			authSessionProvider: authAdapter,
+			defaultUsernameProvider: { bridge.getLocalDisplayAlias() }
+		)
+		let sessionAccountStore = SessionAwareUserAccountStore(
+			localStore: localAccountStore,
+			cloudStore: cloudAccountStore,
+			authSessionProvider: authAdapter
+		)
 
 		let homeModel = HomeViewModel(coreBridge: bridge)
 		let sendModel = SendViewModel(coreBridge: bridge)
 		let receiveModel = ReceiveViewModel(
 			coreBridge: bridge,
-			authSessionProvider: authService
+			authSessionProvider: authAdapter
 		)
 		let trustModel = TrustListViewModel(
 			coreBridge: bridge,
-			authSessionProvider: authService
+			authSessionProvider: authAdapter
 		)
 		let settingsModel = SettingsViewModel(
 			coreBridge: bridge,
-			authSessionProvider: authService,
-			authService: authService
+			accountStore: sessionAccountStore,
+			authSessionProvider: authAdapter,
+			authService: authAdapter
 		) {
 			homeModel.refreshIdentity()
 			receiveModel.refreshIdentity()
 		}
-		let authCoordinator = AuthSheetCoordinator(authService: authService)
+		let authCoordinator = AuthSheetCoordinator(authService: authAdapter)
 
 		_homeViewModel = StateObject(wrappedValue: homeModel)
 		_sendViewModel = StateObject(wrappedValue: sendModel)
