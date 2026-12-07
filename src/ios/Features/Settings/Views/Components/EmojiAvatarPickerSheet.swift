@@ -1,9 +1,5 @@
 import SwiftUI
 
-// -----------------------------------------------------------------------------
-// 1. Grid Metrics
-// -----------------------------------------------------------------------------
-
 private enum EmojiPickerMetrics {
 	static let gridColumnCount = 4
 	static let gridSpacing: CGFloat = 12
@@ -11,10 +7,6 @@ private enum EmojiPickerMetrics {
 	static let cellEmojiFontSize: CGFloat = 28
 	static let previewDiameter: CGFloat = 84
 }
-
-// -----------------------------------------------------------------------------
-// 2. Emoji Avatar Picker Sheet
-// -----------------------------------------------------------------------------
 
 public struct EmojiAvatarPickerSheet: View {
 	@Environment(\.dismiss) private var dismiss

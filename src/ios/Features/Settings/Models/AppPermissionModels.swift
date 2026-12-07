@@ -1,9 +1,5 @@
 import Foundation
 
-// -----------------------------------------------------------------------------
-// 1. Permission Kinds & Status Enums
-// -----------------------------------------------------------------------------
-
 public enum AppPermissionKind: String, CaseIterable, Identifiable, Equatable, Sendable {
 	case camera
 	case files
@@ -73,10 +69,6 @@ public enum AppPermissionAction: Equatable, Sendable {
 	case none
 }
 
-// -----------------------------------------------------------------------------
-// 2. Pure Mapping Functions
-// -----------------------------------------------------------------------------
-
 public func mapLocalNetworkStateToPermissionStatus(_ state: NetworkInterfaceState)
 	-> AppPermissionStatus
 {
@@ -111,10 +103,6 @@ public func resolvedPermissionAction(
 		return .none
 	}
 }
-
-// -----------------------------------------------------------------------------
-// 3. Domain Row Snapshot
-// -----------------------------------------------------------------------------
 
 public struct AppPermissionItem: Identifiable, Equatable, Sendable {
 	public let kind: AppPermissionKind

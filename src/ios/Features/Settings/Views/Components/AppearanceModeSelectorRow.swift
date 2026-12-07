@@ -1,9 +1,5 @@
 import SwiftUI
 
-// -----------------------------------------------------------------------------
-// 1. Visual Metrics
-// -----------------------------------------------------------------------------
-
 private enum AppearanceModeRowMetrics {
 	static let horizontalPadding: CGFloat = 20
 	static let verticalPadding: CGFloat = 16
@@ -11,10 +7,6 @@ private enum AppearanceModeRowMetrics {
 	static let buttonVerticalPadding: CGFloat = 10
 	static let headerIconFontSize: CGFloat = 20
 }
-
-// -----------------------------------------------------------------------------
-// 2. Three-Button Appearance Switcher Row (Auto / Light / Dark)
-// -----------------------------------------------------------------------------
 
 public struct AppearanceModeSelectorRow: View {
 	@ObservedObject public var viewModel: AppearanceSettingsViewModel

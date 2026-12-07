@@ -1,9 +1,5 @@
 import Foundation
 
-// -----------------------------------------------------------------------------
-// 1. Account Storage Protocols (ISP + Firebase-Ready Async Boundary)
-// -----------------------------------------------------------------------------
-
 public protocol UserAccountReading: Sendable {
 	func fetchCurrentProfile() async throws -> UserAccountProfile
 }
@@ -16,10 +12,6 @@ public protocol UserAccountWriting: Sendable {
 }
 
 public typealias UserAccountStoring = UserAccountReading & UserAccountWriting
-
-// -----------------------------------------------------------------------------
-// 2. Local Device Identity Synchronization Protocol
-// -----------------------------------------------------------------------------
 
 public protocol LocalIdentitySynchronizing: Sendable {
 	func currentDeviceAlias() -> String

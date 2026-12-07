@@ -10,6 +10,15 @@ public enum UserSettingsDisplayCopy {
 		"Offline mode: your device alias and avatar emoji are stored locally for LAN discovery. Sign in to sync your profile and Trust List."
 	public static let signedInModeFootnote =
 		"Synced with your AirShip cloud account and broadcast as your LAN device alias."
+	public static let emailSaveButtonTitle = "Send Verification Email"
+	public static let emailVerificationFootnote =
+		"A verification link will be sent to your new email before it updates."
+	public static let emailVerificationSentMessage =
+		"Verification email sent — check your inbox to complete the change."
+	public static let passwordResetSentMessage =
+		"Password reset email sent. Check your inbox."
+	public static let signedOutMessage = "Signed out. Switched to offline guest mode."
+	public static let cloudAccountDeletedMessage = "Account deleted."
 }
 
 @MainActor
@@ -17,6 +26,7 @@ public final class UserSettingsViewModel: ObservableObject {
 	@Published public private(set) var profile: UserAccountProfile
 	@Published public var usernameDraft: String
 	@Published public var emailDraft: String
+	@Published public var deleteReauthPasswordDraft: String = ""
 	@Published public private(set) var isSaving: Bool = false
 	@Published public private(set) var statusMessage: String?
 	@Published public private(set) var errorMessage: String?
@@ -29,6 +39,14 @@ public final class UserSettingsViewModel: ObservableObject {
 
 	public var showsCloudAccountControls: Bool {
 		isAuthenticated
+	}
+
+	public var activeAccountEmail: String {
+		guard case .signedIn(let account) = authSessionState else {
+			return profile.email
+		}
+		let trimmed = account.email.trimmingCharacters(in: .whitespacesAndNewlines)
+		return trimmed.isEmpty ? profile.email : trimmed
 	}
 
 	public var aliasSectionTitle: String {
@@ -52,6 +70,7 @@ public final class UserSettingsViewModel: ObservableObject {
 	private let accountStore: any UserAccountStoring
 	private let identitySynchronizer: any LocalIdentitySynchronizing
 	private let authSessionProvider: any AuthSessionProviding
+	private let authService: (any AuthAuthenticating)?
 	private let onProfileChanged: @MainActor (UserAccountProfile) -> Void
 	private let onIdentityChanged: @MainActor () -> Void
 
@@ -60,6 +79,7 @@ public final class UserSettingsViewModel: ObservableObject {
 		identitySynchronizer: any LocalIdentitySynchronizing,
 		authSessionProvider: any AuthSessionProviding = InMemoryAuthSessionProvider(
 			initialSession: .signedOut),
+		authService: (any AuthAuthenticating)? = nil,
 		onProfileChanged: @escaping @MainActor (UserAccountProfile) -> Void = { _ in },
 		onIdentityChanged: @escaping @MainActor () -> Void = {}
 	) {
@@ -71,6 +91,7 @@ public final class UserSettingsViewModel: ObservableObject {
 		self.accountStore = accountStore
 		self.identitySynchronizer = identitySynchronizer
 		self.authSessionProvider = authSessionProvider
+		self.authService = authService ?? (authSessionProvider as? any AuthAuthenticating)
 		self.onProfileChanged = onProfileChanged
 		self.onIdentityChanged = onIdentityChanged
 		self.profile = initialProfile
@@ -119,8 +140,7 @@ public final class UserSettingsViewModel: ObservableObject {
 
 		do {
 			let validatedEmail = try validateAccountEmail(emailDraft).get()
-			let updatedProfile = try await accountStore.updateEmail(validatedEmail)
-			applySuccess(profile: updatedProfile, message: "Email updated")
+			try await persistOrVerifyEmail(validatedEmail)
 		} catch {
 			recordFailure(error)
 		}
@@ -140,18 +160,58 @@ public final class UserSettingsViewModel: ObservableObject {
 		}
 	}
 
+	public func sendPasswordReset() async {
+		guard requireAuthenticatedSession(), !isSaving, let authService else { return }
+		isSaving = true
+		defer { isSaving = false }
+
+		do {
+			let validEmail = try validateAccountEmail(activeAccountEmail).get()
+			try await authService.sendPasswordReset(email: validEmail)
+			errorMessage = nil
+			statusMessage = UserSettingsDisplayCopy.passwordResetSentMessage
+		} catch {
+			recordFailure(error)
+		}
+	}
+
+	public func signOut() async {
+		guard requireAuthenticatedSession(), !isSaving, let authService else { return }
+		isSaving = true
+		defer { isSaving = false }
+
+		do {
+			try await authService.signOut()
+			deleteReauthPasswordDraft = ""
+			errorMessage = nil
+			statusMessage = UserSettingsDisplayCopy.signedOutMessage
+		} catch {
+			recordFailure(error)
+		}
+	}
+
+	public func confirmDeleteAccount() async {
+		await deleteAccount(reauthenticationPassword: deleteReauthPasswordDraft)
+	}
+
 	public func deleteAccount() async {
+		await deleteAccount(reauthenticationPassword: deleteReauthPasswordDraft)
+	}
+
+	public func deleteAccount(reauthenticationPassword: String) async {
 		guard requireAuthenticatedSession(), !isSaving else { return }
 		isSaving = true
 		defer { isSaving = false }
 
 		do {
-			try await accountStore.deleteAccount()
-			try await identitySynchronizer.resetDeviceIdentity()
-			let resetProfile = try await accountStore.fetchCurrentProfile()
-			didDeleteAccount = true
-			applySuccess(profile: resetProfile, message: "Local account deleted")
-			onIdentityChanged()
+			if let authService {
+				try await performCloudAccountDeletion(
+					authService: authService,
+					password: reauthenticationPassword
+				)
+			} else {
+				try await performLocalAccountDeletion()
+			}
 		} catch {
 			didDeleteAccount = false
 			recordFailure(error)
@@ -161,6 +221,48 @@ public final class UserSettingsViewModel: ObservableObject {
 	public func dismissFeedback() {
 		statusMessage = nil
 		errorMessage = nil
+	}
+
+	private func persistOrVerifyEmail(_ validatedEmail: String) async throws {
+		if let authService {
+			try await authService.requestEmailUpdate(newEmail: validatedEmail)
+			errorMessage = nil
+			statusMessage = UserSettingsDisplayCopy.emailVerificationSentMessage
+			return
+		}
+
+		let updatedProfile = try await accountStore.updateEmail(validatedEmail)
+		applySuccess(profile: updatedProfile, message: "Email updated")
+	}
+
+	private func performCloudAccountDeletion(
+		authService: any AuthAuthenticating,
+		password: String
+	) async throws {
+		let validPassword = try AuthValidation.validateAuthPassword(
+			password,
+			enforceMinimumLength: false
+		).get()
+
+		try await authService.reauthenticate(password: validPassword)
+		try await accountStore.deleteAccount()
+		try await authService.deleteAuthenticatedUser()
+		try await finalizeDeletedIdentity(message: UserSettingsDisplayCopy.cloudAccountDeletedMessage)
+		deleteReauthPasswordDraft = ""
+	}
+
+	private func performLocalAccountDeletion() async throws {
+		try await accountStore.deleteAccount()
+		try await finalizeDeletedIdentity(message: "Local account deleted")
+	}
+
+	private func finalizeDeletedIdentity(message: String) async throws {
+		try await identitySynchronizer.resetDeviceIdentity()
+		let resetProfile = try await accountStore.fetchCurrentProfile()
+
+		didDeleteAccount = true
+		applySuccess(profile: resetProfile, message: message)
+		onIdentityChanged()
 	}
 
 	private func requireAuthenticatedSession() -> Bool {

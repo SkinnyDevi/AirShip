@@ -1,19 +1,11 @@
 import Foundation
 
-// -----------------------------------------------------------------------------
-// 1. Storage Key Constants
-// -----------------------------------------------------------------------------
-
 public enum UserAccountStorageKeys {
 	public static let defaultSuiteName = "com.skdvcsm.airship.userAccount"
 	internal static let username = "airship.userAccount.username"
 	internal static let email = "airship.userAccount.email"
 	internal static let avatarEmoji = "airship.userAccount.avatarEmoji"
 }
-
-// -----------------------------------------------------------------------------
-// 2. UserDefaults-Backed Local Account Store
-// -----------------------------------------------------------------------------
 
 public final class LocalUserAccountStore: UserAccountStoring, @unchecked Sendable {
 	private let lock = NSLock()

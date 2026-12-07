@@ -106,6 +106,7 @@ public final class SettingsViewModel: ObservableObject {
 		appearanceStore: (any AppearancePreferencesStoring)? = nil,
 		authSessionProvider: any AuthSessionProviding = InMemoryAuthSessionProvider(
 			initialSession: .signedOut),
+		authService: (any AuthAuthenticating)? = nil,
 		onIdentityChanged: @escaping @MainActor () -> Void = {}
 	) {
 		let initialAlias = coreBridge.getLocalDisplayAlias()
@@ -141,6 +142,7 @@ public final class SettingsViewModel: ObservableObject {
 			store: resolvedAccountStore,
 			coreBridge: coreBridge,
 			authSessionProvider: authSessionProvider,
+			authService: authService,
 			relay: relay
 		)
 		self.permissionsViewModel = PermissionsViewModel(
@@ -231,12 +233,14 @@ public final class SettingsViewModel: ObservableObject {
 		store: any UserAccountStoring,
 		coreBridge: AirShipCoreBridgeProtocol,
 		authSessionProvider: any AuthSessionProviding,
+		authService: (any AuthAuthenticating)?,
 		relay: SettingsCoordinatorRelay
 	) -> UserSettingsViewModel {
 		UserSettingsViewModel(
 			accountStore: store,
 			identitySynchronizer: CoreBridgeIdentitySynchronizer(coreBridge: coreBridge),
 			authSessionProvider: authSessionProvider,
+			authService: authService,
 			onProfileChanged: { updatedProfile in relay.onProfileChanged(updatedProfile) },
 			onIdentityChanged: { relay.onUserIdentityChanged() }
 		)
