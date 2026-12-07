@@ -18,3 +18,7 @@ public protocol LocalIdentitySynchronizing: Sendable {
 	func syncDeviceAlias(_ updatedAlias: String) async throws
 	func resetDeviceIdentity() async throws
 }
+
+public protocol CloudTrustRevoking: Sendable {
+	func revokeCloudTrustSession() async throws
+}

@@ -241,6 +241,7 @@ public final class SettingsViewModel: ObservableObject {
 			identitySynchronizer: CoreBridgeIdentitySynchronizer(coreBridge: coreBridge),
 			authSessionProvider: authSessionProvider,
 			authService: authService,
+			trustRevoker: CoreBridgeTrustRevoker(coreBridge: coreBridge),
 			onProfileChanged: { updatedProfile in relay.onProfileChanged(updatedProfile) },
 			onIdentityChanged: { relay.onUserIdentityChanged() }
 		)

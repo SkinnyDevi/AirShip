@@ -22,6 +22,7 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 	private var configuredRefreshError: Error?
 	private var restartInterfaceCallCount = 0
 	private var configuredRestartError: Error?
+	private var revokeCloudTrustCallCount = 0
 
 	public init(
 		localUserNameId: String = "USER_SWIFT_DEVICE",
@@ -133,6 +134,22 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 				isTrusted: isTrusted
 			)
 		}
+		broadcastPeerSnapshot()
+	}
+
+	public func revokeCloudTrustSession() async throws {
+		lock.withLock {
+			revokeCloudTrustCallCount += 1
+			peers = peers.map { peer in
+				PeerBridgeModel(
+					id: peer.id,
+					displayAlias: peer.displayAlias,
+					fingerprintHex: peer.fingerprintHex,
+					isTrusted: false
+				)
+			}
+		}
+
 		broadcastPeerSnapshot()
 	}
 
@@ -303,6 +320,10 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 
 	public func wasOutgoingTransferCancelled() -> Bool {
 		lock.withLock { didCancelOutgoingTransfer }
+	}
+
+	public func recordedRevokeCloudTrustCallCount() -> Int {
+		lock.withLock { revokeCloudTrustCallCount }
 	}
 
 	private func registerPeerContinuation(

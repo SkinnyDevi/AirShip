@@ -25,7 +25,10 @@ public struct AirShipApp: App {
 
 		let homeModel = HomeViewModel(coreBridge: bridge)
 		let sendModel = SendViewModel(coreBridge: bridge)
-		let receiveModel = ReceiveViewModel(coreBridge: bridge)
+		let receiveModel = ReceiveViewModel(
+			coreBridge: bridge,
+			authSessionProvider: authService
+		)
 		let trustModel = TrustListViewModel(
 			coreBridge: bridge,
 			authSessionProvider: authService
@@ -55,6 +58,9 @@ public struct AirShipApp: App {
 				.preferredColorScheme(settingsViewModel.preferredColorScheme)
 				.task {
 					await startNetworkingAndListener()
+				}
+				.task {
+					await receiveViewModel.startObservingAuthSession()
 				}
 				.onChange(of: scenePhase) { _, updatedPhase in
 					handleScenePhaseChange(updatedPhase)

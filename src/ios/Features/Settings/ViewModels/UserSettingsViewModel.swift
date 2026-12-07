@@ -71,6 +71,7 @@ public final class UserSettingsViewModel: ObservableObject {
 	private let identitySynchronizer: any LocalIdentitySynchronizing
 	private let authSessionProvider: any AuthSessionProviding
 	private let authService: (any AuthAuthenticating)?
+	private let trustRevoker: (any CloudTrustRevoking)?
 	private let onProfileChanged: @MainActor (UserAccountProfile) -> Void
 	private let onIdentityChanged: @MainActor () -> Void
 
@@ -80,6 +81,7 @@ public final class UserSettingsViewModel: ObservableObject {
 		authSessionProvider: any AuthSessionProviding = InMemoryAuthSessionProvider(
 			initialSession: .signedOut),
 		authService: (any AuthAuthenticating)? = nil,
+		trustRevoker: (any CloudTrustRevoking)? = nil,
 		onProfileChanged: @escaping @MainActor (UserAccountProfile) -> Void = { _ in },
 		onIdentityChanged: @escaping @MainActor () -> Void = {}
 	) {
@@ -92,6 +94,7 @@ public final class UserSettingsViewModel: ObservableObject {
 		self.identitySynchronizer = identitySynchronizer
 		self.authSessionProvider = authSessionProvider
 		self.authService = authService ?? (authSessionProvider as? any AuthAuthenticating)
+		self.trustRevoker = trustRevoker
 		self.onProfileChanged = onProfileChanged
 		self.onIdentityChanged = onIdentityChanged
 		self.profile = initialProfile
@@ -181,6 +184,7 @@ public final class UserSettingsViewModel: ObservableObject {
 		defer { isSaving = false }
 
 		do {
+			try await trustRevoker?.revokeCloudTrustSession()
 			try await authService.signOut()
 			deleteReauthPasswordDraft = ""
 			errorMessage = nil
@@ -245,6 +249,7 @@ public final class UserSettingsViewModel: ObservableObject {
 		).get()
 
 		try await authService.reauthenticate(password: validPassword)
+		try await trustRevoker?.revokeCloudTrustSession()
 		try await accountStore.deleteAccount()
 		try await authService.deleteAuthenticatedUser()
 		try await finalizeDeletedIdentity(message: UserSettingsDisplayCopy.cloudAccountDeletedMessage)

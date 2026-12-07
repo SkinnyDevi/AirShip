@@ -1,10 +1,6 @@
 import Combine
 import Foundation
 
-// -----------------------------------------------------------------------------
-// 1. Domain Models & Screen States
-// -----------------------------------------------------------------------------
-
 public struct ReceivedPackageItem: Identifiable, Equatable, Sendable {
 	public let id: String
 	public let name: String
@@ -58,18 +54,31 @@ private func mapOfferItems(_ offer: IncomingPackageOffer) -> [ReceivedPackageIte
 	}
 }
 
+private func isPeerMatchingOffer(_ peer: PeerBridgeModel, offer: IncomingPackageOffer) -> Bool {
+	guard peer.isTrusted else { return false }
+	let offerFingerprint = offer.senderFingerprintHex.trimmingCharacters(in: .whitespacesAndNewlines)
+	let peerFingerprint = peer.fingerprintHex.trimmingCharacters(in: .whitespacesAndNewlines)
+	if !offerFingerprint.isEmpty, !peerFingerprint.isEmpty {
+		return offerFingerprint.caseInsensitiveCompare(peerFingerprint) == .orderedSame
+	}
+
+	guard offerFingerprint.isEmpty else { return false }
+	return peer.id == offer.senderIdentifier
+}
+
+private func isTrustedSender(for offer: IncomingPackageOffer, in peers: [PeerBridgeModel]) -> Bool {
+	peers.contains { isPeerMatchingOffer($0, offer: offer) }
+}
+
 private func resolvedDownloadFraction(from update: TransferProgressUpdate) -> Double? {
 	guard case .transferring(let completedBytes, let totalBytes) = update.phase,
 		totalBytes > 0
 	else {
 		return nil
 	}
+
 	return min(max(Double(completedBytes) / Double(totalBytes), 0.0), 1.0)
 }
-
-// -----------------------------------------------------------------------------
-// 2. Receive ViewModel
-// -----------------------------------------------------------------------------
 
 @MainActor
 public final class ReceiveViewModel: ObservableObject {
@@ -83,14 +92,31 @@ public final class ReceiveViewModel: ObservableObject {
 	@Published public private(set) var savedItems: [ReceivedPackageItem] = []
 	@Published public private(set) var errorMessage: String?
 	@Published public private(set) var cancellationAlertMessage: String?
+	@Published public private(set) var isAuthenticated: Bool
 
 	private let coreBridge: AirShipCoreBridgeProtocol
+	private let authSessionProvider: any AuthSessionProviding
+	private var wasAuthenticatedInSession: Bool
 	private var activePackageId: String?
 
-	public init(coreBridge: AirShipCoreBridgeProtocol) {
+	public init(
+		coreBridge: AirShipCoreBridgeProtocol,
+		authSessionProvider: any AuthSessionProviding = InMemoryAuthSessionProvider(
+			initialSession: .signedOut)
+	) {
 		self.coreBridge = coreBridge
+		self.authSessionProvider = authSessionProvider
+		let initialAuthenticated = authSessionProvider.currentSession().isAuthenticated
+		self.isAuthenticated = initialAuthenticated
+		self.wasAuthenticatedInSession = initialAuthenticated
 		self.localDisplayAlias = coreBridge.getLocalDisplayAlias()
 		self.localUserNameId = coreBridge.getLocalUserNameId()
+	}
+
+	public func startObservingAuthSession() async {
+		for await session in authSessionProvider.observeSession() {
+			await applyAuthSessionState(session)
+		}
 	}
 
 	public func refreshIdentity() {
@@ -101,7 +127,7 @@ public final class ReceiveViewModel: ObservableObject {
 	public func startListeningForIncomingPackages() async {
 		let eventStream = coreBridge.observeIncomingPackageEvents()
 		for await incomingEvent in eventStream {
-			handleIncomingPackageEvent(incomingEvent)
+			await handleIncomingPackageEvent(incomingEvent)
 		}
 	}
 
@@ -229,13 +255,30 @@ public final class ReceiveViewModel: ObservableObject {
 		cancellationAlertMessage = nil
 	}
 
-	private func handleIncomingPackageEvent(_ event: IncomingPackageEvent) {
+	private func handleIncomingPackageEvent(_ event: IncomingPackageEvent) async {
 		switch event {
 		case .offerReceived(let offer):
 			applyIncomingOffer(offer)
+			await autoDownloadIfEligible(for: offer)
 		case .cancelledBySender(let packageId, _):
 			handleSenderCancellation(for: packageId)
 		}
+	}
+
+	private func applyAuthSessionState(_ session: AuthSessionState) async {
+		isAuthenticated = session.isAuthenticated
+		if !isAuthenticated && wasAuthenticatedInSession {
+			try? await coreBridge.revokeCloudTrustSession()
+		}
+
+		wasAuthenticatedInSession = isAuthenticated
+	}
+
+	private func autoDownloadIfEligible(for offer: IncomingPackageOffer) async {
+		guard isAuthenticated && authSessionProvider.currentSession().isAuthenticated else { return }
+		let peers = (try? await coreBridge.listPeers()) ?? nearbyPeers
+		guard isTrustedSender(for: offer, in: peers) else { return }
+		await performDownloadAllItems()
 	}
 
 	private func applyIncomingOffer(_ offer: IncomingPackageOffer) {

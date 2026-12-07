@@ -241,6 +241,20 @@ private actor RustCoreBridgeCoordinator {
 		try reloadAndBroadcastStoredPeers()
 	}
 
+	func revokeCloudTrustSession() async throws {
+		let core = rustCore
+		let updatedPeers = try await runBlockingFfi(on: ffiQueue) {
+			let currentPeers = try core.listAllPeers()
+			for peer in currentPeers where peer.isTrusted {
+				try core.setPeerTrustStatus(peerIdentifier: peer.id, isTrusted: false)
+			}
+			return try core.listAllPeers()
+		}
+
+		storedPeers = updatedPeers
+		broadcastCurrentPeers()
+	}
+
 	func addPeer(identifier: String, alias: String, fingerprintHex: String, isTrusted: Bool) throws {
 		try rustCore.addPeer(
 			identifier: identifier,
@@ -614,6 +628,10 @@ public final class RustAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecked 
 
 	public func setPeerTrust(peerIdentifier: String, isTrusted: Bool) async throws {
 		try await coordinator.setPeerTrust(peerIdentifier: peerIdentifier, isTrusted: isTrusted)
+	}
+
+	public func revokeCloudTrustSession() async throws {
+		try await coordinator.revokeCloudTrustSession()
 	}
 
 	public func addPeer(identifier: String, alias: String, fingerprintHex: String, isTrusted: Bool)

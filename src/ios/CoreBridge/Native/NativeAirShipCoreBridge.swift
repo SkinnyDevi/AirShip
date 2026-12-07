@@ -199,6 +199,19 @@ private actor NativeCoreBridgeCoordinator {
 		broadcastCurrentPeers()
 	}
 
+	func revokeCloudTrustSession() {
+		for (peerId, peer) in storedTrustPeersById where peer.isTrusted {
+			storedTrustPeersById[peerId] = PeerBridgeModel(
+				id: peer.id,
+				displayAlias: peer.displayAlias,
+				fingerprintHex: peer.fingerprintHex,
+				isTrusted: false
+			)
+		}
+
+		broadcastCurrentPeers()
+	}
+
 	func addPeer(identifier: String, alias: String, fingerprintHex: String, isTrusted: Bool) {
 		storedTrustPeersById[identifier] = PeerBridgeModel(
 			id: identifier,
@@ -264,7 +277,8 @@ private actor NativeCoreBridgeCoordinator {
 		if shouldSendCancelFrame,
 			let cancelFrame = try? encodeWireFrame(
 				type: .transferError,
-				payload: WireErrorPayload(message: TransferCancellationConstants.wireCancelledBySenderMessage)
+				payload: WireErrorPayload(
+					message: TransferCancellationConstants.wireCancelledBySenderMessage)
 			)
 		{
 			try? await channel.writeFrame(cancelFrame)
@@ -375,14 +389,17 @@ private actor NativeCoreBridgeCoordinator {
 		)
 	}
 
-	private func handleAdvertiserState(_ updatedState: NetworkInterfaceState, generation: UInt64) async {
+	private func handleAdvertiserState(_ updatedState: NetworkInterfaceState, generation: UInt64)
+		async
+	{
 		guard generation == serviceGeneration else { return }
 		guard isRunning || updatedState == .stopped else { return }
 		publishInterfaceState(updatedState)
 		await recoveryWorker.handleInterfaceStateChange(updatedState)
 	}
 
-	private func handleBrowserFailure(_ failureState: NetworkInterfaceState, generation: UInt64) async {
+	private func handleBrowserFailure(_ failureState: NetworkInterfaceState, generation: UInt64) async
+	{
 		guard generation == serviceGeneration && isRunning else { return }
 		publishInterfaceState(failureState)
 		await recoveryWorker.handleInterfaceStateChange(failureState)
@@ -596,6 +613,10 @@ public final class NativeAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecke
 
 	public func setPeerTrust(peerIdentifier: String, isTrusted: Bool) async throws {
 		try await coordinator.setPeerTrust(peerIdentifier: peerIdentifier, isTrusted: isTrusted)
+	}
+
+	public func revokeCloudTrustSession() async throws {
+		await coordinator.revokeCloudTrustSession()
 	}
 
 	public func addPeer(identifier: String, alias: String, fingerprintHex: String, isTrusted: Bool)
