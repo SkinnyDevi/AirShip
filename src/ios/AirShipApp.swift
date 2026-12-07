@@ -38,7 +38,8 @@ public struct AirShipApp: App {
 		let sendModel = SendViewModel(coreBridge: bridge)
 		let receiveModel = ReceiveViewModel(
 			coreBridge: bridge,
-			authSessionProvider: authAdapter
+			authSessionProvider: authAdapter,
+			accountReader: sessionAccountStore
 		)
 		let trustModel = TrustListViewModel(
 			coreBridge: bridge,

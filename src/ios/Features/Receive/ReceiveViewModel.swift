@@ -70,6 +70,12 @@ private func isTrustedSender(for offer: IncomingPackageOffer, in peers: [PeerBri
 	peers.contains { isPeerMatchingOffer($0, offer: offer) }
 }
 
+private func nonEmptyTrimmedString(_ rawValue: String?) -> String? {
+	guard let rawValue else { return nil }
+	let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+	return trimmed.isEmpty ? nil : trimmed
+}
+
 private func resolvedDownloadFraction(from update: TransferProgressUpdate) -> Double? {
 	guard case .transferring(let completedBytes, let totalBytes) = update.phase,
 		totalBytes > 0
@@ -96,16 +102,19 @@ public final class ReceiveViewModel: ObservableObject {
 
 	private let coreBridge: AirShipCoreBridgeProtocol
 	private let authSessionProvider: any AuthSessionProviding
+	private let accountReader: (any UserAccountReading)?
 	private var wasAuthenticatedInSession: Bool
 	private var activePackageId: String?
 
 	public init(
 		coreBridge: AirShipCoreBridgeProtocol,
 		authSessionProvider: any AuthSessionProviding = InMemoryAuthSessionProvider(
-			initialSession: .signedOut)
+			initialSession: .signedOut),
+		accountReader: (any UserAccountReading)? = nil
 	) {
 		self.coreBridge = coreBridge
 		self.authSessionProvider = authSessionProvider
+		self.accountReader = accountReader
 		let initialAuthenticated = authSessionProvider.currentSession().isAuthenticated
 		self.isAuthenticated = initialAuthenticated
 		self.wasAuthenticatedInSession = initialAuthenticated
@@ -272,6 +281,29 @@ public final class ReceiveViewModel: ObservableObject {
 		}
 
 		wasAuthenticatedInSession = isAuthenticated
+		await refreshDisplayedUsername(for: session)
+	}
+
+	private func refreshDisplayedUsername(for session: AuthSessionState) async {
+		if let accountReader,
+			let profile = try? await accountReader.fetchCurrentProfile(),
+			let trimmedProfileName = nonEmptyTrimmedString(profile.username)
+		{
+			localDisplayAlias = trimmedProfileName
+			return
+		}
+
+		localDisplayAlias = resolvedFallbackUsername(for: session)
+	}
+
+	private func resolvedFallbackUsername(for session: AuthSessionState) -> String {
+		if case .signedIn(let account) = session,
+			let displayName = nonEmptyTrimmedString(account.displayName)
+		{
+			return displayName
+		}
+
+		return coreBridge.getLocalDisplayAlias()
 	}
 
 	private func autoDownloadIfEligible(for offer: IncomingPackageOffer) async {

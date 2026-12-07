@@ -40,9 +40,27 @@ private func mapFirebaseUserToSession(_ user: User?) -> AuthSessionState {
 	return .signedIn(mapFirebaseUserToAccount(user))
 }
 
+private final class AccountCreationGate: @unchecked Sendable {
+	private let lock = NSLock()
+	private var isCreatingAccount = false
+
+	func beginCreation() {
+		lock.withLock { isCreatingAccount = true }
+	}
+
+	func endCreation() {
+		lock.withLock { isCreatingAccount = false }
+	}
+
+	func shouldIgnoreAuthStateEvents() -> Bool {
+		lock.withLock { isCreatingAccount }
+	}
+}
+
 final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating, @unchecked Sendable {
 	private let auth: Auth
 	private let sessionProvider: InMemoryAuthSessionProvider
+	private let accountCreationGate = AccountCreationGate()
 	private var authStateHandle: AuthStateDidChangeListenerHandle?
 
 	init(auth: Auth = Auth.auth()) {
@@ -51,7 +69,9 @@ final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating, @unch
 			initialSession: mapFirebaseUserToSession(auth.currentUser)
 		)
 		let provider = sessionProvider
+		let creationGate = accountCreationGate
 		self.authStateHandle = auth.addStateDidChangeListener { _, user in
+			guard !creationGate.shouldIgnoreAuthStateEvents() else { return }
 			provider.updateSession(mapFirebaseUserToSession(user))
 		}
 	}
@@ -86,6 +106,9 @@ final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating, @unch
 		password: String,
 		username: String
 	) async throws -> AuthenticatedAccount {
+		accountCreationGate.beginCreation()
+		defer { accountCreationGate.endCreation() }
+
 		do {
 			let result = try await auth.createUser(withEmail: email, password: password)
 			try await applyDisplayName(username, to: result.user)
@@ -97,6 +120,10 @@ final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating, @unch
 			sessionProvider.updateSession(.signedIn(account))
 			return account
 		} catch {
+			if let currentUser = auth.currentUser {
+				sessionProvider.updateSession(mapFirebaseUserToSession(currentUser))
+			}
+
 			throw mapFirebaseAuthError(error)
 		}
 	}
