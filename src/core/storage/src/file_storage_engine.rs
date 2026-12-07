@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
-use airship_domain::constants::TrustLevel;
+use airship_domain::constants::{DEFAULT_AVATAR_EMOJI, TrustLevel};
 use airship_domain::peer_entity::PeerEntity;
 use airship_primitives::cryptohash::CryptoHash;
 use airship_primitives::errors::AirShipError;
@@ -18,6 +18,10 @@ const PEERS_TEMP_FILE_NAME: &str = "peers.json.tmp";
 const TRANSFER_LOGS_FILE_NAME: &str = "transfer_logs.json";
 const TRANSFER_LOGS_TEMP_FILE_NAME: &str = "transfer_logs.json.tmp";
 
+fn default_avatar_emoji() -> String {
+    DEFAULT_AVATAR_EMOJI.to_string()
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct StoredPeerRecord {
@@ -25,6 +29,8 @@ struct StoredPeerRecord {
     display_alias: String,
     fingerprint_hex: String,
     is_trusted: bool,
+    #[serde(default = "default_avatar_emoji")]
+    avatar_emoji: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -49,6 +55,7 @@ fn peer_entity_to_record(entity: &PeerEntity) -> StoredPeerRecord {
         display_alias: entity.display_alias().to_string(),
         fingerprint_hex: entity.fingerprint().as_str().to_string(),
         is_trusted: entity.is_trusted(),
+        avatar_emoji: entity.avatar_emoji().to_string(),
     }
 }
 
@@ -61,12 +68,10 @@ fn record_to_peer_entity(record: StoredPeerRecord) -> Result<PeerEntity, AirShip
         TrustLevel::UntrustedPrompt
     };
 
-    Ok(PeerEntity::new(
-        peer_id,
-        record.display_alias,
-        fingerprint,
-        trust_level,
-    ))
+    Ok(
+        PeerEntity::new(peer_id, record.display_alias, fingerprint, trust_level)
+            .with_avatar_emoji(record.avatar_emoji),
+    )
 }
 
 fn transfer_record_to_stored(record: &TransferRecord) -> StoredTransferRecord {
@@ -259,7 +264,8 @@ impl TrustWriteStore for FileStorageEngine {
             existing.display_alias().to_string(),
             existing.fingerprint().clone(),
             new_level,
-        );
+        )
+        .with_avatar_emoji(existing.avatar_emoji());
 
         guard.insert(peer_identifier.clone(), updated);
         self.persist_peers(&guard)

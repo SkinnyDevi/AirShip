@@ -103,8 +103,16 @@ public final class CoreBridgeIdentitySynchronizer: LocalIdentitySynchronizing {
 		coreBridge.getLocalDisplayAlias()
 	}
 
+	public func currentAvatarEmoji() -> String {
+		coreBridge.getLocalAvatarEmoji()
+	}
+
 	public func syncDeviceAlias(_ updatedAlias: String) async throws {
 		try await coreBridge.updateLocalAlias(updatedAlias)
+	}
+
+	public func syncAvatarEmoji(_ updatedEmoji: String) async throws {
+		try await coreBridge.updateLocalAvatarEmoji(updatedEmoji)
 	}
 
 	public func resetDeviceIdentity() async throws {

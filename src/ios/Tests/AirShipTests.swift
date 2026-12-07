@@ -463,6 +463,10 @@ final class AirShipViewModelTests: XCTestCase {
 			isTrusted: false
 		)
 		XCTAssertEqual(radarPeerDisplayLabel(for: paddedAliasPeer), "Alice Phone")
+
+		XCTAssertEqual(resolvedPeerAvatarEmoji(nil), TransferProtocolConstants.defaultAvatarEmoji)
+		XCTAssertEqual(resolvedPeerAvatarEmoji("   "), TransferProtocolConstants.defaultAvatarEmoji)
+		XCTAssertEqual(resolvedPeerAvatarEmoji(" 🦊 "), "🦊")
 	}
 
 	func testReceiveViewModelObservesNearbyPeersAndRefreshes() async throws {

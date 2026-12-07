@@ -116,16 +116,26 @@ private final class InMemoryUserAccountStore: UserAccountStoring, @unchecked Sen
 private final class FakeLocalIdentitySynchronizer: LocalIdentitySynchronizing, @unchecked Sendable {
 	private let lock = NSLock()
 	private var deviceAlias: String
+	private var avatarEmoji: String
 	private var syncedAliases: [String] = []
+	private var syncedEmojis: [String] = []
 	private var resetIdentityCallCount = 0
 	private var configuredSyncError: Error?
 
-	init(initialAlias: String = UserSettingsTestFixtures.defaultUsername) {
+	init(
+		initialAlias: String = UserSettingsTestFixtures.defaultUsername,
+		initialEmoji: String = UserAccountDefaults.defaultAvatarEmoji
+	) {
 		self.deviceAlias = initialAlias
+		self.avatarEmoji = initialEmoji
 	}
 
 	func currentDeviceAlias() -> String {
 		lock.withLock { deviceAlias }
+	}
+
+	func currentAvatarEmoji() -> String {
+		lock.withLock { avatarEmoji }
 	}
 
 	func syncDeviceAlias(_ updatedAlias: String) async throws {
@@ -139,6 +149,17 @@ private final class FakeLocalIdentitySynchronizer: LocalIdentitySynchronizing, @
 		}
 	}
 
+	func syncAvatarEmoji(_ updatedEmoji: String) async throws {
+		let pendingError = lock.withLock { configuredSyncError }
+		if let pendingError {
+			throw pendingError
+		}
+		lock.withLock {
+			avatarEmoji = updatedEmoji
+			syncedEmojis.append(updatedEmoji)
+		}
+	}
+
 	func resetDeviceIdentity() async throws {
 		let pendingError = lock.withLock { configuredSyncError }
 		if let pendingError {
@@ -147,11 +168,16 @@ private final class FakeLocalIdentitySynchronizer: LocalIdentitySynchronizing, @
 		lock.withLock {
 			resetIdentityCallCount += 1
 			deviceAlias = UserSettingsTestFixtures.defaultUsername
+			avatarEmoji = UserAccountDefaults.defaultAvatarEmoji
 		}
 	}
 
 	func recordedSyncedAliases() -> [String] {
 		lock.withLock { syncedAliases }
+	}
+
+	func recordedSyncedEmojis() -> [String] {
+		lock.withLock { syncedEmojis }
 	}
 
 	func recordedResetCallCount() -> Int {
@@ -469,6 +495,7 @@ final class UserSettingsViewModelTests: XCTestCase {
 		await context.viewModel.selectAvatarEmoji(UserSettingsTestFixtures.updatedEmoji)
 		XCTAssertEqual(context.viewModel.profile.avatarEmoji, UserSettingsTestFixtures.updatedEmoji)
 		XCTAssertEqual(context.recorder.recordedProfiles.last?.avatarEmoji, UserSettingsTestFixtures.updatedEmoji)
+		XCTAssertEqual(context.synchronizer.recordedSyncedEmojis().last, UserSettingsTestFixtures.updatedEmoji)
 		XCTAssertNil(context.viewModel.errorMessage)
 
 		await context.viewModel.selectAvatarEmoji("not-an-emoji")
@@ -557,6 +584,7 @@ final class SettingsViewModelProfileSyncTests: XCTestCase {
 		XCTAssertEqual(settingsViewModel.displayUsername, UserSettingsTestFixtures.updatedUsername)
 		XCTAssertEqual(settingsViewModel.avatarEmoji, UserSettingsTestFixtures.updatedEmoji)
 		XCTAssertEqual(bridge.getLocalDisplayAlias(), UserSettingsTestFixtures.updatedUsername)
+		XCTAssertEqual(bridge.getLocalAvatarEmoji(), UserSettingsTestFixtures.updatedEmoji)
 		XCTAssertEqual(recorder.identityChangeCount, 1)
 	}
 

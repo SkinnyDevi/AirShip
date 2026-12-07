@@ -9,11 +9,13 @@ public enum IdentityStorageKeys {
 	public static let defaultSuiteName = "com.skdvcsm.airship.identity"
 	internal static let privateKeyBase64 = "airship.identity.ed25519.privateKey"
 	internal static let displayAlias = "airship.identity.displayAlias"
+	internal static let avatarEmoji = "airship.identity.avatarEmoji"
 }
 
 public protocol DeviceIdentityStoring: Sendable {
 	func loadOrCreateIdentity() -> LocalDeviceIdentity
 	func updateDisplayAlias(_ alias: String) -> LocalDeviceIdentity
+	func updateAvatarEmoji(_ emoji: String) -> LocalDeviceIdentity
 	func regenerateIdentity() -> LocalDeviceIdentity
 }
 
@@ -78,6 +80,20 @@ public final class UserDefaultsIdentityStore: DeviceIdentityStoring, @unchecked 
 			if !trimmedAlias.isEmpty {
 				defaults.set(trimmedAlias, forKey: IdentityStorageKeys.displayAlias)
 			}
+
+			return buildIdentity(from: privateKey, defaults: defaults)
+		}
+	}
+
+	public func updateAvatarEmoji(_ emoji: String) -> LocalDeviceIdentity {
+		lock.withLock {
+			let defaults = resolvedUserDefaults()
+			let privateKey = loadOrCreatePrivateKey(in: defaults)
+			let trimmedEmoji = emoji.trimmingCharacters(in: .whitespacesAndNewlines)
+			if !trimmedEmoji.isEmpty {
+				defaults.set(trimmedEmoji, forKey: IdentityStorageKeys.avatarEmoji)
+			}
+
 			return buildIdentity(from: privateKey, defaults: defaults)
 		}
 	}
@@ -87,6 +103,7 @@ public final class UserDefaultsIdentityStore: DeviceIdentityStoring, @unchecked 
 			let defaults = resolvedUserDefaults()
 			let freshKey = Curve25519.Signing.PrivateKey()
 			persistPrivateKey(freshKey, in: defaults)
+			defaults.removeObject(forKey: IdentityStorageKeys.avatarEmoji)
 			return buildIdentity(from: freshKey, defaults: defaults)
 		}
 	}
@@ -102,6 +119,7 @@ public final class UserDefaultsIdentityStore: DeviceIdentityStoring, @unchecked 
 		{
 			return restored
 		}
+
 		let generated = Curve25519.Signing.PrivateKey()
 		persistPrivateKey(generated, in: defaults)
 		return generated
@@ -131,11 +149,17 @@ public final class UserDefaultsIdentityStore: DeviceIdentityStoring, @unchecked 
 			resolvedAlias = defaultDeviceAlias(for: userNameId)
 			defaults.set(resolvedAlias, forKey: IdentityStorageKeys.displayAlias)
 		}
+
+		let resolvedEmoji = resolvedPeerAvatarEmoji(
+			defaults.string(forKey: IdentityStorageKeys.avatarEmoji)
+		)
+
 		return LocalDeviceIdentity(
 			userNameId: userNameId,
 			displayAlias: resolvedAlias,
 			fingerprintHex: fingerprintHex,
-			publicKeyBytes: publicBytes
+			publicKeyBytes: publicBytes,
+			avatarEmoji: resolvedEmoji
 		)
 	}
 }

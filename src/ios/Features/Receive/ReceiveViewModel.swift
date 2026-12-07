@@ -285,22 +285,30 @@ public final class ReceiveViewModel: ObservableObject {
 	}
 
 	private func refreshDisplayedUsername(for session: AuthSessionState) async {
-		let resolvedAlias = await resolveDisplayedAlias(for: session)
+		let resolvedIdentity = await resolveDisplayedIdentity(for: session)
 		guard session == authSessionProvider.currentSession() else { return }
-		localDisplayAlias = resolvedAlias
+		localDisplayAlias = resolvedIdentity.alias
 
-		await syncLocalBridgeAliasIfNeeded(resolvedAlias, session: session)
+		await syncLocalBridgeAliasIfNeeded(resolvedIdentity.alias, session: session)
+		if let avatarEmoji = resolvedIdentity.avatarEmoji {
+			await syncLocalBridgeAvatarEmojiIfNeeded(avatarEmoji, session: session)
+		}
 	}
 
-	private func resolveDisplayedAlias(for session: AuthSessionState) async -> String {
+	private func resolveDisplayedIdentity(for session: AuthSessionState) async -> (
+		alias: String,
+		avatarEmoji: String?
+	) {
 		if let accountReader,
-			let profile = try? await accountReader.fetchCurrentProfile(),
-			let trimmedProfileName = nonEmptyTrimmedString(profile.username)
+			let profile = try? await accountReader.fetchCurrentProfile()
 		{
-			return trimmedProfileName
+			let resolvedAlias = nonEmptyTrimmedString(profile.username)
+				?? resolvedFallbackUsername(for: session)
+			let resolvedEmoji = nonEmptyTrimmedString(profile.avatarEmoji)
+			return (resolvedAlias, resolvedEmoji)
 		}
 
-		return resolvedFallbackUsername(for: session)
+		return (resolvedFallbackUsername(for: session), nil)
 	}
 
 	private func syncLocalBridgeAliasIfNeeded(
@@ -312,6 +320,17 @@ public final class ReceiveViewModel: ObservableObject {
 		let currentBridgeAlias = nonEmptyTrimmedString(coreBridge.getLocalDisplayAlias())
 		guard trimmedAlias != currentBridgeAlias else { return }
 		try? await coreBridge.updateLocalAlias(trimmedAlias)
+	}
+
+	private func syncLocalBridgeAvatarEmojiIfNeeded(
+		_ resolvedEmoji: String,
+		session: AuthSessionState
+	) async {
+		guard session == authSessionProvider.currentSession() else { return }
+		guard let trimmedEmoji = nonEmptyTrimmedString(resolvedEmoji) else { return }
+		let currentBridgeEmoji = nonEmptyTrimmedString(coreBridge.getLocalAvatarEmoji())
+		guard trimmedEmoji != currentBridgeEmoji else { return }
+		try? await coreBridge.updateLocalAvatarEmoji(trimmedEmoji)
 	}
 
 	private func resolvedFallbackUsername(for session: AuthSessionState) -> String {

@@ -113,7 +113,8 @@ impl TrustWriteStore for InMemoryStorageEngine {
             peer_entry.display_alias().to_string(),
             peer_entry.fingerprint().clone(),
             new_level,
-        );
+        )
+        .with_avatar_emoji(peer_entry.avatar_emoji());
 
         *peer_entry = updated_peer;
         Ok(())

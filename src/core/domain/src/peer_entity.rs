@@ -1,7 +1,17 @@
 use airship_primitives::cryptohash::CryptoHash;
 use airship_primitives::peer::PeerId;
 
-use crate::constants::TrustLevel;
+use crate::constants::{DEFAULT_AVATAR_EMOJI, TrustLevel};
+
+fn normalize_avatar_emoji(raw_emoji: impl Into<String>) -> String {
+    let raw = raw_emoji.into();
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        DEFAULT_AVATAR_EMOJI.to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PeerEntity {
@@ -9,6 +19,7 @@ pub struct PeerEntity {
     display_alias: String,
     fingerprint: CryptoHash,
     trust_level: TrustLevel,
+    avatar_emoji: String,
 }
 
 impl PeerEntity {
@@ -23,7 +34,13 @@ impl PeerEntity {
             display_alias,
             fingerprint,
             trust_level,
+            avatar_emoji: DEFAULT_AVATAR_EMOJI.to_string(),
         }
+    }
+
+    pub fn with_avatar_emoji(mut self, avatar_emoji: impl Into<String>) -> Self {
+        self.avatar_emoji = normalize_avatar_emoji(avatar_emoji);
+        self
     }
 
     pub fn peer_identifier(&self) -> &PeerId {
@@ -40,6 +57,10 @@ impl PeerEntity {
 
     pub fn trust_level(&self) -> TrustLevel {
         self.trust_level
+    }
+
+    pub fn avatar_emoji(&self) -> &str {
+        &self.avatar_emoji
     }
 
     pub fn is_trusted(&self) -> bool {

@@ -188,4 +188,46 @@ final class ReceiveDeviceIdentityTests: XCTestCase {
 		XCTAssertEqual(receiveViewModel.localDisplayAlias, "iPhone 18 Pro Max")
 		XCTAssertEqual(bridge.getLocalDisplayAlias(), "iPhone 18 Pro Max")
 	}
+
+	func testReceiveViewModelSyncsLocalAndCloudAvatarEmojiToCoreBridge() async throws {
+		let bridge = MockCoreBridge(localDisplayAlias: "GuestDevice")
+		let localStore = makeIsolatedStore(prefix: "airship.test.receive.emoji.local") {
+			bridge.getLocalDisplayAlias()
+		}
+		let cloudStore = makeIsolatedStore(prefix: "airship.test.receive.emoji.cloud") {
+			"CloudUser"
+		}
+		_ = try await localStore.updateAvatarEmoji("🐱")
+		_ = try await cloudStore.updateAvatarEmoji("🚀")
+
+		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedOut)
+		let sessionStore = SessionAwareUserAccountStore(
+			localStore: localStore,
+			cloudStore: cloudStore,
+			authSessionProvider: authProvider
+		)
+		let receiveViewModel = ReceiveViewModel(
+			coreBridge: bridge,
+			authSessionProvider: authProvider,
+			accountReader: sessionStore
+		)
+		let observerTask = Task { await receiveViewModel.startObservingAuthSession() }
+		defer { observerTask.cancel() }
+
+		try await Task.sleep(for: .milliseconds(30))
+		XCTAssertEqual(bridge.getLocalAvatarEmoji(), "🐱")
+
+		let account = AuthenticatedAccount(
+			uid: "uid-emoji",
+			email: "emoji@example.com",
+			displayName: "CloudUser"
+		)
+		authProvider.updateSession(.signedIn(account))
+		try await Task.sleep(for: .milliseconds(30))
+		XCTAssertEqual(bridge.getLocalAvatarEmoji(), "🚀")
+
+		authProvider.updateSession(.signedOut)
+		try await Task.sleep(for: .milliseconds(30))
+		XCTAssertEqual(bridge.getLocalAvatarEmoji(), "🐱")
+	}
 }

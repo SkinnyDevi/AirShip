@@ -512,7 +512,8 @@ final class RustCoreBridgeIntegrationTests: XCTestCase {
 			id: "USER_SIM_01",
 			displayAlias: "SimUser",
 			fingerprintHex: matchingFingerprint,
-			isTrusted: false
+			isTrusted: false,
+			avatarEmoji: "🚀"
 		)
 		await browser.setTargetPeer(updatedOnlinePeer, port: 53320)
 
@@ -521,19 +522,22 @@ final class RustCoreBridgeIntegrationTests: XCTestCase {
 		try await bridge.startBroadcasting()
 		let observedUpdated = await discoveredIterator.next()
 		XCTAssertEqual(observedUpdated?.first?.displayAlias, "SimUser")
+		XCTAssertEqual(observedUpdated?.first?.avatarEmoji, "🚀")
 		XCTAssertEqual(observedUpdated?.first?.isTrusted, true)
 
 		try await bridge.stopBroadcasting()
 		let offlinePeersAfterStop = try await bridge.listPeers()
 		XCTAssertEqual(offlinePeersAfterStop.count, 1)
 		XCTAssertEqual(offlinePeersAfterStop.first?.displayAlias, "SimUser")
+		XCTAssertEqual(offlinePeersAfterStop.first?.avatarEmoji, "🚀")
 		XCTAssertEqual(offlinePeersAfterStop.first?.isTrusted, true)
 
 		let spoofedPeer = PeerBridgeModel(
 			id: "USER_SIM_01",
 			displayAlias: "SpoofedName",
 			fingerprintHex: String(repeating: "c", count: 64),
-			isTrusted: false
+			isTrusted: false,
+			avatarEmoji: "👾"
 		)
 		await browser.setTargetPeer(spoofedPeer, port: 53321)
 		try await bridge.startBroadcasting()
@@ -542,5 +546,44 @@ final class RustCoreBridgeIntegrationTests: XCTestCase {
 
 		let persistedAfterSpoof = try await bridge.listPeers()
 		XCTAssertEqual(persistedAfterSpoof.first?.displayAlias, "SimUser")
+		XCTAssertEqual(persistedAfterSpoof.first?.avatarEmoji, "🚀")
+	}
+
+	func testUpdateLocalAvatarEmojiPersistsAndAdvertisesOnRestart() async throws {
+		let storageURL = try makeTempDirectoryURL(label: "emoji_storage")
+		let downloadsURL = try makeTempDirectoryURL(label: "emoji_downloads")
+		let advertiser = RecordingPortAdvertiser()
+		let bridge = try RustAirShipCoreBridge(
+			storageDirectoryURL: storageURL,
+			downloadsDirectoryURL: downloadsURL,
+			defaultAlias: "Emoji Device",
+			portAdvertiser: advertiser,
+			browser: LoopbackPeerBrowser(),
+			backgroundAssertion: NoopBackgroundAssertion(),
+			bindHost: "127.0.0.1"
+		)
+
+		XCTAssertEqual(bridge.getLocalAvatarEmoji(), TransferProtocolConstants.defaultAvatarEmoji)
+		try await bridge.startBroadcasting()
+		let initialAdvertised = await advertiser.lastIdentity
+		XCTAssertEqual(
+			initialAdvertised?.avatarEmoji, TransferProtocolConstants.defaultAvatarEmoji)
+
+		try await bridge.updateLocalAvatarEmoji("🦊")
+		XCTAssertEqual(bridge.getLocalAvatarEmoji(), "🦊")
+		let updatedAdvertised = await advertiser.lastIdentity
+		XCTAssertEqual(updatedAdvertised?.avatarEmoji, "🦊")
+
+		try await bridge.stopBroadcasting()
+		let reloadedBridge = try RustAirShipCoreBridge(
+			storageDirectoryURL: storageURL,
+			downloadsDirectoryURL: downloadsURL,
+			defaultAlias: "Ignored",
+			portAdvertiser: RecordingPortAdvertiser(),
+			browser: LoopbackPeerBrowser(),
+			backgroundAssertion: NoopBackgroundAssertion(),
+			bindHost: "127.0.0.1"
+		)
+		XCTAssertEqual(reloadedBridge.getLocalAvatarEmoji(), "🦊")
 	}
 }

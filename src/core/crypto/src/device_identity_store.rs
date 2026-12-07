@@ -13,6 +13,11 @@ pub trait DeviceIdentityStore: Send + Sync {
         updated_alias: &str,
     ) -> Result<PersistentDeviceIdentity, AirShipError>;
 
+    fn update_avatar_emoji(
+        &self,
+        updated_emoji: &str,
+    ) -> Result<PersistentDeviceIdentity, AirShipError>;
+
     fn regenerate_identity(
         &self,
         default_alias: &str,

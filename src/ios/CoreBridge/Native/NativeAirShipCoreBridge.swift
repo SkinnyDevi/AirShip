@@ -78,6 +78,13 @@ private actor NativeCoreBridgeCoordinator {
 		}
 	}
 
+	func updateAvatarEmoji(_ updatedEmoji: String) async throws {
+		localIdentity = identityStore.updateAvatarEmoji(updatedEmoji)
+		if isRunning {
+			try await restartServices()
+		}
+	}
+
 	func resetIdentity() async throws {
 		localIdentity = identityStore.regenerateIdentity()
 		if isRunning {
@@ -188,14 +195,16 @@ private actor NativeCoreBridgeCoordinator {
 				id: stored.id,
 				displayAlias: stored.displayAlias,
 				fingerprintHex: stored.fingerprintHex,
-				isTrusted: isTrusted
+				isTrusted: isTrusted,
+				avatarEmoji: stored.avatarEmoji
 			)
 		} else if let discovered = discoveredPeers.first(where: { $0.id == peerIdentifier }) {
 			storedTrustPeersById[peerIdentifier] = PeerBridgeModel(
 				id: discovered.id,
 				displayAlias: discovered.displayAlias,
 				fingerprintHex: discovered.fingerprintHex,
-				isTrusted: isTrusted
+				isTrusted: isTrusted,
+				avatarEmoji: discovered.avatarEmoji
 			)
 		} else {
 			throw CoreBridgeError.peerNotFound(peerIdentifier)
@@ -209,19 +218,27 @@ private actor NativeCoreBridgeCoordinator {
 				id: peer.id,
 				displayAlias: peer.displayAlias,
 				fingerprintHex: peer.fingerprintHex,
-				isTrusted: false
+				isTrusted: false,
+				avatarEmoji: peer.avatarEmoji
 			)
 		}
 
 		broadcastCurrentPeers()
 	}
 
-	func addPeer(identifier: String, alias: String, fingerprintHex: String, isTrusted: Bool) {
+	func addPeer(
+		identifier: String,
+		alias: String,
+		fingerprintHex: String,
+		isTrusted: Bool,
+		avatarEmoji: String
+	) {
 		storedTrustPeersById[identifier] = PeerBridgeModel(
 			id: identifier,
 			displayAlias: alias,
 			fingerprintHex: fingerprintHex,
-			isTrusted: isTrusted
+			isTrusted: isTrusted,
+			avatarEmoji: avatarEmoji
 		)
 		broadcastCurrentPeers()
 	}
@@ -431,7 +448,8 @@ private actor NativeCoreBridgeCoordinator {
 				id: peer.id,
 				displayAlias: peer.displayAlias,
 				fingerprintHex: peer.fingerprintHex,
-				isTrusted: trustFlag
+				isTrusted: trustFlag,
+				avatarEmoji: peer.avatarEmoji
 			)
 		}
 		return peersById
@@ -562,6 +580,10 @@ public final class NativeAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecke
 		cachedIdentityLock.withLock { cachedIdentity.displayAlias }
 	}
 
+	public func getLocalAvatarEmoji() -> String {
+		cachedIdentityLock.withLock { cachedIdentity.avatarEmoji }
+	}
+
 	public func getLocalFingerprint() -> String {
 		cachedIdentityLock.withLock { cachedIdentity.fingerprintHex }
 	}
@@ -572,6 +594,12 @@ public final class NativeAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecke
 
 	public func updateLocalAlias(_ updatedAlias: String) async throws {
 		try await coordinator.updateAlias(updatedAlias)
+		let refreshed = await coordinator.currentIdentity()
+		cachedIdentityLock.withLock { cachedIdentity = refreshed }
+	}
+
+	public func updateLocalAvatarEmoji(_ updatedEmoji: String) async throws {
+		try await coordinator.updateAvatarEmoji(updatedEmoji)
 		let refreshed = await coordinator.currentIdentity()
 		cachedIdentityLock.withLock { cachedIdentity = refreshed }
 	}
@@ -640,14 +668,19 @@ public final class NativeAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecke
 		await coordinator.revokeCloudTrustSession()
 	}
 
-	public func addPeer(identifier: String, alias: String, fingerprintHex: String, isTrusted: Bool)
-		async throws
-	{
+	public func addPeer(
+		identifier: String,
+		alias: String,
+		fingerprintHex: String,
+		isTrusted: Bool,
+		avatarEmoji: String
+	) async throws {
 		await coordinator.addPeer(
 			identifier: identifier,
 			alias: alias,
 			fingerprintHex: fingerprintHex,
-			isTrusted: isTrusted
+			isTrusted: isTrusted,
+			avatarEmoji: avatarEmoji
 		)
 	}
 

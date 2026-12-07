@@ -132,12 +132,14 @@ final class TrustListAuthGateTests: XCTestCase {
 				id: "USER_SIM_PEER",
 				displayAlias: "SimUsername",
 				fingerprintHex: fingerprint,
-				isTrusted: false
+				isTrusted: false,
+				avatarEmoji: "🛸"
 			)
 		])
 		try await Task.sleep(for: .milliseconds(30))
 
 		XCTAssertEqual(viewModel.peers.first?.displayAlias, "SimUsername")
+		XCTAssertEqual(viewModel.peers.first?.avatarEmoji, "🛸")
 		XCTAssertEqual(viewModel.peers.first?.isTrusted, true)
 	}
 }

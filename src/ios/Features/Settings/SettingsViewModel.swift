@@ -131,7 +131,7 @@ public final class SettingsViewModel: ObservableObject {
 		self.onIdentityChanged = onIdentityChanged
 		self.authSessionState = authSessionProvider.currentSession()
 		self.displayUsername = initialAlias
-		self.avatarEmoji = UserAccountDefaults.defaultAvatarEmoji
+		self.avatarEmoji = coreBridge.getLocalAvatarEmoji()
 		self.selectedAppearanceMode = appearanceChild.selectedMode
 		self.deviceAlias = initialAlias
 		self.downloadDestinationPath = "Files / AirShip / Received"

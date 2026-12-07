@@ -48,6 +48,7 @@ private func buildEncodedTxtRecord(for identity: LocalDeviceIdentity) -> Data {
 	let entries: [(String, String)] = [
 		(TransferProtocolConstants.txtPeerIdKey, identity.userNameId),
 		(TransferProtocolConstants.txtAliasKey, identity.displayAlias),
+		(TransferProtocolConstants.txtAvatarEmojiKey, identity.avatarEmoji),
 		(TransferProtocolConstants.txtFingerprintKey, identity.fingerprintHex),
 		(TransferProtocolConstants.txtVersionKey, TransferProtocolConstants.protocolVersion),
 	]

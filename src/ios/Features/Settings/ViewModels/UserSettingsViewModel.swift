@@ -88,7 +88,7 @@ public final class UserSettingsViewModel: ObservableObject {
 		let initialProfile = UserAccountProfile(
 			username: identitySynchronizer.currentDeviceAlias(),
 			email: "",
-			avatarEmoji: UserAccountDefaults.defaultAvatarEmoji
+			avatarEmoji: identitySynchronizer.currentAvatarEmoji()
 		)
 		self.accountStore = accountStore
 		self.identitySynchronizer = identitySynchronizer
@@ -112,6 +112,9 @@ public final class UserSettingsViewModel: ObservableObject {
 	public func loadProfile() async {
 		do {
 			let loadedProfile = try await accountStore.fetchCurrentProfile()
+			if loadedProfile.avatarEmoji != identitySynchronizer.currentAvatarEmoji() {
+				try? await identitySynchronizer.syncAvatarEmoji(loadedProfile.avatarEmoji)
+			}
 			applyProfile(loadedProfile)
 			errorMessage = nil
 		} catch {
@@ -157,6 +160,7 @@ public final class UserSettingsViewModel: ObservableObject {
 		do {
 			let validatedEmoji = try validateAvatarEmoji(emoji).get()
 			let updatedProfile = try await accountStore.updateAvatarEmoji(validatedEmoji)
+			try await identitySynchronizer.syncAvatarEmoji(updatedProfile.avatarEmoji)
 			applySuccess(profile: updatedProfile, message: "Profile emoji updated")
 		} catch {
 			recordFailure(error)

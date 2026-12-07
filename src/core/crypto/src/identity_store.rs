@@ -2,6 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use airship_domain::constants::DEFAULT_AVATAR_EMOJI;
 use airship_primitives::cryptohash::encode_lowercase_hex;
 use airship_primitives::errors::AirShipError;
 
@@ -17,11 +18,26 @@ use crate::identity::{IdentityKeypair, PersistentDeviceIdentity};
 const IDENTITY_FILE_NAME: &str = "identity.json";
 const IDENTITY_TEMP_FILE_NAME: &str = "identity.json.tmp";
 
+fn default_avatar_emoji() -> String {
+    DEFAULT_AVATAR_EMOJI.to_string()
+}
+
+fn resolve_avatar_emoji(candidate_emoji: &str) -> String {
+    let trimmed = candidate_emoji.trim();
+    if trimmed.is_empty() {
+        default_avatar_emoji()
+    } else {
+        trimmed.to_string()
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct StoredIdentityRecord {
     secret_key_hex: String,
     display_alias: String,
+    #[serde(default = "default_avatar_emoji")]
+    avatar_emoji: String,
 }
 
 fn decode_hex_nibble(byte_char: u8) -> Result<u8, AirShipError> {
@@ -114,10 +130,15 @@ fn read_identity_record(
     Ok(Some(parsed))
 }
 
-fn build_stored_record(keypair: &IdentityKeypair, display_alias: &str) -> StoredIdentityRecord {
+fn build_stored_record(
+    keypair: &IdentityKeypair,
+    display_alias: &str,
+    avatar_emoji: &str,
+) -> StoredIdentityRecord {
     StoredIdentityRecord {
         secret_key_hex: encode_lowercase_hex(keypair.secret_key_bytes()),
         display_alias: display_alias.to_string(),
+        avatar_emoji: resolve_avatar_emoji(avatar_emoji),
     }
 }
 
@@ -149,7 +170,9 @@ impl FileDeviceIdentityStore {
             let keypair = identity_keypair_from_secret_bytes(secret_bytes)?;
             let resolved_alias =
                 resolve_default_alias(&record.display_alias, keypair.derived_peer_id().as_str());
-            return Ok(PersistentDeviceIdentity::new(keypair, resolved_alias));
+            let resolved_emoji = resolve_avatar_emoji(&record.avatar_emoji);
+            return Ok(PersistentDeviceIdentity::new(keypair, resolved_alias)
+                .with_avatar_emoji(resolved_emoji));
         }
 
         let fresh_keypair = self
@@ -157,10 +180,12 @@ impl FileDeviceIdentityStore {
             .generate_persistent_identity(default_alias)?;
         let resolved_alias =
             resolve_default_alias(default_alias, fresh_keypair.derived_peer_id().as_str());
-        let record = build_stored_record(&fresh_keypair, &resolved_alias);
+        let resolved_emoji = default_avatar_emoji();
+        let record = build_stored_record(&fresh_keypair, &resolved_alias, &resolved_emoji);
 
         write_identity_atomically(&self.storage_directory, &record)?;
-        Ok(PersistentDeviceIdentity::new(fresh_keypair, resolved_alias))
+        Ok(PersistentDeviceIdentity::new(fresh_keypair, resolved_alias)
+            .with_avatar_emoji(resolved_emoji))
     }
 }
 
@@ -196,13 +221,42 @@ impl DeviceIdentityStore for FileDeviceIdentityStore {
             return Ok(current);
         }
 
-        let updated_record = build_stored_record(current.keypair(), trimmed);
+        let updated_record =
+            build_stored_record(current.keypair(), trimmed, current.avatar_emoji());
+        write_identity_atomically(&self.storage_directory, &updated_record)?;
+
+        Ok(
+            PersistentDeviceIdentity::new(current.keypair().clone(), trimmed.to_string())
+                .with_avatar_emoji(current.avatar_emoji()),
+        )
+    }
+
+    fn update_avatar_emoji(
+        &self,
+        updated_emoji: &str,
+    ) -> Result<PersistentDeviceIdentity, AirShipError> {
+        let _guard = self
+            .operation_lock
+            .lock()
+            .map_err(|_| AirShipError::StorageFailure {
+                message: "Identity store lock poisoned".to_string(),
+            })?;
+
+        let current = self.load_or_create_unlocked("")?;
+        let trimmed = updated_emoji.trim();
+        if trimmed.is_empty() {
+            return Ok(current);
+        }
+
+        let updated_record =
+            build_stored_record(current.keypair(), current.display_alias(), trimmed);
         write_identity_atomically(&self.storage_directory, &updated_record)?;
 
         Ok(PersistentDeviceIdentity::new(
             current.keypair().clone(),
-            trimmed.to_string(),
-        ))
+            current.display_alias().to_string(),
+        )
+        .with_avatar_emoji(trimmed))
     }
 
     fn regenerate_identity(
@@ -224,9 +278,11 @@ impl DeviceIdentityStore for FileDeviceIdentityStore {
             .generate_persistent_identity(default_alias)?;
         let resolved_alias =
             resolve_default_alias(&existing_alias, fresh_keypair.derived_peer_id().as_str());
-        let record = build_stored_record(&fresh_keypair, &resolved_alias);
+        let reset_emoji = default_avatar_emoji();
+        let record = build_stored_record(&fresh_keypair, &resolved_alias, &reset_emoji);
 
         write_identity_atomically(&self.storage_directory, &record)?;
-        Ok(PersistentDeviceIdentity::new(fresh_keypair, resolved_alias))
+        Ok(PersistentDeviceIdentity::new(fresh_keypair, resolved_alias)
+            .with_avatar_emoji(reset_emoji))
     }
 }

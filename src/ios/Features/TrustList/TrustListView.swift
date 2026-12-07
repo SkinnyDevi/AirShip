@@ -125,9 +125,7 @@ public struct TrustListView: View {
 
 	private func PeerRow(_ peer: PeerBridgeModel) -> some View {
 		HStack(spacing: 14) {
-			Image(systemName: "person.crop.circle.fill")
-				.font(.system(size: 32))
-				.foregroundStyle(AirShipTheme.accentCyan)
+			PeerEmojiAvatarView(emoji: peer.avatarEmoji, diameter: 36)
 
 			VStack(alignment: .leading, spacing: 2) {
 				Text(peer.displayAlias)

@@ -133,5 +133,6 @@ final class SettingsRootAuthStateTests: XCTestCase {
 
 		XCTAssertEqual(viewModel.displayUsername, "CloudAlice")
 		XCTAssertEqual(viewModel.avatarEmoji, "🚀")
+		XCTAssertEqual(bridge.getLocalAvatarEmoji(), "🚀")
 	}
 }

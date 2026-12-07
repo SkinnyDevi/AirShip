@@ -8,6 +8,7 @@ import Foundation
 public protocol RustCoreControlling: Sendable {
 	func getLocalIdentity() throws -> LocalDeviceIdentity
 	func updateLocalAlias(_ updatedAlias: String) throws -> LocalDeviceIdentity
+	func updateLocalAvatarEmoji(_ updatedEmoji: String) throws -> LocalDeviceIdentity
 	func resetLocalIdentity(defaultAlias: String) throws -> LocalDeviceIdentity
 	func startListening(
 		bindHost: String,
@@ -20,7 +21,8 @@ public protocol RustCoreControlling: Sendable {
 		identifier: String,
 		alias: String,
 		fingerprintHex: String,
-		isTrusted: Bool
+		isTrusted: Bool,
+		avatarEmoji: String
 	) throws
 	func setPeerTrustStatus(peerIdentifier: String, isTrusted: Bool) throws
 	func removePeer(identifier: String) throws -> Bool
@@ -108,6 +110,12 @@ public final class RustCoreControllerAdapter: RustCoreControlling, @unchecked Se
 		}
 	}
 
+	public func updateLocalAvatarEmoji(_ updatedEmoji: String) throws -> LocalDeviceIdentity {
+		return try executeMapped {
+			mapFfiIdentity(try controller.updateLocalAvatarEmoji(updatedEmoji: updatedEmoji))
+		}
+	}
+
 	public func resetLocalIdentity(defaultAlias: String) throws -> LocalDeviceIdentity {
 		return try executeMapped {
 			mapFfiIdentity(try controller.resetLocalIdentity(defaultAlias: defaultAlias))
@@ -145,14 +153,16 @@ public final class RustCoreControllerAdapter: RustCoreControlling, @unchecked Se
 		identifier: String,
 		alias: String,
 		fingerprintHex: String,
-		isTrusted: Bool
+		isTrusted: Bool,
+		avatarEmoji: String
 	) throws {
 		try executeMapped {
 			try controller.addPeer(
 				peerIdentifier: identifier,
 				displayAlias: alias,
 				fingerprintHex: fingerprintHex,
-				isTrusted: isTrusted
+				isTrusted: isTrusted,
+				avatarEmoji: avatarEmoji
 			)
 		}
 	}
@@ -237,6 +247,9 @@ internal final class FallbackUnavailableRustCore: RustCoreControlling, @unchecke
 	func updateLocalAlias(_ updatedAlias: String) throws -> LocalDeviceIdentity {
 		throw initializationError
 	}
+	func updateLocalAvatarEmoji(_ updatedEmoji: String) throws -> LocalDeviceIdentity {
+		throw initializationError
+	}
 	func resetLocalIdentity(defaultAlias: String) throws -> LocalDeviceIdentity {
 		throw initializationError
 	}
@@ -249,7 +262,13 @@ internal final class FallbackUnavailableRustCore: RustCoreControlling, @unchecke
 	}
 	func stopListening() throws {}
 	func listAllPeers() throws -> [PeerBridgeModel] { [] }
-	func addPeer(identifier: String, alias: String, fingerprintHex: String, isTrusted: Bool) throws {
+	func addPeer(
+		identifier: String,
+		alias: String,
+		fingerprintHex: String,
+		isTrusted: Bool,
+		avatarEmoji: String
+	) throws {
 		throw initializationError
 	}
 	func setPeerTrustStatus(peerIdentifier: String, isTrusted: Bool) throws {
