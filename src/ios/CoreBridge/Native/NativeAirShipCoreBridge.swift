@@ -143,12 +143,16 @@ private actor NativeCoreBridgeCoordinator {
 		return mergedPeerList()
 	}
 
+	func currentDiscoveredPeerSnapshot() -> [PeerBridgeModel] {
+		return discoveredPeerList()
+	}
+
 	func registerPeerObserver(
 		id: UUID,
 		continuation: AsyncStream<[PeerBridgeModel]>.Continuation
 	) {
 		peerContinuations[id] = continuation
-		continuation.yield(mergedPeerList())
+		continuation.yield(discoveredPeerList())
 	}
 
 	func removePeerObserver(id: UUID) {
@@ -419,7 +423,7 @@ private actor NativeCoreBridgeCoordinator {
 		broadcastCurrentPeers()
 	}
 
-	private func mergedPeerList() -> [PeerBridgeModel] {
+	private func resolvedDiscoveredPeersById() -> [String: PeerBridgeModel] {
 		var peersById: [String: PeerBridgeModel] = [:]
 		for peer in discoveredPeers {
 			let trustFlag = storedTrustPeersById[peer.id]?.isTrusted ?? peer.isTrusted
@@ -430,6 +434,19 @@ private actor NativeCoreBridgeCoordinator {
 				isTrusted: trustFlag
 			)
 		}
+		return peersById
+	}
+
+	private func discoveredPeerList() -> [PeerBridgeModel] {
+		let peersById = resolvedDiscoveredPeersById()
+		return peersById.values.sorted { leftPeer, rightPeer in
+			leftPeer.displayAlias.localizedCaseInsensitiveCompare(rightPeer.displayAlias)
+				== .orderedAscending
+		}
+	}
+
+	private func mergedPeerList() -> [PeerBridgeModel] {
+		var peersById = resolvedDiscoveredPeersById()
 		for (identifier, storedPeer) in storedTrustPeersById where peersById[identifier] == nil {
 			peersById[identifier] = storedPeer
 		}
@@ -440,7 +457,7 @@ private actor NativeCoreBridgeCoordinator {
 	}
 
 	private func broadcastCurrentPeers() {
-		let snapshot = mergedPeerList()
+		let snapshot = discoveredPeerList()
 		for continuation in peerContinuations.values {
 			continuation.yield(snapshot)
 		}
@@ -596,6 +613,10 @@ public final class NativeAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecke
 
 	public func listPeers() async throws -> [PeerBridgeModel] {
 		return await coordinator.currentPeerSnapshot()
+	}
+
+	public func listDiscoveredPeers() async throws -> [PeerBridgeModel] {
+		return await coordinator.currentDiscoveredPeerSnapshot()
 	}
 
 	public func observeDiscoveredPeers() -> AsyncStream<[PeerBridgeModel]> {

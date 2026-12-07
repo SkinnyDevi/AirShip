@@ -33,11 +33,22 @@ private func runBlockingFfi<T: Sendable>(
 	}
 }
 
-private func mergePeers(
+private func sortedPeersByAlias(_ peers: some Sequence<PeerBridgeModel>) -> [PeerBridgeModel] {
+	return peers.sorted { leftPeer, rightPeer in
+		leftPeer.displayAlias.localizedCaseInsensitiveCompare(rightPeer.displayAlias)
+			== .orderedAscending
+	}
+}
+
+private func resolvedDiscoveredPeersById(
 	discoveredPeers: [PeerBridgeModel],
 	storedPeers: [PeerBridgeModel]
-) -> [PeerBridgeModel] {
-	let storedById = Dictionary(uniqueKeysWithValues: storedPeers.map { ($0.id, $0) })
+) -> [String: PeerBridgeModel] {
+	let storedById = Dictionary(
+		storedPeers.map { ($0.id, $0) },
+		uniquingKeysWith: { _, latest in latest }
+	)
+
 	var peersById: [String: PeerBridgeModel] = [:]
 	for peer in discoveredPeers {
 		let isTrusted = storedById[peer.id]?.isTrusted ?? peer.isTrusted
@@ -48,13 +59,35 @@ private func mergePeers(
 			isTrusted: isTrusted
 		)
 	}
+
+	return peersById
+}
+
+private func mergeDiscoveredPeers(
+	discoveredPeers: [PeerBridgeModel],
+	storedPeers: [PeerBridgeModel]
+) -> [PeerBridgeModel] {
+	let peersById = resolvedDiscoveredPeersById(
+		discoveredPeers: discoveredPeers,
+		storedPeers: storedPeers
+	)
+	return sortedPeersByAlias(peersById.values)
+}
+
+private func mergePeers(
+	discoveredPeers: [PeerBridgeModel],
+	storedPeers: [PeerBridgeModel]
+) -> [PeerBridgeModel] {
+	var peersById = resolvedDiscoveredPeersById(
+		discoveredPeers: discoveredPeers,
+		storedPeers: storedPeers
+	)
+
 	for storedPeer in storedPeers where peersById[storedPeer.id] == nil {
 		peersById[storedPeer.id] = storedPeer
 	}
-	return peersById.values.sorted { leftPeer, rightPeer in
-		leftPeer.displayAlias.localizedCaseInsensitiveCompare(rightPeer.displayAlias)
-			== .orderedAscending
-	}
+
+	return sortedPeersByAlias(peersById.values)
 }
 
 private actor RustCoreBridgeCoordinator {
@@ -188,12 +221,19 @@ private actor RustCoreBridgeCoordinator {
 		return mergePeers(discoveredPeers: discoveredPeers, storedPeers: storedPeers)
 	}
 
+	func currentDiscoveredPeerSnapshot() throws -> [PeerBridgeModel] {
+		storedPeers = try rustCore.listAllPeers()
+		return mergeDiscoveredPeers(discoveredPeers: discoveredPeers, storedPeers: storedPeers)
+	}
+
 	func registerPeerObserver(
 		id: UUID,
 		continuation: AsyncStream<[PeerBridgeModel]>.Continuation
 	) {
 		peerContinuations[id] = continuation
-		continuation.yield(mergePeers(discoveredPeers: discoveredPeers, storedPeers: storedPeers))
+		continuation.yield(
+			mergeDiscoveredPeers(discoveredPeers: discoveredPeers, storedPeers: storedPeers)
+		)
 	}
 
 	func removePeerObserver(id: UUID) {
@@ -248,6 +288,7 @@ private actor RustCoreBridgeCoordinator {
 			for peer in currentPeers where peer.isTrusted {
 				try core.setPeerTrustStatus(peerIdentifier: peer.id, isTrusted: false)
 			}
+
 			return try core.listAllPeers()
 		}
 
@@ -442,7 +483,7 @@ private actor RustCoreBridgeCoordinator {
 	}
 
 	private func broadcastCurrentPeers() {
-		let snapshot = mergePeers(discoveredPeers: discoveredPeers, storedPeers: storedPeers)
+		let snapshot = mergeDiscoveredPeers(discoveredPeers: discoveredPeers, storedPeers: storedPeers)
 		for continuation in peerContinuations.values {
 			continuation.yield(snapshot)
 		}
@@ -611,6 +652,10 @@ public final class RustAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecked 
 
 	public func listPeers() async throws -> [PeerBridgeModel] {
 		return try await coordinator.currentPeerSnapshot()
+	}
+
+	public func listDiscoveredPeers() async throws -> [PeerBridgeModel] {
+		return try await coordinator.currentDiscoveredPeerSnapshot()
 	}
 
 	public func observeDiscoveredPeers() -> AsyncStream<[PeerBridgeModel]> {

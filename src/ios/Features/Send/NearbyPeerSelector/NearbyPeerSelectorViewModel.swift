@@ -1,10 +1,6 @@
 import Combine
 import Foundation
 
-// -----------------------------------------------------------------------------
-// 1. Display Mode & Pure Outgoing Item Mapping Helpers
-// -----------------------------------------------------------------------------
-
 public enum PeerSelectionDisplayMode: Equatable, Sendable {
 	case radar
 	case list
@@ -93,7 +89,7 @@ public final class NearbyPeerSelectorViewModel: ObservableObject {
 		defer { isDiscoveringPeers = false }
 
 		do {
-			nearbyPeers = try await coreBridge.listPeers()
+			nearbyPeers = try await coreBridge.listDiscoveredPeers()
 		} catch {
 			reportError(error)
 		}
@@ -114,7 +110,7 @@ public final class NearbyPeerSelectorViewModel: ObservableObject {
 
 		do {
 			try await coreBridge.refreshDiscovery()
-			nearbyPeers = try await coreBridge.listPeers()
+			nearbyPeers = try await coreBridge.listDiscoveredPeers()
 		} catch {
 			reportError(error)
 		}

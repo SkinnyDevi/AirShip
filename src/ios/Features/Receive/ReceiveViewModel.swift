@@ -146,7 +146,7 @@ public final class ReceiveViewModel: ObservableObject {
 
 		do {
 			try await coreBridge.refreshDiscovery()
-			nearbyPeers = try await coreBridge.listPeers()
+			nearbyPeers = try await coreBridge.listDiscoveredPeers()
 		} catch {
 			reportError(error)
 		}

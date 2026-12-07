@@ -14,6 +14,7 @@ public protocol AirShipCoreBridgeProtocol: Sendable {
 	func refreshDiscovery() async throws
 	func observeNetworkStatus() -> AsyncStream<NetworkInterfaceState>
 	func listPeers() async throws -> [PeerBridgeModel]
+	func listDiscoveredPeers() async throws -> [PeerBridgeModel]
 	func observeDiscoveredPeers() -> AsyncStream<[PeerBridgeModel]>
 	func setPeerTrust(peerIdentifier: String, isTrusted: Bool) async throws
 	func revokeCloudTrustSession() async throws

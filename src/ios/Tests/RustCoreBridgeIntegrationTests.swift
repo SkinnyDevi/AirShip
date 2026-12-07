@@ -421,4 +421,68 @@ final class RustCoreBridgeIntegrationTests: XCTestCase {
 		)
 		try await receiverBridge.stopBroadcasting()
 	}
+
+	func testOfflineStoredTrustedPeersDoNotAppearInDiscoveredPeers() async throws {
+		let storageURL = try makeTempDirectoryURL(label: "discovered_filter_storage")
+		let downloadsURL = try makeTempDirectoryURL(label: "discovered_filter_downloads")
+		let browser = LoopbackPeerBrowser()
+		let bridge = try RustAirShipCoreBridge(
+			storageDirectoryURL: storageURL,
+			downloadsDirectoryURL: downloadsURL,
+			defaultAlias: "Local Device",
+			portAdvertiser: RecordingPortAdvertiser(),
+			browser: browser,
+			backgroundAssertion: NoopBackgroundAssertion(),
+			bindHost: "127.0.0.1"
+		)
+
+		var discoveredIterator = bridge.observeDiscoveredPeers().makeAsyncIterator()
+		let initialDiscovered = await discoveredIterator.next()
+		XCTAssertEqual(initialDiscovered, [])
+
+		try await bridge.addPeer(
+			identifier: "USER_OFFLINE_BOB",
+			alias: "Offline Bob",
+			fingerprintHex: String(repeating: "a", count: 64),
+			isTrusted: false
+		)
+		let observedAfterAdd = await discoveredIterator.next()
+		XCTAssertEqual(observedAfterAdd, [])
+
+		try await bridge.setPeerTrust(peerIdentifier: "USER_OFFLINE_BOB", isTrusted: true)
+		let observedAfterTrust = await discoveredIterator.next()
+		XCTAssertEqual(observedAfterTrust, [])
+
+		let allStoredPeers = try await bridge.listPeers()
+		XCTAssertEqual(allStoredPeers.map(\.id), ["USER_OFFLINE_BOB"])
+		XCTAssertEqual(allStoredPeers.first?.isTrusted, true)
+
+		let discoveredAfterAdd = try await bridge.listDiscoveredPeers()
+		XCTAssertTrue(discoveredAfterAdd.isEmpty)
+
+		let onlinePeer = PeerBridgeModel(
+			id: "USER_ONLINE_ALICE",
+			displayAlias: "Online Alice",
+			fingerprintHex: String(repeating: "b", count: 64),
+			isTrusted: false
+		)
+		await browser.setTargetPeer(onlinePeer, port: 53319)
+		try await bridge.startBroadcasting()
+
+		let observedWithOnline = await discoveredIterator.next()
+		XCTAssertEqual(observedWithOnline?.map(\.id), ["USER_ONLINE_ALICE"])
+
+		try await bridge.setPeerTrust(peerIdentifier: "USER_ONLINE_ALICE", isTrusted: true)
+		let observedWithOnlineTrusted = await discoveredIterator.next()
+		XCTAssertEqual(observedWithOnlineTrusted?.map(\.id), ["USER_ONLINE_ALICE"])
+		XCTAssertEqual(observedWithOnlineTrusted?.first?.isTrusted, true)
+
+		let discoveredNow = try await bridge.listDiscoveredPeers()
+		XCTAssertEqual(discoveredNow.map(\.id), ["USER_ONLINE_ALICE"])
+
+		let allPeersNow = try await bridge.listPeers()
+		XCTAssertEqual(allPeersNow.map(\.id), ["USER_OFFLINE_BOB", "USER_ONLINE_ALICE"])
+
+		try await bridge.stopBroadcasting()
+	}
 }

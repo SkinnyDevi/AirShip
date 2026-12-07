@@ -3,7 +3,8 @@ import Foundation
 
 public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendable {
 	private let lock = NSLock()
-	private var peers: [PeerBridgeModel]
+	private var discoveredPeers: [PeerBridgeModel]
+	private var storedPeers: [PeerBridgeModel] = []
 	private var localUserNameId: String
 	private var localDisplayAlias: String
 	private var localFingerprint: String
@@ -33,7 +34,7 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 		self.localUserNameId = localUserNameId
 		self.localDisplayAlias = localDisplayAlias
 		self.localFingerprint = localFingerprint
-		self.peers = initialPeers
+		self.discoveredPeers = initialPeers
 	}
 
 	public func getLocalUserNameId() -> String {
@@ -105,12 +106,16 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 	}
 
 	public func listPeers() async throws -> [PeerBridgeModel] {
-		lock.withLock { peers }
+		lock.withLock { mergedAllPeers() }
+	}
+
+	public func listDiscoveredPeers() async throws -> [PeerBridgeModel] {
+		lock.withLock { resolvedDiscoveredPeers() }
 	}
 
 	public func observeDiscoveredPeers() -> AsyncStream<[PeerBridgeModel]> {
 		let subscriptionId = UUID()
-		let currentPeers = lock.withLock { peers }
+		let currentPeers = lock.withLock { resolvedDiscoveredPeers() }
 		return AsyncStream { continuation in
 			self.registerPeerContinuation(id: subscriptionId, continuation: continuation)
 			continuation.yield(currentPeers)
@@ -122,17 +127,16 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 
 	public func setPeerTrust(peerIdentifier: String, isTrusted: Bool) async throws {
 		try lock.withLock {
-			guard let matchingIndex = peers.firstIndex(where: { $0.id == peerIdentifier }) else {
+			if let storedIndex = storedPeers.firstIndex(where: { $0.id == peerIdentifier }) {
+				storedPeers[storedIndex] = withTrustFlag(storedPeers[storedIndex], isTrusted: isTrusted)
+				return
+			}
+
+			guard let discovered = discoveredPeers.first(where: { $0.id == peerIdentifier }) else {
 				throw CoreBridgeError.peerNotFound(peerIdentifier)
 			}
 
-			let existing = peers[matchingIndex]
-			peers[matchingIndex] = PeerBridgeModel(
-				id: existing.id,
-				displayAlias: existing.displayAlias,
-				fingerprintHex: existing.fingerprintHex,
-				isTrusted: isTrusted
-			)
+			storedPeers.append(withTrustFlag(discovered, isTrusted: isTrusted))
 		}
 		broadcastPeerSnapshot()
 	}
@@ -140,14 +144,8 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 	public func revokeCloudTrustSession() async throws {
 		lock.withLock {
 			revokeCloudTrustCallCount += 1
-			peers = peers.map { peer in
-				PeerBridgeModel(
-					id: peer.id,
-					displayAlias: peer.displayAlias,
-					fingerprintHex: peer.fingerprintHex,
-					isTrusted: false
-				)
-			}
+			storedPeers = storedPeers.map { withTrustFlag($0, isTrusted: false) }
+			discoveredPeers = discoveredPeers.map { withTrustFlag($0, isTrusted: false) }
 		}
 
 		broadcastPeerSnapshot()
@@ -156,24 +154,34 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 	public func addPeer(identifier: String, alias: String, fingerprintHex: String, isTrusted: Bool)
 		async throws
 	{
+		let updatedPeer = PeerBridgeModel(
+			id: identifier,
+			displayAlias: alias,
+			fingerprintHex: fingerprintHex,
+			isTrusted: isTrusted
+		)
+
 		lock.withLock {
-			peers.append(
-				PeerBridgeModel(
-					id: identifier,
-					displayAlias: alias,
-					fingerprintHex: fingerprintHex,
-					isTrusted: isTrusted
-				))
+			if let existingIndex = storedPeers.firstIndex(where: { $0.id == identifier }) {
+				storedPeers[existingIndex] = updatedPeer
+			} else {
+				storedPeers.append(updatedPeer)
+			}
 		}
+
 		broadcastPeerSnapshot()
 	}
 
 	public func removePeer(identifier: String) async throws -> Bool {
 		let removed = lock.withLock {
-			let initialCount = peers.count
-			peers.removeAll { $0.id == identifier }
-			return peers.count < initialCount
+			let storedCount = storedPeers.count
+			let discoveredCount = discoveredPeers.count
+			storedPeers.removeAll { $0.id == identifier }
+			discoveredPeers.removeAll { $0.id == identifier }
+
+			return storedPeers.count < storedCount || discoveredPeers.count < discoveredCount
 		}
+
 		broadcastPeerSnapshot()
 		return removed
 	}
@@ -187,14 +195,17 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 		if let sendDelay {
 			try? await Task.sleep(for: sendDelay)
 		}
+
 		let pendingError = lock.withLock { configuredSendError }
 		if let pendingError {
 			throw pendingError
 		}
-		let peerExists = lock.withLock { peers.contains(where: { $0.id == peerIdentifier }) }
+
+		let peerExists = lock.withLock { discoveredPeers.contains(where: { $0.id == peerIdentifier }) }
 		guard peerExists else {
 			throw CoreBridgeError.peerNotFound(peerIdentifier)
 		}
+
 		let totalBytes = items.reduce(Int64(0)) { $0 + $1.byteSize }
 		onProgress(TransferProgressUpdate(phase: .connecting))
 		onProgress(
@@ -306,7 +317,7 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 	}
 
 	public func emitPeerSnapshot(_ updatedPeers: [PeerBridgeModel]) {
-		lock.withLock { peers = updatedPeers }
+		lock.withLock { discoveredPeers = updatedPeers }
 		broadcastPeerSnapshot()
 	}
 
@@ -370,10 +381,38 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 
 	private func broadcastPeerSnapshot() {
 		let (snapshot, continuations) = lock.withLock {
-			(peers, Array(peerContinuations.values))
+			(resolvedDiscoveredPeers(), Array(peerContinuations.values))
 		}
 		for continuation in continuations {
 			continuation.yield(snapshot)
 		}
+	}
+
+	private func withTrustFlag(_ peer: PeerBridgeModel, isTrusted: Bool) -> PeerBridgeModel {
+		PeerBridgeModel(
+			id: peer.id,
+			displayAlias: peer.displayAlias,
+			fingerprintHex: peer.fingerprintHex,
+			isTrusted: isTrusted
+		)
+	}
+
+	private func resolvedDiscoveredPeers() -> [PeerBridgeModel] {
+		let storedById = Dictionary(
+			storedPeers.map { ($0.id, $0) },
+			uniquingKeysWith: { _, latest in latest }
+		)
+
+		return discoveredPeers.map { peer in
+			let isTrusted = storedById[peer.id]?.isTrusted ?? peer.isTrusted
+			return withTrustFlag(peer, isTrusted: isTrusted)
+		}
+	}
+
+	private func mergedAllPeers() -> [PeerBridgeModel] {
+		let resolvedDiscovered = resolvedDiscoveredPeers()
+		let discoveredIds = Set(resolvedDiscovered.map(\.id))
+		let offlineStored = storedPeers.filter { !discoveredIds.contains($0.id) }
+		return resolvedDiscovered + offlineStored
 	}
 }
