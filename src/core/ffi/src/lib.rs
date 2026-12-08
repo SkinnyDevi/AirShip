@@ -19,8 +19,9 @@ mod tests {
     use crate::controller::AirShipCoreController;
     use crate::data_models::{
         FfiAirShipError, FfiIncomingEventCallback, FfiIncomingPackageEvent,
-        FfiOutgoingPayloadSource, FfiOutgoingTransferItem, FfiTransferDecision,
-        FfiTransferProgressCallback, FfiTransferProgressPhase,
+        FfiOutgoingPayloadSource, FfiOutgoingTransferItem, FfiPayloadByteStream,
+        FfiPayloadByteStreamProvider, FfiTransferDecision, FfiTransferProgressCallback,
+        FfiTransferProgressPhase,
     };
 
     struct TestIncomingEventCallback {
@@ -257,6 +258,133 @@ mod tests {
                 .expect("lock")
                 .contains(&FfiTransferProgressPhase::Completed)
         );
+
+        receiver.stop_listening()?;
+        let _ = std::fs::remove_dir_all(&sender_storage);
+        let _ = std::fs::remove_dir_all(&receiver_storage);
+        Ok(())
+    }
+
+    struct TestFfiByteStream {
+        bytes: Vec<u8>,
+        offset: Mutex<usize>,
+    }
+
+    impl FfiPayloadByteStream for TestFfiByteStream {
+        fn read_chunk(&self, max_bytes: u64) -> Result<Vec<u8>, FfiAirShipError> {
+            let mut offset = self.offset.lock().expect("offset lock");
+            if *offset >= self.bytes.len() {
+                return Ok(Vec::new());
+            }
+            let chunk_len = max_bytes.min((self.bytes.len() - *offset) as u64) as usize;
+            let end = *offset + chunk_len;
+            let slice = self.bytes[*offset..end].to_vec();
+            *offset = end;
+            Ok(slice)
+        }
+    }
+
+    struct TestFfiByteStreamProvider {
+        payload: Vec<u8>,
+    }
+
+    impl FfiPayloadByteStreamProvider for TestFfiByteStreamProvider {
+        fn open_stream(&self) -> Result<Arc<dyn FfiPayloadByteStream>, FfiAirShipError> {
+            Ok(Arc::new(TestFfiByteStream {
+                bytes: self.payload.clone(),
+                offset: Mutex::new(0),
+            }))
+        }
+    }
+
+    #[test]
+    fn test_controller_stream_provider_and_raw_bytes_transfer() -> Result<(), FfiAirShipError> {
+        let sender_storage = unique_test_dir("ffi_stream_sender");
+        let receiver_storage = unique_test_dir("ffi_stream_receiver");
+        let receiver_downloads = receiver_storage.join("Received");
+
+        let sender = AirShipCoreController::new(
+            sender_storage.to_string_lossy().to_string(),
+            sender_storage
+                .join("Received")
+                .to_string_lossy()
+                .to_string(),
+            "Android Sender".to_string(),
+        )?;
+        let receiver = AirShipCoreController::new(
+            receiver_storage.to_string_lossy().to_string(),
+            receiver_downloads.to_string_lossy().to_string(),
+            "Android Receiver".to_string(),
+        )?;
+        assert!(!receiver.is_authenticated_session());
+        receiver.set_authenticated_session(true);
+        assert!(receiver.is_authenticated_session());
+
+        let (event_tx, event_rx) = mpsc::channel();
+        let port = receiver.start_listening(
+            "127.0.0.1".to_string(),
+            0,
+            Box::new(TestIncomingEventCallback { event_tx }),
+        )?;
+
+        let raw_bytes = b"inline-raw-bytes".to_vec();
+        let stream_bytes = vec![0x7Au8; 131_072];
+        let provider = Arc::new(TestFfiByteStreamProvider {
+            payload: stream_bytes.clone(),
+        });
+
+        let sender_clone = Arc::clone(&sender);
+        let raw_clone = raw_bytes.clone();
+        let send_handle = thread::spawn(move || {
+            sender_clone.send_package(
+                "127.0.0.1".to_string(),
+                port,
+                vec![
+                    FfiOutgoingTransferItem {
+                        id: "raw_1".to_string(),
+                        name: "raw.bin".to_string(),
+                        byte_size: raw_clone.len() as u64,
+                        mime_type: "application/octet-stream".to_string(),
+                        is_text_snippet: false,
+                        payload_source: FfiOutgoingPayloadSource::RawBytes { bytes: raw_clone },
+                    },
+                    FfiOutgoingTransferItem {
+                        id: "stream_1".to_string(),
+                        name: "streamed.bin".to_string(),
+                        byte_size: stream_bytes.len() as u64,
+                        mime_type: "application/octet-stream".to_string(),
+                        is_text_snippet: false,
+                        payload_source: FfiOutgoingPayloadSource::StreamProvider { provider },
+                    },
+                ],
+                Box::new(TestProgressCallback {
+                    phases: Arc::new(Mutex::new(Vec::new())),
+                }),
+            )
+        });
+
+        let offer = match event_rx.recv_timeout(Duration::from_secs(5)) {
+            Ok(FfiIncomingPackageEvent::OfferReceived { offer }) => offer,
+            other => panic!("Expected OfferReceived, got {other:?}"),
+        };
+        let downloaded = receiver.download_incoming_items(
+            offer.package_id,
+            vec!["raw_1".to_string(), "stream_1".to_string()],
+            Box::new(TestProgressCallback {
+                phases: Arc::new(Mutex::new(Vec::new())),
+            }),
+        )?;
+        assert_eq!(downloaded.len(), 2);
+        let raw_path = downloaded[0].saved_file_path.as_ref().expect("raw path");
+        let stream_path = downloaded[1].saved_file_path.as_ref().expect("stream path");
+        assert_eq!(std::fs::read(raw_path).expect("read raw"), raw_bytes);
+        assert_eq!(
+            std::fs::read(stream_path).expect("read stream"),
+            vec![0x7Au8; 131_072]
+        );
+
+        let send_result = send_handle.join().expect("sender thread should join");
+        assert_eq!(send_result, Ok(()));
 
         receiver.stop_listening()?;
         let _ = std::fs::remove_dir_all(&sender_storage);

@@ -1,12 +1,16 @@
 package com.airship.features.send
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -165,19 +169,60 @@ fun SendScreen(
         viewModel.startObservingPeers()
     }
 
-    SendScreenContent(
-        uiState = uiState,
-        activeTab = activeTab,
-        actions = attachmentActions,
-        onModeSelected = viewModel::updateSelectedMode,
-        onRemoveItem = viewModel::removeItem,
-        onSendPackage = {
-            if (uiState.nearbyPeers.isEmpty()) viewModel.refreshNearbyPeers()
-            isPeerSelectorVisible = true
+    AnimatedContent(
+        targetState = isPeerSelectorVisible,
+        transitionSpec = {
+            if (targetState) {
+                (slideInHorizontally { it } + fadeIn())
+                    .togetherWith(slideOutHorizontally { -it / 4 } + fadeOut())
+            } else {
+                (slideInHorizontally { -it / 4 } + fadeIn())
+                    .togetherWith(slideOutHorizontally { it } + fadeOut())
+            }
         },
-        onTabSelected = onTabSelected,
-        modifier = modifier
-    )
+        label = "sendToSelectRecipientNav"
+    ) { showingRecipientSelector ->
+        if (showingRecipientSelector) {
+            SelectRecipientScreen(
+                stagedItems = uiState.stagedItems,
+                nearbyPeers = uiState.nearbyPeers,
+                transferStatus = uiState.transferStatus,
+                transferProgress = uiState.transferProgress,
+                isRefreshingPeers = uiState.isRefreshingPeers,
+                onRefreshPeers = viewModel::refreshNearbyPeers,
+                onSelectPeer = viewModel::dispatchPackage,
+                onCancelTransfer = viewModel::cancelActiveTransfer,
+                onDismissError = viewModel::dismissTransferError,
+                onCompleteDone = {
+                    viewModel.finishCompletedTransfer()
+                    isPeerSelectorVisible = false
+                },
+                onBack = {
+                    if (uiState.transferStatus == SendTransferStatus.Sending) {
+                        viewModel.cancelActiveTransfer()
+                    } else {
+                        viewModel.dismissTransferError()
+                    }
+                    isPeerSelectorVisible = false
+                },
+                modifier = modifier
+            )
+        } else {
+            SendScreenContent(
+                uiState = uiState,
+                activeTab = activeTab,
+                actions = attachmentActions,
+                onModeSelected = viewModel::updateSelectedMode,
+                onRemoveItem = viewModel::removeItem,
+                onSendPackage = {
+                    if (uiState.nearbyPeers.isEmpty()) viewModel.refreshNearbyPeers()
+                    isPeerSelectorVisible = true
+                },
+                onTabSelected = onTabSelected,
+                modifier = modifier
+            )
+        }
+    }
 
     if (isTextSheetVisible) {
         SendTextAttachmentSheet(
@@ -185,24 +230,6 @@ fun SendScreen(
             onSubmitText = { submittedText ->
                 viewModel.addTextSnippet(submittedText)
                 isTextSheetVisible = false
-            }
-        )
-    }
-
-    if (isPeerSelectorVisible) {
-        SendPeerSelectorSheet(
-            nearbyPeers = uiState.nearbyPeers,
-            transferStatus = uiState.transferStatus,
-            isRefreshingPeers = uiState.isRefreshingPeers,
-            onRefreshPeers = viewModel::refreshNearbyPeers,
-            onSelectPeer = viewModel::dispatchPackage,
-            onCompleteDone = {
-                viewModel.finishCompletedTransfer()
-                isPeerSelectorVisible = false
-            },
-            onDismiss = {
-                viewModel.dismissTransferError()
-                isPeerSelectorVisible = false
             }
         )
     }

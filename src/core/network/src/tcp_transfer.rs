@@ -10,9 +10,12 @@ use std::time::Duration;
 use airship_domain::manifest::PackageManifest;
 use airship_domain::peer_entity::PeerEntity;
 use airship_primitives::bytebuffer::ByteBuffer;
-use airship_primitives::cryptohash::{compute_bytes_sha256_hex, compute_file_sha256_hex};
+use airship_primitives::cryptohash::{
+    compute_bytes_sha256_hex, compute_file_sha256_hex, encode_lowercase_hex,
+};
 use airship_primitives::errors::AirShipError;
 
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::constants::{STREAM_IO_TIMEOUT_SECONDS, TRANSFER_CHUNK_BYTE_SIZE};
@@ -21,8 +24,8 @@ use crate::tcp_connection::{
     PollFrameOutcome, configure_stream_timeouts, poll_next_frame, send_error_frame_ignoring_io,
 };
 use crate::transfer_models::{
-    NoopProgressListener, OutgoingPayloadSource, OutgoingTransferItem, TransferProgressListener,
-    TransferProgressPhase, TransferSenderIdentity,
+    NoopProgressListener, OutgoingPayloadSource, OutgoingTransferItem, PayloadByteStreamProvider,
+    TransferProgressListener, TransferProgressPhase, TransferSenderIdentity,
 };
 use crate::wire_messages::{
     WIRE_CANCELLED_BY_SENDER_MESSAGE, WireItemCompletePayload, WireItemHeaderPayload,
@@ -55,6 +58,24 @@ fn measure_file_and_sha256(file_path: &Path) -> Result<(u64, String), AirShipErr
     Ok((metadata.len(), sha256_hex))
 }
 
+fn measure_stream_and_sha256(
+    provider: &dyn PayloadByteStreamProvider,
+) -> Result<(u64, String), AirShipError> {
+    let mut byte_stream = provider.open_stream()?;
+    let mut hasher = Sha256::new();
+    let mut total_bytes: u64 = 0;
+
+    loop {
+        let chunk = byte_stream.read_chunk(TRANSFER_CHUNK_BYTE_SIZE)?;
+        if chunk.is_empty() {
+            return Ok((total_bytes, encode_lowercase_hex(&hasher.finalize())));
+        }
+
+        hasher.update(&chunk);
+        total_bytes = total_bytes.saturating_add(chunk.len() as u64);
+    }
+}
+
 fn build_wire_item(item: &OutgoingTransferItem) -> Result<(WireManifestItem, u64), AirShipError> {
     let (byte_size, is_text_snippet, sha256_hex) = match &item.payload_source {
         OutgoingPayloadSource::FilePath(file_path) => {
@@ -74,6 +95,10 @@ fn build_wire_item(item: &OutgoingTransferItem) -> Result<(WireManifestItem, u64
             item.is_text_snippet,
             compute_bytes_sha256_hex(raw_bytes),
         ),
+        OutgoingPayloadSource::StreamProvider(provider) => {
+            let (measured_size, digest) = measure_stream_and_sha256(provider.as_ref())?;
+            (measured_size, item.is_text_snippet, digest)
+        }
     };
 
     let wire_item = WireManifestItem {
@@ -215,6 +240,34 @@ fn stream_file_chunks(
     }
 }
 
+fn stream_provider_chunks(
+    stream: &mut TcpStream,
+    provider: &dyn PayloadByteStreamProvider,
+    initial_sent_bytes: u64,
+    total_bytes: u64,
+    cancel_flag: &AtomicBool,
+    progress_listener: &dyn TransferProgressListener,
+) -> Result<u64, AirShipError> {
+    let mut byte_stream = provider.open_stream()?;
+    let mut cumulative_sent = initial_sent_bytes;
+
+    loop {
+        abort_if_cancelled(stream, cancel_flag)?;
+        let chunk = byte_stream.read_chunk(TRANSFER_CHUNK_BYTE_SIZE)?;
+        if chunk.is_empty() {
+            return Ok(cumulative_sent);
+        }
+
+        write_chunk_and_notify(
+            stream,
+            &chunk,
+            &mut cumulative_sent,
+            total_bytes,
+            progress_listener,
+        )?;
+    }
+}
+
 fn stream_single_item(
     stream: &mut TcpStream,
     item: &OutgoingTransferItem,
@@ -249,6 +302,14 @@ fn stream_single_item(
         OutgoingPayloadSource::RawBytes(raw_bytes) => stream_memory_chunks(
             stream,
             raw_bytes,
+            initial_sent_bytes,
+            context.total_bytes,
+            context.cancel_flag,
+            context.progress_listener,
+        )?,
+        OutgoingPayloadSource::StreamProvider(provider) => stream_provider_chunks(
+            stream,
+            provider.as_ref(),
             initial_sent_bytes,
             context.total_bytes,
             context.cancel_flag,

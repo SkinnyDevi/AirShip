@@ -12,36 +12,45 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.airship.corebridge.AirShipCoreBridge
-import com.airship.corebridge.LiveAirShipCoreBridge
+import com.airship.corebridge.rustcore.RustAirShipCoreBridge
 import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AirShipTheme
 import com.airship.designsystem.AppNavigationTab
+import com.airship.designsystem.ResolvedAppearanceScheme
 import com.airship.designsystem.TransferModeOption
+import com.airship.designsystem.resolveAppearanceScheme
 import com.airship.features.home.HomeViewModel
 import com.airship.features.receive.ReceiveScreen
 import com.airship.features.receive.ReceiveScreenStatus
 import com.airship.features.receive.ReceiveViewModel
 import com.airship.features.send.SendScreen
 import com.airship.features.send.SendViewModel
+import com.airship.features.settings.AndroidPermissionInspector
 import com.airship.features.settings.SettingsScreen
 import com.airship.features.settings.SettingsViewModel
+import com.airship.features.settings.SharedPreferencesAppearanceStore
+import com.airship.features.settings.SharedPreferencesUserAccountStore
+import com.airship.features.settings.formattedAppVersionDescription
 import com.airship.features.trustlist.TrustListScreen
 import com.airship.features.trustlist.TrustListViewModel
+import com.skdvcsm.airship.R
 import kotlinx.coroutines.launch
 
 @Composable
@@ -144,7 +153,7 @@ private fun AirShipRootContent(
     trustListViewModel: TrustListViewModel,
     settingsViewModel: SettingsViewModel
 ) {
-    var activeTab by remember { mutableStateOf(AppNavigationTab.Transfer) }
+    var activeTab by rememberSaveable { mutableStateOf(AppNavigationTab.Transfer) }
     val homeUiState by homeViewModel.uiState.collectAsState()
     val receiveUiState by receiveViewModel.uiState.collectAsState()
 
@@ -190,18 +199,58 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
 
-        val coreBridge = LiveAirShipCoreBridge(applicationContext)
+        val coreBridge = RustAirShipCoreBridge(applicationContext)
+        val userAccountStore = SharedPreferencesUserAccountStore(applicationContext)
         activeBridge = coreBridge
-        lifecycleScope.launch { coreBridge.startBroadcasting() }
 
         val homeViewModel = HomeViewModel(coreBridge)
         val sendViewModel = SendViewModel(coreBridge)
         val receiveViewModel = ReceiveViewModel(coreBridge)
         val trustListViewModel = TrustListViewModel(coreBridge)
-        val settingsViewModel = SettingsViewModel(coreBridge)
+        val settingsViewModel = SettingsViewModel(
+            coreBridge = coreBridge,
+            appearanceStore = SharedPreferencesAppearanceStore(applicationContext),
+            userAccountStore = userAccountStore,
+            permissionInspector = AndroidPermissionInspector(applicationContext),
+            appVersionDescription = formattedAppVersionDescription(
+                shortVersion = getString(R.string.app_version_name),
+                buildIdentifier = getString(R.string.app_build_hash)
+            ),
+            onLocalIdentityChanged = {
+                homeViewModel.refreshIdentity()
+                receiveViewModel.refreshLocalIdentity()
+                trustListViewModel.loadPeers()
+            }
+        )
+
+        lifecycleScope.launch {
+            val savedProfile = userAccountStore.loadProfile(coreBridge.getLocalDisplayAlias())
+            if (savedProfile.username.isNotBlank() && savedProfile.username != coreBridge.getLocalDisplayAlias()) {
+                coreBridge.updateLocalAlias(savedProfile.username)
+            }
+            if (savedProfile.avatarEmoji.isNotBlank() && savedProfile.avatarEmoji != coreBridge.getLocalAvatarEmoji()) {
+                coreBridge.updateLocalAvatarEmoji(savedProfile.avatarEmoji)
+            }
+            homeViewModel.refreshIdentity()
+            receiveViewModel.refreshLocalIdentity()
+            coreBridge.startBroadcasting()
+        }
 
         setContent {
-            AirShipTheme {
+            val settingsUiState by settingsViewModel.uiState.collectAsState()
+            val resolvedScheme = resolveAppearanceScheme(
+                mode = settingsUiState.appearanceMode,
+                isSystemInDarkTheme = isSystemInDarkTheme()
+            )
+            SideEffect {
+                val barStyle = if (resolvedScheme == ResolvedAppearanceScheme.Light) {
+                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.dark(Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+            }
+            AirShipTheme(appearanceMode = settingsUiState.appearanceMode) {
                 AirShipRootContent(
                     homeViewModel = homeViewModel,
                     sendViewModel = sendViewModel,
@@ -211,6 +260,12 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val bridge = activeBridge ?: return
+        lifecycleScope.launch { bridge.handleAppForegrounded() }
     }
 
     override fun onDestroy() {

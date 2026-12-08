@@ -1,9 +1,10 @@
-package com.airship.corebridge
+package com.airship.corebridge.nativelegacy
 
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
+import com.airship.corebridge.PeerBridgeModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,7 +25,8 @@ internal class NsdPeerDiscovery(
     context: Context,
     private val localPeerId: String,
     private val localAlias: String,
-    private val localFingerprint: String
+    private val localFingerprint: String,
+    private val onTransportFailure: (reason: String, isRecoverable: Boolean) -> Unit = { _, _ -> }
 ) {
     private val nsdManager = context.getSystemService(Context.NSD_SERVICE) as NsdManager
     private val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
@@ -81,18 +83,20 @@ internal class NsdPeerDiscovery(
         unregisterLocalService()
         val serviceInfo = NsdServiceInfo().apply {
             serviceName = localPeerId
-            serviceType = AirShipProtocolConstants.ServiceType
+            serviceType = NativeWireProtocolConstants.ServiceType
             port = listeningPort
-            setAttribute(AirShipProtocolConstants.TxtPeerIdKey, localPeerId)
-            setAttribute(AirShipProtocolConstants.TxtAliasKey, localAlias)
-            setAttribute(AirShipProtocolConstants.TxtFingerprintKey, localFingerprint)
-            setAttribute(AirShipProtocolConstants.TxtVersionKey, AirShipProtocolConstants.ProtocolVersion)
+            setAttribute(NativeWireProtocolConstants.TxtPeerIdKey, localPeerId)
+            setAttribute(NativeWireProtocolConstants.TxtAliasKey, localAlias)
+            setAttribute(NativeWireProtocolConstants.TxtFingerprintKey, localFingerprint)
+            setAttribute(NativeWireProtocolConstants.TxtVersionKey, NativeWireProtocolConstants.ProtocolVersion)
         }
         val listener = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(info: NsdServiceInfo) {
                 registeredServiceName = info.serviceName
             }
-            override fun onRegistrationFailed(info: NsdServiceInfo, errorCode: Int) = Unit
+            override fun onRegistrationFailed(info: NsdServiceInfo, errorCode: Int) {
+                onTransportFailure("NSD registration failed (code $errorCode)", true)
+            }
             override fun onServiceUnregistered(info: NsdServiceInfo) = Unit
             override fun onUnregistrationFailed(info: NsdServiceInfo, errorCode: Int) = Unit
         }
@@ -115,13 +119,14 @@ internal class NsdPeerDiscovery(
             override fun onDiscoveryStopped(serviceType: String) = Unit
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
                 stopDiscoveryOnly()
+                onTransportFailure("NSD discovery failed (code $errorCode)", true)
             }
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
         }
         discoveryListener = listener
         runCatching {
             nsdManager.discoverServices(
-                AirShipProtocolConstants.ServiceType,
+                NativeWireProtocolConstants.ServiceType,
                 NsdManager.PROTOCOL_DNS_SD,
                 listener
             )
@@ -151,10 +156,10 @@ internal class NsdPeerDiscovery(
     @Suppress("DEPRECATION")
     private fun upsertResolvedPeer(resolved: NsdServiceInfo) {
         val hostAddress = resolved.host?.hostAddress ?: return
-        val peerId = resolved.readTxtAttribute(AirShipProtocolConstants.TxtPeerIdKey) ?: resolved.serviceName
+        val peerId = resolved.readTxtAttribute(NativeWireProtocolConstants.TxtPeerIdKey) ?: resolved.serviceName
         if (peerId == localPeerId) return
-        val displayAlias = resolved.readTxtAttribute(AirShipProtocolConstants.TxtAliasKey) ?: peerId
-        val fingerprint = resolved.readTxtAttribute(AirShipProtocolConstants.TxtFingerprintKey).orEmpty()
+        val displayAlias = resolved.readTxtAttribute(NativeWireProtocolConstants.TxtAliasKey) ?: peerId
+        val fingerprint = resolved.readTxtAttribute(NativeWireProtocolConstants.TxtFingerprintKey).orEmpty()
         val peerRecord = DiscoveredLanPeer(
             peer = PeerBridgeModel(peerId, displayAlias, fingerprint, isTrusted = false),
             hostAddress = hostAddress,

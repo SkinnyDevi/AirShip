@@ -1,38 +1,39 @@
 use std::fmt::{Display, Formatter, Result as FmtResult};
+use std::sync::Arc;
 
 use airship_primitives::errors::AirShipError;
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Error)]
 pub enum FfiAirShipError {
-    InitializationFailed { message: String },
+    InitializationFailed { detail: String },
     PeerNotFound { peer_identifier: String },
     TransferRejected { reason: String },
-    NetworkUnavailable { message: String },
-    TransferFailed { message: String },
+    NetworkUnavailable { detail: String },
+    TransferFailed { detail: String },
     TransferCancelled,
     ChecksumMismatch { item_name: String },
-    InvalidPayload { message: String },
+    InvalidPayload { detail: String },
 }
 
 impl Display for FfiAirShipError {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> FmtResult {
         match self {
-            Self::InitializationFailed { message } => {
-                write!(formatter, "Failed to initialize shared core: {message}")
+            Self::InitializationFailed { detail } => {
+                write!(formatter, "Failed to initialize shared core: {detail}")
             }
             Self::PeerNotFound { peer_identifier } => {
                 write!(formatter, "Peer not found: {peer_identifier}")
             }
             Self::TransferRejected { reason } => write!(formatter, "Transfer rejected: {reason}"),
-            Self::NetworkUnavailable { message } => {
-                write!(formatter, "Local network interface unavailable: {message}")
+            Self::NetworkUnavailable { detail } => {
+                write!(formatter, "Local network interface unavailable: {detail}")
             }
-            Self::TransferFailed { message } => write!(formatter, "Transfer failed: {message}"),
+            Self::TransferFailed { detail } => write!(formatter, "Transfer failed: {detail}"),
             Self::TransferCancelled => write!(formatter, "Transfer cancelled"),
             Self::ChecksumMismatch { item_name } => {
                 write!(formatter, "Integrity check failed for {item_name}")
             }
-            Self::InvalidPayload { message } => write!(formatter, "Invalid payload: {message}"),
+            Self::InvalidPayload { detail } => write!(formatter, "Invalid payload: {detail}"),
         }
     }
 }
@@ -43,27 +44,31 @@ impl From<AirShipError> for FfiAirShipError {
     fn from(error: AirShipError) -> Self {
         match error {
             AirShipError::EmptyPayload => Self::InvalidPayload {
-                message: "Payload cannot be empty".to_string(),
+                detail: "Payload cannot be empty".to_string(),
             },
             AirShipError::InvalidChunkIndex { .. } => Self::InvalidPayload {
-                message: error.to_string(),
+                detail: error.to_string(),
             },
             AirShipError::InvalidFingerprintLength { .. }
             | AirShipError::InvalidPublicKeyLength { .. }
             | AirShipError::InvalidIdentifier { .. }
             | AirShipError::InvalidPayload { .. } => Self::InvalidPayload {
-                message: error.to_string(),
+                detail: error.to_string(),
             },
             AirShipError::PeerNotFound { peer_identifier } => {
                 Self::PeerNotFound { peer_identifier }
             }
-            AirShipError::StorageFailure { message } => Self::InitializationFailed { message },
+            AirShipError::StorageFailure { message } => {
+                Self::InitializationFailed { detail: message }
+            }
             AirShipError::NetworkFailure { message }
-            | AirShipError::TlsHandshakeFailed { message } => Self::NetworkUnavailable { message },
+            | AirShipError::TlsHandshakeFailed { message } => {
+                Self::NetworkUnavailable { detail: message }
+            }
             AirShipError::TransferRejected { reason } => Self::TransferRejected { reason },
             AirShipError::TransferCancelled => Self::TransferCancelled,
             AirShipError::ChecksumMismatch { item_name } => Self::ChecksumMismatch { item_name },
-            AirShipError::TransferFailed { message } => Self::TransferFailed { message },
+            AirShipError::TransferFailed { message } => Self::TransferFailed { detail: message },
         }
     }
 }
@@ -86,13 +91,33 @@ pub struct FfiPeerInfo {
     pub is_trusted: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum FfiOutgoingPayloadSource {
-    FilePath { path: String },
-    TextContent { text: String },
+#[uniffi::export(with_foreign)]
+pub trait FfiPayloadByteStream: Send + Sync {
+    fn read_chunk(&self, max_bytes: u64) -> Result<Vec<u8>, FfiAirShipError>;
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[uniffi::export(with_foreign)]
+pub trait FfiPayloadByteStreamProvider: Send + Sync {
+    fn open_stream(&self) -> Result<Arc<dyn FfiPayloadByteStream>, FfiAirShipError>;
+}
+
+#[derive(Clone, uniffi::Enum)]
+pub enum FfiOutgoingPayloadSource {
+    FilePath {
+        path: String,
+    },
+    TextContent {
+        text: String,
+    },
+    RawBytes {
+        bytes: Vec<u8>,
+    },
+    StreamProvider {
+        provider: Arc<dyn FfiPayloadByteStreamProvider>,
+    },
+}
+
+#[derive(Clone, uniffi::Record)]
 pub struct FfiOutgoingTransferItem {
     pub id: String,
     pub name: String,

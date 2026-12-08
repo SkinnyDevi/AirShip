@@ -1,0 +1,65 @@
+package com.airship.corebridge
+
+import kotlinx.coroutines.flow.Flow
+
+// -----------------------------------------------------------------------------
+// 1. Core Bridge Interface (DIP)
+// -----------------------------------------------------------------------------
+
+interface AirShipCoreBridge {
+    fun getLocalUserNameId(): String
+    fun getLocalDisplayAlias(): String
+    fun getLocalAvatarEmoji(): String = TransferProtocolConstants.DefaultAvatarEmoji
+    fun getLocalFingerprint(): String
+    fun getNetworkStatusDescription(): String = getNetworkState().statusDescription
+    fun getNetworkState(): NetworkInterfaceState
+    fun observeNetworkState(): Flow<NetworkInterfaceState>
+    fun observeNetworkStatus(): Flow<NetworkInterfaceState> = observeNetworkState()
+    suspend fun startBroadcasting(): BridgeResult<Unit>
+    suspend fun stopBroadcasting(): BridgeResult<Unit>
+    suspend fun refreshDiscovery(): BridgeResult<Unit>
+    suspend fun recoverNetworkInterface(): BridgeResult<Unit>
+    suspend fun handleAppForegrounded(): BridgeResult<Unit>
+    fun observePeers(): Flow<List<PeerBridgeModel>>
+    fun observeIncomingPackages(): Flow<IncomingPackageBridgeModel>
+    fun observeIncomingPackageEvents(): Flow<IncomingPackageEvent>
+    suspend fun listPeers(): BridgeResult<List<PeerBridgeModel>>
+    suspend fun setPeerTrust(peerIdentifier: String, isTrusted: Boolean): BridgeResult<Unit>
+    suspend fun addPeer(
+        identifier: String,
+        alias: String,
+        fingerprintHex: String,
+        isTrusted: Boolean,
+        avatarEmoji: String = TransferProtocolConstants.DefaultAvatarEmoji
+    ): BridgeResult<Unit>
+    suspend fun removePeer(identifier: String): BridgeResult<Boolean>
+    suspend fun updateLocalAlias(updatedAlias: String): BridgeResult<Unit> =
+        updateLocalDeviceAlias(updatedAlias)
+    suspend fun updateLocalDeviceAlias(newAlias: String): BridgeResult<Unit>
+    suspend fun updateLocalAvatarEmoji(updatedEmoji: String): BridgeResult<Unit> =
+        BridgeResult.Success(Unit)
+    suspend fun resetLocalIdentity(): BridgeResult<String>
+    suspend fun sendPackage(
+        targetPeerId: String,
+        items: List<OutgoingAttachmentBridgeModel>,
+        onProgress: (TransferProgressUpdate) -> Unit = {}
+    ): BridgeResult<Unit>
+    suspend fun cancelOutgoingTransfer(): BridgeResult<Unit>
+    suspend fun acceptIncomingPackage(
+        packageId: String,
+        itemIds: List<String>,
+        onProgress: (TransferProgressUpdate) -> Unit = {}
+    ): BridgeResult<List<IncomingItemBridgeModel>>
+    suspend fun downloadIncomingItems(
+        packageId: String,
+        itemIds: List<String>,
+        onProgress: (TransferProgressUpdate) -> Unit = {}
+    ): BridgeResult<List<IncomingItemBridgeModel>> =
+        acceptIncomingPackage(packageId, itemIds, onProgress)
+    suspend fun finishIncomingPackage(packageId: String): BridgeResult<Unit> =
+        BridgeResult.Success(Unit)
+    suspend fun rejectIncomingPackage(packageId: String, reason: String): BridgeResult<Unit> =
+        declineIncomingPackage(packageId)
+    suspend fun declineIncomingPackage(packageId: String): BridgeResult<Unit>
+}
+

@@ -4,13 +4,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.airship.corebridge.AirShipCoreBridge
 import com.airship.corebridge.BridgeResult
+import com.airship.corebridge.IncomingItemBridgeModel
 import com.airship.corebridge.IncomingPackageBridgeModel
+import com.airship.corebridge.IncomingPackageEvent
 import com.airship.corebridge.PeerBridgeModel
+import com.airship.corebridge.TransferCancellationConstants
+import com.airship.corebridge.TransferProgressUpdate
 import com.airship.designsystem.TransferModeOption
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 data class ReceivedItem(
@@ -34,12 +39,15 @@ data class ReceiveUiState(
     val screenStatus: ReceiveScreenStatus = ReceiveScreenStatus.Waiting,
     val selectedMode: TransferModeOption = TransferModeOption.Receive,
     val localUserNameId: String = "",
+    val localDisplayAlias: String = "",
     val nearbyPeers: List<PeerBridgeModel> = emptyList(),
     val isRefreshingPeers: Boolean = false,
     val activePackageId: String? = null,
     val senderAlias: String? = null,
     val savedItems: List<ReceivedItem> = emptyList(),
-    val errorMessage: String? = null
+    val downloadProgress: TransferProgressUpdate? = null,
+    val errorMessage: String? = null,
+    val cancellationAlertMessage: String? = null
 )
 
 class ReceiveViewModel(
@@ -47,7 +55,10 @@ class ReceiveViewModel(
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
-        ReceiveUiState(localUserNameId = coreBridge.getLocalUserNameId())
+        ReceiveUiState(
+            localUserNameId = coreBridge.getLocalUserNameId(),
+            localDisplayAlias = coreBridge.getLocalDisplayAlias()
+        )
     )
     val uiState: StateFlow<ReceiveUiState> = _uiState.asStateFlow()
 
@@ -58,25 +69,38 @@ class ReceiveViewModel(
         isObserving = true
         viewModelScope.launch {
             coreBridge.observePeers().collect { discoveredPeers ->
-                _uiState.update { it.copy(nearbyPeers = discoveredPeers) }
+                _uiState.update { it.copy(nearbyPeers = discoveredPeers.filter { peer -> peer.isNearby }) }
             }
         }
         viewModelScope.launch {
-            coreBridge.observeIncomingPackages().collect { incomingOffer ->
-                handleIncomingOffer(incomingOffer)
+            coreBridge.observeIncomingPackageEvents().collect { incomingEvent ->
+                handleIncomingPackageEvent(incomingEvent)
             }
+        }
+    }
+
+    fun refreshLocalIdentity() {
+        _uiState.update {
+            it.copy(
+                localUserNameId = coreBridge.getLocalUserNameId(),
+                localDisplayAlias = coreBridge.getLocalDisplayAlias()
+            )
         }
     }
 
     fun refreshNearbyPeers() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isRefreshingPeers = true, errorMessage = null) }
+            val startedAtMillis = System.currentTimeMillis()
+            _uiState.update { it.copy(isRefreshingPeers = true) }
             coreBridge.refreshDiscovery()
-            val refreshedPeers = when (val result = coreBridge.listPeers()) {
-                is BridgeResult.Success -> result.value
+            val elapsedMillis = System.currentTimeMillis() - startedAtMillis
+            val remainingMillis = (1_000L - elapsedMillis).coerceAtLeast(0L)
+            if (remainingMillis > 0L) delay(remainingMillis)
+            val peers = when (val result = coreBridge.listPeers()) {
+                is BridgeResult.Success -> result.value.filter { peer -> peer.isNearby }
                 is BridgeResult.Failure -> _uiState.value.nearbyPeers
             }
-            _uiState.update { it.copy(nearbyPeers = refreshedPeers, isRefreshingPeers = false) }
+            _uiState.update { it.copy(nearbyPeers = peers, isRefreshingPeers = false) }
         }
     }
 
@@ -96,7 +120,7 @@ class ReceiveViewModel(
             markItemDownloadedLocally(currentStatus.items, identifier)
             return
         }
-        downloadViaBridge(activePackageId, listOf(identifier))
+        downloadViaBridge(activePackageId, currentStatus.items, listOf(identifier))
     }
 
     fun downloadAllItems() {
@@ -107,27 +131,68 @@ class ReceiveViewModel(
             _uiState.update { it.copy(screenStatus = ReceiveScreenStatus.Completed) }
             return
         }
-        downloadViaBridge(activePackageId, currentStatus.items.map { it.identifier })
+        val remainingIds = currentStatus.items.filterNot { it.isDownloaded }.map { it.identifier }
+        if (remainingIds.isEmpty()) {
+            finishActivePackageAndComplete(activePackageId, currentStatus.items)
+            return
+        }
+        downloadViaBridge(activePackageId, currentStatus.items, remainingIds)
     }
 
     fun declineIncomingPackage() {
         val activePackageId = _uiState.value.activePackageId
         viewModelScope.launch {
             if (activePackageId != null) {
-                coreBridge.declineIncomingPackage(activePackageId)
+                coreBridge.rejectIncomingPackage(activePackageId, "Declined by user")
             }
-            resetToWaiting()
+            clearPackageState()
         }
     }
 
     fun resetToWaiting() {
+        val activePackageId = _uiState.value.activePackageId
+        if (activePackageId != null) {
+            viewModelScope.launch { coreBridge.finishIncomingPackage(activePackageId) }
+        }
+        clearPackageState()
+    }
+
+    private fun clearPackageState() {
         _uiState.update {
             it.copy(
                 screenStatus = ReceiveScreenStatus.Waiting,
                 activePackageId = null,
                 senderAlias = null,
                 savedItems = emptyList(),
+                downloadProgress = null,
                 errorMessage = null
+            )
+        }
+    }
+
+    fun dismissCancellationAlert() {
+        _uiState.update { it.copy(cancellationAlertMessage = null) }
+    }
+
+    private fun handleIncomingPackageEvent(event: IncomingPackageEvent) {
+        when (event) {
+            is IncomingPackageEvent.OfferReceived -> handleIncomingOffer(event.offer)
+            is IncomingPackageEvent.CancelledBySender -> handleSenderCancellation(event.packageId)
+        }
+    }
+
+    private fun handleSenderCancellation(packageId: String) {
+        val currentState = _uiState.value
+        if (currentState.activePackageId != packageId) return
+        if (currentState.screenStatus is ReceiveScreenStatus.Completed) return
+        _uiState.update {
+            it.copy(
+                screenStatus = ReceiveScreenStatus.Waiting,
+                activePackageId = null,
+                senderAlias = null,
+                savedItems = emptyList(),
+                errorMessage = null,
+                cancellationAlertMessage = TransferCancellationConstants.ReceiverCancelledBySenderAlert
             )
         }
     }
@@ -147,7 +212,8 @@ class ReceiveViewModel(
                 screenStatus = ReceiveScreenStatus.PackageReceived(mappedItems),
                 activePackageId = offer.packageId,
                 senderAlias = offer.senderAlias,
-                errorMessage = null
+                errorMessage = null,
+                cancellationAlertMessage = null
             )
         }
     }
@@ -159,40 +225,78 @@ class ReceiveViewModel(
         _uiState.update { it.copy(screenStatus = ReceiveScreenStatus.PackageReceived(updatedItems)) }
     }
 
-    private fun downloadViaBridge(packageId: String, itemIds: List<String>) {
+    private fun downloadViaBridge(
+        packageId: String,
+        currentItems: List<ReceivedItem>,
+        itemIds: List<String>
+    ) {
         viewModelScope.launch {
-            _uiState.update { it.copy(screenStatus = ReceiveScreenStatus.Downloading, errorMessage = null) }
-            when (val result = coreBridge.acceptIncomingPackage(packageId, itemIds)) {
-                is BridgeResult.Success -> {
-                    val saved = result.value.map { item ->
-                        ReceivedItem(
-                            identifier = item.identifier,
-                            name = item.name,
-                            byteSize = item.byteSize,
-                            isTextSnippet = item.isTextSnippet,
-                            textContent = item.textContent,
-                            savedFilePath = item.savedFilePath,
-                            isDownloaded = true
-                        )
-                    }
-                    _uiState.update {
-                        it.copy(
-                            screenStatus = ReceiveScreenStatus.Completed,
-                            savedItems = saved,
-                            activePackageId = null
-                        )
-                    }
-                }
-                is BridgeResult.Failure -> {
-                    _uiState.update {
-                        it.copy(
-                            screenStatus = ReceiveScreenStatus.Waiting,
-                            activePackageId = null,
-                            errorMessage = result.message
-                        )
-                    }
+            _uiState.update {
+                it.copy(
+                    screenStatus = ReceiveScreenStatus.Downloading,
+                    downloadProgress = null,
+                    errorMessage = null
+                )
+            }
+            val result = coreBridge.downloadIncomingItems(packageId, itemIds) { progressUpdate ->
+                _uiState.update { it.copy(downloadProgress = progressUpdate) }
+            }
+            when (result) {
+                is BridgeResult.Success -> applyDownloadedBatch(packageId, currentItems, result.value)
+                is BridgeResult.Failure -> _uiState.update {
+                    it.copy(
+                        screenStatus = ReceiveScreenStatus.Waiting,
+                        activePackageId = null,
+                        downloadProgress = null,
+                        errorMessage = result.message
+                    )
                 }
             }
+        }
+    }
+
+    private fun applyDownloadedBatch(
+        packageId: String,
+        currentItems: List<ReceivedItem>,
+        downloadedModels: List<IncomingItemBridgeModel>
+    ) {
+        val downloadedById = downloadedModels.associateBy { it.identifier }
+        val updatedItems = currentItems.map { existing ->
+            val downloaded = downloadedById[existing.identifier] ?: return@map existing
+            existing.copy(
+                byteSize = downloaded.byteSize,
+                isTextSnippet = downloaded.isTextSnippet,
+                textContent = downloaded.textContent ?: existing.textContent,
+                savedFilePath = downloaded.savedFilePath ?: existing.savedFilePath,
+                isDownloaded = true
+            )
+        }
+        val allDownloaded = updatedItems.all { it.isDownloaded }
+        if (allDownloaded) {
+            finishActivePackageAndComplete(packageId, updatedItems)
+            return
+        }
+        _uiState.update {
+            it.copy(
+                screenStatus = ReceiveScreenStatus.PackageReceived(updatedItems),
+                savedItems = updatedItems.filter { item -> item.isDownloaded },
+                downloadProgress = null
+            )
+        }
+    }
+
+    private fun finishActivePackageAndComplete(
+        packageId: String,
+        completedItems: List<ReceivedItem>
+    ) {
+        viewModelScope.launch { coreBridge.finishIncomingPackage(packageId) }
+        _uiState.update {
+            it.copy(
+                screenStatus = ReceiveScreenStatus.Completed,
+                savedItems = completedItems,
+                activePackageId = null,
+                downloadProgress = null
+            )
         }
     }
 }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -20,10 +21,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,10 +38,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -73,15 +79,16 @@ private fun appendClipboardText(currentDraft: String, clipboardText: String?): S
 @Composable
 private fun TextSheetHeader(onCancel: () -> Unit) {
     Box(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = "Cancel",
-            color = AirShipColors.TextSecondary,
-            fontSize = 15.sp,
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .clickable(onClick = onCancel)
-                .padding(vertical = 4.dp)
-        )
+        TextButton(
+            onClick = onCancel,
+            modifier = Modifier.align(Alignment.CenterStart)
+        ) {
+            Text(
+                text = "Cancel",
+                color = AirShipColors.TextSecondary,
+                fontSize = 15.sp
+            )
+        }
         Text(
             text = "Add Text",
             color = AirShipColors.TextPrimary,
@@ -123,29 +130,21 @@ private fun TextEditorCard(
 
 @Composable
 private fun PasteClipboardButton(onPaste: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .airShipGlassSurface(shape = CircleShape, shadowElevation = 6.dp)
-            .clickable(onClick = onPaste)
-            .padding(
-                horizontal = TextAttachmentSheetMetrics.PasteHorizontalPadding,
-                vertical = TextAttachmentSheetMetrics.ActionButtonVerticalPadding
-            ),
-        horizontalArrangement = Arrangement.spacedBy(TextAttachmentSheetMetrics.PasteContentSpacing),
-        verticalAlignment = Alignment.CenterVertically
+    FilledTonalButton(
+        onClick = onPaste,
+        shape = CircleShape,
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = AirShipColors.SecondaryCardBackground,
+            contentColor = AirShipColors.AccentCyan
+        )
     ) {
         Icon(
             imageVector = Icons.Rounded.ContentPaste,
             contentDescription = "Paste",
-            tint = AirShipColors.AccentCyan,
             modifier = Modifier.size(TextAttachmentSheetMetrics.PasteIconSize)
         )
-        Text(
-            text = "Paste",
-            color = AirShipColors.AccentCyan,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium
-        )
+        Spacer(modifier = Modifier.size(TextAttachmentSheetMetrics.PasteContentSpacing))
+        Text(text = "Paste", fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -154,24 +153,22 @@ private fun SubmitTextButton(
     enabled: Boolean,
     onSubmit: () -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .alpha(if (enabled) 1f else TextAttachmentSheetMetrics.DisabledAlpha)
-            .clip(CircleShape)
-            .background(AirShipColors.AccentCyan)
-            .clickable(enabled = enabled, onClick = onSubmit)
-            .padding(
-                horizontal = TextAttachmentSheetMetrics.SubmitHorizontalPadding,
-                vertical = TextAttachmentSheetMetrics.ActionButtonVerticalPadding
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = "Add Text",
-            color = AirShipColors.PrimaryDarkBackground,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold
+    val hapticFeedback = LocalHapticFeedback.current
+    Button(
+        onClick = {
+            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+            onSubmit()
+        },
+        enabled = enabled,
+        shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = AirShipColors.AccentCyan,
+            contentColor = AirShipColors.OnAccentForeground,
+            disabledContainerColor = AirShipColors.AccentCyan.copy(alpha = TextAttachmentSheetMetrics.DisabledAlpha),
+            disabledContentColor = AirShipColors.OnAccentForeground.copy(alpha = TextAttachmentSheetMetrics.DisabledAlpha)
         )
+    ) {
+        Text(text = "Add Text", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -213,11 +210,15 @@ internal fun SendTextAttachmentSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = AirShipColors.PrimaryDarkBackground
+        containerColor = AirShipColors.PrimaryDarkBackground,
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(color = AirShipColors.TextSecondary.copy(alpha = 0.4f))
+        }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .imePadding()
                 .padding(TextAttachmentSheetMetrics.SheetPadding),
             verticalArrangement = Arrangement.spacedBy(TextAttachmentSheetMetrics.SectionSpacing)

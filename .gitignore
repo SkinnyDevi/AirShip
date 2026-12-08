@@ -26,6 +26,8 @@ local.properties
 .idea/
 *.iml
 *.hprof
+src/android/corebridge/generated
+src/android/app/src/main/jniLibs
 
 # OS Specific
 .DS_Store

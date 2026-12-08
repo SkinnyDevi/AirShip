@@ -6,12 +6,14 @@ import com.airship.corebridge.AirShipCoreBridge
 import com.airship.corebridge.BridgeResult
 import com.airship.corebridge.OutgoingAttachmentBridgeModel
 import com.airship.corebridge.PeerBridgeModel
+import com.airship.corebridge.TransferProgressUpdate
 import com.airship.designsystem.TransferModeOption
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.util.UUID
 
 private object StagedAttachmentDefaults {
@@ -45,6 +47,7 @@ sealed class SendTransferStatus {
 data class SendUiState(
     val stagedItems: List<StagedItem> = emptyList(),
     val transferStatus: SendTransferStatus = SendTransferStatus.Empty,
+    val transferProgress: TransferProgressUpdate? = null,
     val selectedMode: TransferModeOption = TransferModeOption.Send,
     val nearbyPeers: List<PeerBridgeModel> = emptyList(),
     val isRefreshingPeers: Boolean = false
@@ -85,23 +88,28 @@ class SendViewModel(
     val uiState: StateFlow<SendUiState> = _uiState.asStateFlow()
 
     private var isObservingPeers = false
+    private var isCancellingActiveTransfer = false
 
     fun startObservingPeers() {
         if (isObservingPeers) return
         isObservingPeers = true
         viewModelScope.launch {
             coreBridge.observePeers().collect { peers ->
-                _uiState.update { it.copy(nearbyPeers = peers) }
+                _uiState.update { it.copy(nearbyPeers = peers.filter { peer -> peer.isNearby }) }
             }
         }
     }
 
     fun refreshNearbyPeers() {
         viewModelScope.launch {
+            val startedAtMillis = System.currentTimeMillis()
             _uiState.update { it.copy(isRefreshingPeers = true) }
             coreBridge.refreshDiscovery()
+            val elapsedMillis = System.currentTimeMillis() - startedAtMillis
+            val remainingMillis = (1_000L - elapsedMillis).coerceAtLeast(0L)
+            if (remainingMillis > 0L) delay(remainingMillis)
             val peers = when (val result = coreBridge.listPeers()) {
-                is BridgeResult.Success -> result.value
+                is BridgeResult.Success -> result.value.filter { peer -> peer.isNearby }
                 is BridgeResult.Failure -> _uiState.value.nearbyPeers
             }
             _uiState.update { it.copy(nearbyPeers = peers, isRefreshingPeers = false) }
@@ -166,11 +174,19 @@ class SendViewModel(
     fun dispatchPackage(targetPeerId: String) {
         val itemsToSend = _uiState.value.stagedItems
         if (itemsToSend.isEmpty()) return
-        _uiState.update { it.copy(transferStatus = SendTransferStatus.Sending) }
+        isCancellingActiveTransfer = false
+        _uiState.update { it.copy(transferStatus = SendTransferStatus.Sending, transferProgress = null) }
 
         viewModelScope.launch {
             val payloadModels = itemsToSend.map { it.toOutgoingBridgeModel() }
-            val nextStatus = when (val result = coreBridge.sendPackage(targetPeerId, payloadModels)) {
+            val result = coreBridge.sendPackage(targetPeerId, payloadModels) { progressUpdate ->
+                _uiState.update { it.copy(transferProgress = progressUpdate) }
+            }
+            if (isCancellingActiveTransfer) {
+                isCancellingActiveTransfer = false
+                return@launch
+            }
+            val nextStatus = when (result) {
                 is BridgeResult.Success -> SendTransferStatus.Completed
                 is BridgeResult.Failure -> SendTransferStatus.Error(result.message)
             }
@@ -178,16 +194,34 @@ class SendViewModel(
         }
     }
 
+    fun cancelTransfer() = cancelActiveTransfer()
+
+    fun cancelActiveTransfer() {
+        isCancellingActiveTransfer = true
+        viewModelScope.launch {
+            coreBridge.cancelOutgoingTransfer()
+            _uiState.update { currentState ->
+                val nextStatus = if (currentState.stagedItems.isEmpty()) SendTransferStatus.Empty else SendTransferStatus.Staged
+                currentState.copy(transferStatus = nextStatus, transferProgress = null)
+            }
+        }
+    }
+
     fun finishCompletedTransfer() {
         _uiState.update {
-            it.copy(stagedItems = emptyList(), transferStatus = SendTransferStatus.Empty)
+            it.copy(
+                stagedItems = emptyList(),
+                transferStatus = SendTransferStatus.Empty,
+                transferProgress = null
+            )
         }
     }
 
     fun dismissTransferError() {
         _uiState.update { currentState ->
-            val nextStatus = if (currentState.stagedItems.isEmpty()) SendTransferStatus.Empty else SendTransferStatus.Staged
-            currentState.copy(transferStatus = nextStatus)
+            val nextStatus =
+                if (currentState.stagedItems.isEmpty()) SendTransferStatus.Empty else SendTransferStatus.Staged
+            currentState.copy(transferStatus = nextStatus, transferProgress = null)
         }
     }
 
