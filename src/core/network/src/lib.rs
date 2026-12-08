@@ -39,8 +39,8 @@ mod tests {
     use crate::tcp_transfer::TcpTransferClient;
     use crate::transfer_models::{
         IncomingEventListener, IncomingPackageEvent, NoopProgressListener, OutgoingPayloadSource,
-        OutgoingTransferItem, TransferProgressListener, TransferProgressPhase,
-        TransferSenderIdentity,
+        OutgoingTransferItem, PayloadByteStream, PayloadByteStreamProvider,
+        TransferProgressListener, TransferProgressPhase, TransferSenderIdentity,
     };
     use crate::wire_messages::{
         WireErrorPayload, WireItemCompletePayload, WireItemHeaderPayload, WireItemRequestPayload,
@@ -537,6 +537,121 @@ mod tests {
         receiver.stop_listening()?;
         let _ = std::fs::remove_dir_all(&downloads_dir);
         let _ = TcpListener::bind("127.0.0.1:0");
+        Ok(())
+    }
+
+    struct InMemoryPayloadStream {
+        bytes: Vec<u8>,
+        offset: usize,
+    }
+
+    impl PayloadByteStream for InMemoryPayloadStream {
+        fn read_chunk(&mut self, max_bytes: usize) -> Result<Vec<u8>, AirShipError> {
+            if self.offset >= self.bytes.len() {
+                return Ok(Vec::new());
+            }
+            let end = (self.offset + max_bytes).min(self.bytes.len());
+            let slice = self.bytes[self.offset..end].to_vec();
+            self.offset = end;
+            Ok(slice)
+        }
+    }
+
+    struct InMemoryStreamProvider {
+        payload: Vec<u8>,
+    }
+
+    impl PayloadByteStreamProvider for InMemoryStreamProvider {
+        fn open_stream(&self) -> Result<Box<dyn PayloadByteStream>, AirShipError> {
+            Ok(Box::new(InMemoryPayloadStream {
+                bytes: self.payload.clone(),
+                offset: 0,
+            }))
+        }
+    }
+
+    #[test]
+    fn test_loopback_raw_bytes_and_stream_provider_transfer() -> Result<(), AirShipError> {
+        let downloads_dir = temp_test_directory("stream_provider");
+        let (event_tx, event_rx) = mpsc::channel();
+        let listener = Arc::new(RecordingEventListener { event_tx });
+        let receiver = Arc::new(TcpPackageReceiver::new(downloads_dir.clone(), listener));
+        let port =
+            receiver.bind_socket_address(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0))?;
+
+        let raw_payload = b"small-raw-bytes-payload".to_vec();
+        let streamed_payload = vec![0x3Cu8; 140_000];
+        let provider = Arc::new(InMemoryStreamProvider {
+            payload: streamed_payload.clone(),
+        });
+
+        let sender_identity = TransferSenderIdentity {
+            user_name_id: "USER_ANDROID01".to_string(),
+            display_alias: "Pixel 9".to_string(),
+            fingerprint_hex: "d".repeat(64),
+        };
+        let items = vec![
+            OutgoingTransferItem {
+                id: "item_raw".to_string(),
+                name: "raw.bin".to_string(),
+                byte_size: raw_payload.len() as u64,
+                mime_type: "application/octet-stream".to_string(),
+                is_text_snippet: false,
+                payload_source: OutgoingPayloadSource::RawBytes(raw_payload.clone()),
+            },
+            OutgoingTransferItem {
+                id: "item_stream".to_string(),
+                name: "video.bin".to_string(),
+                byte_size: streamed_payload.len() as u64,
+                mime_type: "application/octet-stream".to_string(),
+                is_text_snippet: false,
+                payload_source: OutgoingPayloadSource::StreamProvider(provider),
+            },
+        ];
+
+        let cancel_flag = Arc::new(AtomicBool::new(false));
+        let cancel_clone = Arc::clone(&cancel_flag);
+        let sender_handle = thread::spawn(move || {
+            TcpTransferClient::new().send_items(
+                SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port),
+                &sender_identity,
+                &items,
+                &cancel_clone,
+                &NoopProgressListener,
+            )
+        });
+
+        let offer = match event_rx.recv_timeout(Duration::from_secs(5)) {
+            Ok(IncomingPackageEvent::OfferReceived(manifest)) => manifest,
+            other => panic!("Expected offer, got {other:?}"),
+        };
+        assert_eq!(offer.items.len(), 2);
+
+        let downloaded = receiver.download_incoming_items(
+            &offer.package_id,
+            &["item_raw".to_string(), "item_stream".to_string()],
+            Arc::new(NoopProgressListener),
+        )?;
+        assert_eq!(downloaded.len(), 2);
+        let raw_saved = downloaded[0]
+            .saved_file_path
+            .as_ref()
+            .expect("raw file path expected");
+        let stream_saved = downloaded[1]
+            .saved_file_path
+            .as_ref()
+            .expect("stream file path expected");
+        assert_eq!(std::fs::read(raw_saved).expect("read raw"), raw_payload);
+        assert_eq!(
+            std::fs::read(stream_saved).expect("read stream"),
+            streamed_payload
+        );
+
+        let send_result = sender_handle.join().expect("sender thread should join");
+        assert_eq!(send_result, Ok(()));
+
+        receiver.stop_listening()?;
+        let _ = std::fs::remove_dir_all(&downloads_dir);
         Ok(())
     }
 }

@@ -1,11 +1,5 @@
 package com.airship.corebridge
 
-import android.content.Context
-import android.net.ConnectivityManager
-import android.net.LinkProperties
-import android.net.Network
-import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -13,11 +7,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.net.Inet4Address
-import java.net.NetworkInterface
 
 // -----------------------------------------------------------------------------
-// 1. Constants, Policy & Android Network States
+// 1. Policy, States & Backoff Helper
 // -----------------------------------------------------------------------------
 
 data class NetworkRecoveryPolicy(
@@ -62,10 +54,6 @@ sealed class NetworkInterfaceState {
         get() = this is Failed || this is Stopped
 }
 
-// -----------------------------------------------------------------------------
-// 2. Pure Exponential Backoff Helper
-// -----------------------------------------------------------------------------
-
 fun computeRecoveryDelayMillis(attempt: Int, policy: NetworkRecoveryPolicy): Long {
     if (attempt <= 1) return policy.initialDelayMillis.coerceAtMost(policy.maximumDelayMillis)
     val exponentShift = (attempt - 1).coerceAtMost(10)
@@ -73,92 +61,13 @@ fun computeRecoveryDelayMillis(attempt: Int, policy: NetworkRecoveryPolicy): Lon
     return scaledDelay.coerceAtMost(policy.maximumDelayMillis)
 }
 
-// -----------------------------------------------------------------------------
-// 3. Transport Abstraction (DIP)
-// -----------------------------------------------------------------------------
-
 interface NetworkRecoveryTransport {
     suspend fun startTransport(): BridgeResult<Unit>
     suspend fun stopTransport()
 }
 
 // -----------------------------------------------------------------------------
-// 4. Android Wi-Fi Connectivity Monitor (ConnectivityManager.NetworkCallback)
-// -----------------------------------------------------------------------------
-
-private val LocalLanInterfacePrefixes = listOf("wlan", "ap", "swlan", "softap", "p2p", "eth")
-
-internal fun hasActiveLocalLanOrHotspotInterface(): Boolean = runCatching {
-    val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching false
-    interfaces.toList().any { iface ->
-        val name = iface.name.lowercase()
-        val isLanInterface = LocalLanInterfacePrefixes.any { name.startsWith(it) }
-        if (!isLanInterface || !iface.isUp || iface.isLoopback) return@any false
-        iface.inetAddresses.toList().any { address ->
-            address is Inet4Address && address.isSiteLocalAddress
-        }
-    }
-}.getOrDefault(false)
-
-internal class AndroidWifiConnectivityMonitor(
-    context: Context,
-    private val onWifiAvailable: () -> Unit,
-    private val onWifiLinkChanged: () -> Unit,
-    private val onWifiLost: () -> Unit
-) {
-    private val connectivityManager =
-        context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-    private var registeredCallback: ConnectivityManager.NetworkCallback? = null
-    private var lastKnownAddressSignature: String? = null
-
-    fun hasActiveWifi(): Boolean {
-        val manager = connectivityManager ?: return true
-        val activeNetwork = manager.activeNetwork
-        val capabilities = activeNetwork?.let { manager.getNetworkCapabilities(it) }
-        if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) return true
-        return hasActiveLocalLanOrHotspotInterface()
-    }
-
-    fun startObserving() {
-        val manager = connectivityManager ?: return
-        if (registeredCallback != null) return
-        val request = NetworkRequest.Builder()
-            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-            .build()
-        val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = onWifiAvailable()
-            override fun onLost(network: Network) {
-                if (!hasActiveWifi()) {
-                    lastKnownAddressSignature = null
-                    onWifiLost()
-                }
-            }
-            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
-                val signature = linkProperties.linkAddresses
-                    .map { it.address.hostAddress.orEmpty() }
-                    .sorted()
-                    .joinToString(",")
-                if (lastKnownAddressSignature != null && lastKnownAddressSignature != signature) {
-                    onWifiLinkChanged()
-                }
-                lastKnownAddressSignature = signature
-            }
-        }
-        registeredCallback = callback
-        runCatching { manager.registerNetworkCallback(request, callback) }
-    }
-
-    fun stopObserving() {
-        val manager = connectivityManager ?: return
-        val callback = registeredCallback ?: return
-        registeredCallback = null
-        lastKnownAddressSignature = null
-        runCatching { manager.unregisterNetworkCallback(callback) }
-    }
-}
-
-// -----------------------------------------------------------------------------
-// 5. Network Interface Recovery Worker Orchestrator
+// 2. Network Interface Recovery Worker
 // -----------------------------------------------------------------------------
 
 class NetworkInterfaceRecoveryWorker(

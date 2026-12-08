@@ -11,6 +11,7 @@ import com.airship.corebridge.NetworkRecoveryPolicy
 import com.airship.corebridge.NetworkRecoveryTransport
 import com.airship.corebridge.PeerBridgeModel
 import com.airship.corebridge.TransferCancellationConstants
+import com.airship.corebridge.TransferProgressPhase
 import com.airship.corebridge.computeRecoveryDelayMillis
 import com.airship.designsystem.AppNavigationTab
 import com.airship.designsystem.AppearanceMode
@@ -378,5 +379,54 @@ class AirShipViewModelTest {
         worker.handleTransportFailure("Missing Wi-Fi permission", isRecoverable = false)
         assertTrue(worker.stateFlow.value is NetworkInterfaceState.Failed)
         assertFalse(worker.stateFlow.value.isRecoverableFailure)
+    }
+
+    // -------------------------------------------------------------------------
+    // Selective Download Preservation & Progress Reporting
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun testSelectiveSingleItemDownloadPreservesRemainingItemsUntilFinished() = runTest {
+        val receiveViewModel = ReceiveViewModel(mockBridge)
+        receiveViewModel.startObserving()
+
+        val offer = IncomingPackageBridgeModel(
+            packageId = "pkg_selective_1",
+            senderAlias = "iPhone 16",
+            items = listOf(
+                IncomingItemBridgeModel("item_1", "photo.jpg", 2048L, "image/jpeg"),
+                IncomingItemBridgeModel("item_2", "notes.txt", 128L, "text/plain", isTextSnippet = true, textContent = "Hi")
+            )
+        )
+        mockBridge.emitIncomingEvent(IncomingPackageEvent.OfferReceived(offer))
+
+        receiveViewModel.downloadSingleItem("item_1")
+        val partialStatus = receiveViewModel.uiState.value.screenStatus as ReceiveScreenStatus.PackageReceived
+        assertTrue(partialStatus.items[0].isDownloaded)
+        assertFalse(partialStatus.items[1].isDownloaded)
+        assertEquals("pkg_selective_1", receiveViewModel.uiState.value.activePackageId)
+        assertEquals(0, mockBridge.finishIncomingPackageCallCount)
+
+        receiveViewModel.downloadSingleItem("item_2")
+        assertEquals(ReceiveScreenStatus.Completed, receiveViewModel.uiState.value.screenStatus)
+        assertEquals(null, receiveViewModel.uiState.value.activePackageId)
+        assertEquals(1, mockBridge.finishIncomingPackageCallCount)
+    }
+
+    @Test
+    fun testSendViewModelTracksProgressAndInvokesIdentityCallbackInSettings() = runTest {
+        val sendViewModel = SendViewModel(mockBridge)
+        sendViewModel.addPhoto("sample.png", 1024L)
+        sendViewModel.dispatchPackage("USER_BOB")
+        assertEquals(TransferProgressPhase.Completed, sendViewModel.uiState.value.transferProgress?.phase)
+
+        var identityRefreshCount = 0
+        val settingsViewModel = SettingsViewModel(
+            coreBridge = mockBridge,
+            onLocalIdentityChanged = { identityRefreshCount += 1 }
+        )
+        settingsViewModel.updateUsername("Updated Pixel")
+        settingsViewModel.resetCertificate()
+        assertEquals(2, identityRefreshCount)
     }
 }

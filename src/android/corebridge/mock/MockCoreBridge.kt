@@ -7,111 +7,13 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 // -----------------------------------------------------------------------------
-// 1. Primitive Bridge Models
-// -----------------------------------------------------------------------------
-
-data class PeerBridgeModel(
-    val identifier: String,
-    val displayAlias: String,
-    val fingerprintHex: String,
-    val isTrusted: Boolean,
-    val isNearby: Boolean = false,
-    val isSaved: Boolean = false
-)
-
-data class ManifestItemBridgeModel(
-    val identifier: String,
-    val itemName: String,
-    val byteSize: Long,
-    val mimeType: String
-)
-
-data class ManifestBridgeModel(
-    val identifier: String,
-    val senderIdentifier: String,
-    val items: List<ManifestItemBridgeModel>
-) {
-    val totalByteSize: Long
-        get() = items.sumOf { it.byteSize }
-}
-
-data class OutgoingAttachmentBridgeModel(
-    val identifier: String,
-    val name: String,
-    val byteSize: Long,
-    val mimeType: String,
-    val contentUri: String? = null,
-    val textContent: String? = null
-)
-
-data class IncomingItemBridgeModel(
-    val identifier: String,
-    val name: String,
-    val byteSize: Long,
-    val mimeType: String,
-    val isTextSnippet: Boolean = false,
-    val textContent: String? = null,
-    val savedFilePath: String? = null
-)
-
-data class IncomingPackageBridgeModel(
-    val packageId: String,
-    val senderAlias: String,
-    val items: List<IncomingItemBridgeModel>
-)
-
-sealed class IncomingPackageEvent {
-    data class OfferReceived(val offer: IncomingPackageBridgeModel) : IncomingPackageEvent()
-    data class CancelledBySender(val packageId: String, val reason: String) : IncomingPackageEvent()
-}
-
-sealed class BridgeResult<out T> {
-    data class Success<T>(val value: T) : BridgeResult<T>()
-    data class Failure(val message: String) : BridgeResult<Nothing>()
-}
-
-// -----------------------------------------------------------------------------
-// 2. Core Bridge Interface (DIP)
-// -----------------------------------------------------------------------------
-
-interface AirShipCoreBridge {
-    fun getLocalUserNameId(): String
-    fun getLocalDisplayAlias(): String
-    fun getLocalFingerprint(): String
-    fun getNetworkState(): NetworkInterfaceState
-    fun observeNetworkState(): Flow<NetworkInterfaceState>
-    suspend fun startBroadcasting(): BridgeResult<Unit>
-    suspend fun stopBroadcasting(): BridgeResult<Unit>
-    suspend fun refreshDiscovery(): BridgeResult<Unit>
-    suspend fun recoverNetworkInterface(): BridgeResult<Unit>
-    suspend fun handleAppForegrounded(): BridgeResult<Unit>
-    fun observePeers(): Flow<List<PeerBridgeModel>>
-    fun observeIncomingPackages(): Flow<IncomingPackageBridgeModel>
-    fun observeIncomingPackageEvents(): Flow<IncomingPackageEvent>
-    suspend fun listPeers(): BridgeResult<List<PeerBridgeModel>>
-    suspend fun setPeerTrust(peerIdentifier: String, isTrusted: Boolean): BridgeResult<Unit>
-    suspend fun addPeer(identifier: String, alias: String, fingerprintHex: String, isTrusted: Boolean): BridgeResult<Unit>
-    suspend fun removePeer(identifier: String): BridgeResult<Boolean>
-    suspend fun updateLocalDeviceAlias(newAlias: String): BridgeResult<Unit>
-    suspend fun resetLocalIdentity(): BridgeResult<String>
-    suspend fun sendPackage(
-        targetPeerId: String,
-        items: List<OutgoingAttachmentBridgeModel>
-    ): BridgeResult<Unit>
-    suspend fun cancelOutgoingTransfer(): BridgeResult<Unit>
-    suspend fun acceptIncomingPackage(
-        packageId: String,
-        itemIds: List<String>
-    ): BridgeResult<List<IncomingItemBridgeModel>>
-    suspend fun declineIncomingPackage(packageId: String): BridgeResult<Unit>
-}
-
-// -----------------------------------------------------------------------------
-// 3. Mock Protocol Stub for Testing & UDF Previews (LSP)
+// Mock Protocol Stub for Testing & UDF Previews (LSP)
 // -----------------------------------------------------------------------------
 
 class MockCoreBridge(
     private var localUserNameId: String = "USER_KOTLIN_DEVICE",
+    private var localDisplayAlias: String = localUserNameId,
+    private var localAvatarEmoji: String = TransferProtocolConstants.DefaultAvatarEmoji,
     private var localFingerprint: String = "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef",
     initialPeers: List<PeerBridgeModel> = emptyList(),
     initialNetworkState: NetworkInterfaceState = NetworkInterfaceState.Active
@@ -125,9 +27,17 @@ class MockCoreBridge(
     private val networkStateFlow = MutableStateFlow(initialNetworkState)
     private val incomingPackagesFlow = MutableSharedFlow<IncomingPackageBridgeModel>(extraBufferCapacity = 4)
     private val incomingEventsFlow = MutableSharedFlow<IncomingPackageEvent>(extraBufferCapacity = 8)
+    private val incomingOffersById = mutableMapOf<String, IncomingPackageBridgeModel>()
+
     var cancelOutgoingTransferCallCount: Int = 0
         private set
     var recoverNetworkCallCount: Int = 0
+        private set
+    var finishIncomingPackageCallCount: Int = 0
+        private set
+    var rejectIncomingPackageCallCount: Int = 0
+        private set
+    var lastSendProgressPhases: List<TransferProgressPhase> = emptyList()
         private set
 
     fun setNetworkState(state: NetworkInterfaceState) {
@@ -136,6 +46,7 @@ class MockCoreBridge(
 
     fun emitIncomingEvent(event: IncomingPackageEvent) {
         if (event is IncomingPackageEvent.OfferReceived) {
+            incomingOffersById[event.offer.packageId] = event.offer
             incomingPackagesFlow.tryEmit(event.offer)
         }
         incomingEventsFlow.tryEmit(event)
@@ -143,7 +54,9 @@ class MockCoreBridge(
 
     override fun getLocalUserNameId(): String = localUserNameId
 
-    override fun getLocalDisplayAlias(): String = localUserNameId
+    override fun getLocalDisplayAlias(): String = localDisplayAlias
+
+    override fun getLocalAvatarEmoji(): String = localAvatarEmoji
 
     override fun getLocalFingerprint(): String = localFingerprint
 
@@ -193,9 +106,18 @@ class MockCoreBridge(
         identifier: String,
         alias: String,
         fingerprintHex: String,
-        isTrusted: Boolean
+        isTrusted: Boolean,
+        avatarEmoji: String
     ): BridgeResult<Unit> {
-        val newPeer = PeerBridgeModel(identifier, alias, fingerprintHex, isTrusted, isNearby = false, isSaved = true)
+        val newPeer = PeerBridgeModel(
+            identifier = identifier,
+            displayAlias = alias,
+            fingerprintHex = fingerprintHex,
+            isTrusted = isTrusted,
+            isNearby = false,
+            isSaved = true,
+            avatarEmoji = avatarEmoji
+        )
         peerStateFlow.value = peerStateFlow.value + newPeer
         return BridgeResult.Success(Unit)
     }
@@ -207,7 +129,15 @@ class MockCoreBridge(
     }
 
     override suspend fun updateLocalDeviceAlias(newAlias: String): BridgeResult<Unit> {
-        localUserNameId = newAlias.trim().ifEmpty { localUserNameId }
+        val trimmed = newAlias.trim()
+        if (trimmed.isEmpty()) return BridgeResult.Failure("Device alias cannot be empty")
+        localDisplayAlias = trimmed
+        localUserNameId = trimmed
+        return BridgeResult.Success(Unit)
+    }
+
+    override suspend fun updateLocalAvatarEmoji(updatedEmoji: String): BridgeResult<Unit> {
+        localAvatarEmoji = resolvedPeerAvatarEmoji(updatedEmoji)
         return BridgeResult.Success(Unit)
     }
 
@@ -218,8 +148,20 @@ class MockCoreBridge(
 
     override suspend fun sendPackage(
         targetPeerId: String,
-        items: List<OutgoingAttachmentBridgeModel>
-    ): BridgeResult<Unit> = BridgeResult.Success(Unit)
+        items: List<OutgoingAttachmentBridgeModel>,
+        onProgress: (TransferProgressUpdate) -> Unit
+    ): BridgeResult<Unit> {
+        val totalBytes = items.sumOf { it.byteSize.coerceAtLeast(0L) }
+        val phases = listOf(
+            TransferProgressPhase.Connecting,
+            TransferProgressPhase.AwaitingApproval,
+            TransferProgressPhase.Transferring(totalBytes, totalBytes),
+            TransferProgressPhase.Completed
+        )
+        lastSendProgressPhases = phases
+        phases.forEach { onProgress(TransferProgressUpdate(it)) }
+        return BridgeResult.Success(Unit)
+    }
 
     override suspend fun cancelOutgoingTransfer(): BridgeResult<Unit> {
         cancelOutgoingTransferCallCount += 1
@@ -228,9 +170,35 @@ class MockCoreBridge(
 
     override suspend fun acceptIncomingPackage(
         packageId: String,
-        itemIds: List<String>
-    ): BridgeResult<List<IncomingItemBridgeModel>> = BridgeResult.Success(emptyList())
+        itemIds: List<String>,
+        onProgress: (TransferProgressUpdate) -> Unit
+    ): BridgeResult<List<IncomingItemBridgeModel>> {
+        val offer = incomingOffersById[packageId]
+        val requestedSet = itemIds.toSet()
+        val downloaded = offer?.items
+            ?.filter { it.identifier in requestedSet }
+            ?.map { item ->
+                if (item.isTextSnippet) item
+                else item.copy(savedFilePath = "Downloads/${TransferProtocolConstants.ReceivedFolderName}/${item.name}")
+            }
+            ?: emptyList()
+        onProgress(TransferProgressUpdate(TransferProgressPhase.Completed))
+        return BridgeResult.Success(downloaded)
+    }
+
+    override suspend fun finishIncomingPackage(packageId: String): BridgeResult<Unit> {
+        finishIncomingPackageCallCount += 1
+        incomingOffersById.remove(packageId)
+        return BridgeResult.Success(Unit)
+    }
+
+    override suspend fun rejectIncomingPackage(packageId: String, reason: String): BridgeResult<Unit> {
+        rejectIncomingPackageCallCount += 1
+        incomingOffersById.remove(packageId)
+        return BridgeResult.Success(Unit)
+    }
 
     override suspend fun declineIncomingPackage(packageId: String): BridgeResult<Unit> =
-        BridgeResult.Success(Unit)
+        rejectIncomingPackage(packageId, "Declined by user")
 }
+

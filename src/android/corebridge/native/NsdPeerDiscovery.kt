@@ -1,9 +1,10 @@
-package com.airship.corebridge
+package com.airship.corebridge.nativelegacy
 
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
+import com.airship.corebridge.PeerBridgeModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -82,12 +83,12 @@ internal class NsdPeerDiscovery(
         unregisterLocalService()
         val serviceInfo = NsdServiceInfo().apply {
             serviceName = localPeerId
-            serviceType = AirShipProtocolConstants.ServiceType
+            serviceType = NativeWireProtocolConstants.ServiceType
             port = listeningPort
-            setAttribute(AirShipProtocolConstants.TxtPeerIdKey, localPeerId)
-            setAttribute(AirShipProtocolConstants.TxtAliasKey, localAlias)
-            setAttribute(AirShipProtocolConstants.TxtFingerprintKey, localFingerprint)
-            setAttribute(AirShipProtocolConstants.TxtVersionKey, AirShipProtocolConstants.ProtocolVersion)
+            setAttribute(NativeWireProtocolConstants.TxtPeerIdKey, localPeerId)
+            setAttribute(NativeWireProtocolConstants.TxtAliasKey, localAlias)
+            setAttribute(NativeWireProtocolConstants.TxtFingerprintKey, localFingerprint)
+            setAttribute(NativeWireProtocolConstants.TxtVersionKey, NativeWireProtocolConstants.ProtocolVersion)
         }
         val listener = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(info: NsdServiceInfo) {
@@ -125,7 +126,7 @@ internal class NsdPeerDiscovery(
         discoveryListener = listener
         runCatching {
             nsdManager.discoverServices(
-                AirShipProtocolConstants.ServiceType,
+                NativeWireProtocolConstants.ServiceType,
                 NsdManager.PROTOCOL_DNS_SD,
                 listener
             )
@@ -155,10 +156,10 @@ internal class NsdPeerDiscovery(
     @Suppress("DEPRECATION")
     private fun upsertResolvedPeer(resolved: NsdServiceInfo) {
         val hostAddress = resolved.host?.hostAddress ?: return
-        val peerId = resolved.readTxtAttribute(AirShipProtocolConstants.TxtPeerIdKey) ?: resolved.serviceName
+        val peerId = resolved.readTxtAttribute(NativeWireProtocolConstants.TxtPeerIdKey) ?: resolved.serviceName
         if (peerId == localPeerId) return
-        val displayAlias = resolved.readTxtAttribute(AirShipProtocolConstants.TxtAliasKey) ?: peerId
-        val fingerprint = resolved.readTxtAttribute(AirShipProtocolConstants.TxtFingerprintKey).orEmpty()
+        val displayAlias = resolved.readTxtAttribute(NativeWireProtocolConstants.TxtAliasKey) ?: peerId
+        val fingerprint = resolved.readTxtAttribute(NativeWireProtocolConstants.TxtFingerprintKey).orEmpty()
         val peerRecord = DiscoveredLanPeer(
             peer = PeerBridgeModel(peerId, displayAlias, fingerprint, isTrusted = false),
             hostAddress = hostAddress,

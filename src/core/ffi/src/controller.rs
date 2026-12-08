@@ -12,8 +12,9 @@ use airship_network::network_interfaces::PackageReceiver;
 use airship_network::tcp_receiver::TcpPackageReceiver;
 use airship_network::tcp_transfer::TcpTransferClient;
 use airship_network::transfer_models::{
-    DownloadedItemOutcome, IncomingEventListener, IncomingPackageEvent, OutgoingPayloadSource,
-    OutgoingTransferItem, TransferProgressListener, TransferProgressPhase, TransferSenderIdentity,
+    DownloadedItemOutcome, IncomingEventListener, IncomingPackageEvent, IncomingTrustPolicy,
+    OutgoingPayloadSource, OutgoingTransferItem, PayloadByteStream, PayloadByteStreamProvider,
+    TransferProgressListener, TransferProgressPhase, TransferSenderIdentity,
 };
 use airship_network::wire_messages::WirePackageManifest;
 use airship_primitives::cryptohash::CryptoHash;
@@ -25,8 +26,8 @@ use airship_storage::store::{TrustReadStore, TrustWriteStore};
 use crate::data_models::{
     FfiAirShipError, FfiDownloadedItemResult, FfiIncomingEventCallback, FfiIncomingPackageEvent,
     FfiIncomingPackageItem, FfiIncomingPackageOffer, FfiLocalIdentity, FfiOutgoingPayloadSource,
-    FfiOutgoingTransferItem, FfiPeerInfo, FfiTransferDecision, FfiTransferProgressCallback,
-    FfiTransferProgressPhase,
+    FfiOutgoingTransferItem, FfiPayloadByteStream, FfiPayloadByteStreamProvider, FfiPeerInfo,
+    FfiTransferDecision, FfiTransferProgressCallback, FfiTransferProgressPhase,
 };
 
 struct ProgressCallbackAdapter {
@@ -46,6 +47,82 @@ struct IncomingEventCallbackAdapter {
 impl IncomingEventListener for IncomingEventCallbackAdapter {
     fn on_event(&self, event: IncomingPackageEvent) {
         self.callback.on_event(map_incoming_event(event));
+    }
+}
+
+fn map_ffi_error_to_core(error: FfiAirShipError) -> AirShipError {
+    match error {
+        FfiAirShipError::TransferCancelled => AirShipError::TransferCancelled,
+        FfiAirShipError::TransferRejected { reason } => AirShipError::TransferRejected { reason },
+        FfiAirShipError::ChecksumMismatch { item_name } => {
+            AirShipError::ChecksumMismatch { item_name }
+        }
+        FfiAirShipError::InvalidPayload { detail } => {
+            AirShipError::InvalidPayload { message: detail }
+        }
+        FfiAirShipError::NetworkUnavailable { detail } => {
+            AirShipError::NetworkFailure { message: detail }
+        }
+        FfiAirShipError::InitializationFailed { detail } => {
+            AirShipError::StorageFailure { message: detail }
+        }
+        FfiAirShipError::PeerNotFound { peer_identifier } => {
+            AirShipError::PeerNotFound { peer_identifier }
+        }
+        FfiAirShipError::TransferFailed { detail } => {
+            AirShipError::TransferFailed { message: detail }
+        }
+    }
+}
+
+struct FfiByteStreamAdapter {
+    stream: Arc<dyn FfiPayloadByteStream>,
+}
+
+impl PayloadByteStream for FfiByteStreamAdapter {
+    fn read_chunk(&mut self, max_bytes: usize) -> Result<Vec<u8>, AirShipError> {
+        self.stream
+            .read_chunk(max_bytes as u64)
+            .map_err(map_ffi_error_to_core)
+    }
+}
+
+struct FfiByteStreamProviderAdapter {
+    provider: Arc<dyn FfiPayloadByteStreamProvider>,
+}
+
+impl PayloadByteStreamProvider for FfiByteStreamProviderAdapter {
+    fn open_stream(&self) -> Result<Box<dyn PayloadByteStream>, AirShipError> {
+        let ffi_stream = self.provider.open_stream().map_err(map_ffi_error_to_core)?;
+        Ok(Box::new(FfiByteStreamAdapter { stream: ffi_stream }))
+    }
+}
+
+struct StorageTrustPolicy {
+    storage_engine: Arc<FileStorageEngine>,
+    is_authenticated_session: Arc<AtomicBool>,
+}
+
+impl IncomingTrustPolicy for StorageTrustPolicy {
+    fn evaluate_sender(&self, sender_id: &str, sender_fingerprint_hex: &str) -> u16 {
+        if !self.is_authenticated_session.load(Ordering::SeqCst) {
+            return HTTP_STATUS_ACCEPTED_PENDING;
+        }
+        let Ok(peer_id) = PeerId::new(sender_id.to_string()) else {
+            return HTTP_STATUS_ACCEPTED_PENDING;
+        };
+        let Ok(Some(stored_peer)) = self.storage_engine.find_peer_by_identifier(&peer_id) else {
+            return HTTP_STATUS_ACCEPTED_PENDING;
+        };
+        let fingerprint_matches = stored_peer
+            .fingerprint()
+            .as_str()
+            .eq_ignore_ascii_case(sender_fingerprint_hex);
+        if stored_peer.is_trusted() && fingerprint_matches {
+            HTTP_STATUS_OK
+        } else {
+            HTTP_STATUS_ACCEPTED_PENDING
+        }
     }
 }
 
@@ -123,6 +200,14 @@ fn map_outgoing_items(items: Vec<FfiOutgoingTransferItem>) -> Vec<OutgoingTransf
                 FfiOutgoingPayloadSource::TextContent { text } => {
                     OutgoingPayloadSource::TextContent(text)
                 }
+                FfiOutgoingPayloadSource::RawBytes { bytes } => {
+                    OutgoingPayloadSource::RawBytes(bytes)
+                }
+                FfiOutgoingPayloadSource::StreamProvider { provider } => {
+                    OutgoingPayloadSource::StreamProvider(Arc::new(FfiByteStreamProviderAdapter {
+                        provider,
+                    }))
+                }
             };
 
             OutgoingTransferItem {
@@ -159,19 +244,19 @@ fn resolve_socket_address(host: &str, port: u16) -> Result<SocketAddr, FfiAirShi
         (host, port)
             .to_socket_addrs()
             .map_err(|error| FfiAirShipError::NetworkUnavailable {
-                message: format!("Failed resolving endpoint {host}:{port}: {error}"),
+                detail: format!("Failed resolving endpoint {host}:{port}: {error}"),
             })?;
 
     addrs
         .next()
         .ok_or_else(|| FfiAirShipError::NetworkUnavailable {
-            message: format!("No socket address resolved for {host}:{port}"),
+            detail: format!("No socket address resolved for {host}:{port}"),
         })
 }
 
 fn map_lock_error<T>(_: std::sync::PoisonError<T>) -> FfiAirShipError {
     FfiAirShipError::InitializationFailed {
-        message: "Controller state lock poisoned".to_string(),
+        detail: "Controller state lock poisoned".to_string(),
     }
 }
 
@@ -189,6 +274,7 @@ pub struct AirShipCoreController {
     storage_engine: Arc<FileStorageEngine>,
     downloads_directory: PathBuf,
     default_alias: String,
+    is_authenticated_session: Arc<AtomicBool>,
     receiver: Mutex<Option<Arc<TcpPackageReceiver>>>,
     outgoing_cancel_flag: Mutex<Arc<AtomicBool>>,
     transfer_client: TcpTransferClient,
@@ -214,10 +300,20 @@ impl AirShipCoreController {
             storage_engine,
             downloads_directory: downloads_path,
             default_alias,
+            is_authenticated_session: Arc::new(AtomicBool::new(false)),
             receiver: Mutex::new(None),
             outgoing_cancel_flag: Mutex::new(initial_cancel_flag),
             transfer_client: TcpTransferClient::new(),
         }))
+    }
+
+    pub fn set_authenticated_session(&self, is_authenticated: bool) {
+        self.is_authenticated_session
+            .store(is_authenticated, Ordering::SeqCst);
+    }
+
+    pub fn is_authenticated_session(&self) -> bool {
+        self.is_authenticated_session.load(Ordering::SeqCst)
     }
 
     pub fn get_local_identity(&self) -> Result<FfiLocalIdentity, FfiAirShipError> {
@@ -278,9 +374,14 @@ impl AirShipCoreController {
         let adapter = Arc::new(IncomingEventCallbackAdapter {
             callback: event_callback,
         });
-        let receiver = Arc::new(TcpPackageReceiver::new(
+        let trust_policy = Arc::new(StorageTrustPolicy {
+            storage_engine: Arc::clone(&self.storage_engine),
+            is_authenticated_session: Arc::clone(&self.is_authenticated_session),
+        });
+        let receiver = Arc::new(TcpPackageReceiver::with_trust_policy(
             self.downloads_directory.clone(),
             adapter,
+            trust_policy,
         ));
 
         let assigned_port = receiver.bind_socket_address(socket_address)?;

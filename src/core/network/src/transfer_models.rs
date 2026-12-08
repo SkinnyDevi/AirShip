@@ -1,17 +1,57 @@
+use std::fmt::{self, Debug, Formatter};
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
+use airship_domain::constants::HTTP_STATUS_ACCEPTED_PENDING;
+use airship_primitives::errors::AirShipError;
 use uuid::Uuid;
 
 use crate::wire_messages::WirePackageManifest;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+pub trait PayloadByteStream: Send {
+    fn read_chunk(&mut self, max_bytes: usize) -> Result<Vec<u8>, AirShipError>;
+}
+
+pub trait PayloadByteStreamProvider: Send + Sync {
+    fn open_stream(&self) -> Result<Box<dyn PayloadByteStream>, AirShipError>;
+}
+
+pub trait IncomingTrustPolicy: Send + Sync {
+    fn evaluate_sender(&self, sender_id: &str, sender_fingerprint_hex: &str) -> u16;
+}
+
+#[derive(Debug, Default)]
+pub struct ManualApprovalTrustPolicy;
+
+impl IncomingTrustPolicy for ManualApprovalTrustPolicy {
+    fn evaluate_sender(&self, _sender_id: &str, _sender_fingerprint_hex: &str) -> u16 {
+        HTTP_STATUS_ACCEPTED_PENDING
+    }
+}
+
+#[derive(Clone)]
 pub enum OutgoingPayloadSource {
     FilePath(PathBuf),
     TextContent(String),
     RawBytes(Vec<u8>),
+    StreamProvider(Arc<dyn PayloadByteStreamProvider>),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+impl Debug for OutgoingPayloadSource {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::FilePath(path) => formatter.debug_tuple("FilePath").field(path).finish(),
+            Self::TextContent(text) => formatter.debug_tuple("TextContent").field(text).finish(),
+            Self::RawBytes(bytes) => formatter
+                .debug_tuple("RawBytes")
+                .field(&bytes.len())
+                .finish(),
+            Self::StreamProvider(_) => formatter.write_str("StreamProvider(<dyn>)"),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
 pub struct OutgoingTransferItem {
     pub id: String,
     pub name: String,

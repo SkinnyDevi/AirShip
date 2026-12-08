@@ -68,7 +68,8 @@ class SettingsViewModel(
     private val appearanceStore: AppearancePreferencesStore = InMemoryAppearancePreferencesStore(),
     private val userAccountStore: UserAccountStore = InMemoryUserAccountStore(),
     private val permissionInspector: PermissionInspector = MockPermissionInspector(),
-    appVersionDescription: String = formattedAppVersionDescription(AppVersionDefaults.FallbackShortVersion, null)
+    appVersionDescription: String = formattedAppVersionDescription(AppVersionDefaults.FallbackShortVersion, null),
+    private val onLocalIdentityChanged: () -> Unit = {}
 ) : ViewModel() {
 
     private val initialProfile = userAccountStore.loadProfile(coreBridge.getLocalUserNameId())
@@ -145,6 +146,10 @@ class SettingsViewModel(
                 val updated = _uiState.value.profile.copy(avatarEmoji = validation.normalizedValue)
                 userAccountStore.saveProfile(updated)
                 _uiState.update { it.copy(profile = updated, feedbackMessage = "Avatar updated") }
+                viewModelScope.launch {
+                    coreBridge.updateLocalAvatarEmoji(validation.normalizedValue)
+                    onLocalIdentityChanged()
+                }
             }
         }
     }
@@ -165,6 +170,7 @@ class SettingsViewModel(
                     feedbackMessage = "Local account cleared and identity regenerated"
                 )
             }
+            onLocalIdentityChanged()
         }
     }
 
@@ -206,11 +212,14 @@ class SettingsViewModel(
     fun resetCertificate() {
         viewModelScope.launch {
             when (val result = coreBridge.resetLocalIdentity()) {
-                is BridgeResult.Success -> _uiState.update {
-                    it.copy(
-                        certificateFingerprint = result.value,
-                        feedbackMessage = "Identity certificate regenerated"
-                    )
+                is BridgeResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            certificateFingerprint = result.value,
+                            feedbackMessage = "Identity certificate regenerated"
+                        )
+                    }
+                    onLocalIdentityChanged()
                 }
                 is BridgeResult.Failure -> emitFeedback(result.message)
             }
@@ -226,7 +235,8 @@ class SettingsViewModel(
         userAccountStore.saveProfile(updatedProfile)
         _uiState.update { it.copy(profile = updatedProfile, feedbackMessage = "Username saved") }
         viewModelScope.launch {
-            coreBridge.updateLocalDeviceAlias(normalizedUsername)
+            coreBridge.updateLocalAlias(normalizedUsername)
+            onLocalIdentityChanged()
         }
     }
 

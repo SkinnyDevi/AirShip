@@ -1,4 +1,4 @@
-package com.airship.corebridge
+package com.airship.corebridge.nativelegacy
 
 import android.content.ContentValues
 import android.content.Context
@@ -6,6 +6,19 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import com.airship.corebridge.AirShipCoreBridge
+import com.airship.corebridge.AndroidWifiConnectivityMonitor
+import com.airship.corebridge.BridgeResult
+import com.airship.corebridge.IncomingItemBridgeModel
+import com.airship.corebridge.IncomingPackageBridgeModel
+import com.airship.corebridge.IncomingPackageEvent
+import com.airship.corebridge.NetworkInterfaceRecoveryWorker
+import com.airship.corebridge.NetworkInterfaceState
+import com.airship.corebridge.NetworkRecoveryTransport
+import com.airship.corebridge.OutgoingAttachmentBridgeModel
+import com.airship.corebridge.PeerBridgeModel
+import com.airship.corebridge.TransferCancellationConstants
+import com.airship.corebridge.TransferProgressUpdate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -138,7 +151,7 @@ private fun persistFileToPublicAirShipFolder(
     return "Downloads/$RECEIVED_FOLDER_NAME/$safeName"
 }
 
-class LiveAirShipCoreBridge(
+class NativeAirShipCoreBridge(
     private val appContext: Context
 ) : AirShipCoreBridge {
 
@@ -297,9 +310,18 @@ class LiveAirShipCoreBridge(
         identifier: String,
         alias: String,
         fingerprintHex: String,
-        isTrusted: Boolean
+        isTrusted: Boolean,
+        avatarEmoji: String
     ): BridgeResult<Unit> {
-        val peer = PeerBridgeModel(identifier, alias, fingerprintHex, isTrusted, isNearby = false, isSaved = true)
+        val peer = PeerBridgeModel(
+            identifier = identifier,
+            displayAlias = alias,
+            fingerprintHex = fingerprintHex,
+            isTrusted = isTrusted,
+            isNearby = false,
+            isSaved = true,
+            avatarEmoji = avatarEmoji
+        )
         storedPeersFlow.update { it + (identifier to peer) }
         return BridgeResult.Success(Unit)
     }
@@ -339,7 +361,8 @@ class LiveAirShipCoreBridge(
 
     override suspend fun sendPackage(
         targetPeerId: String,
-        items: List<OutgoingAttachmentBridgeModel>
+        items: List<OutgoingAttachmentBridgeModel>,
+        onProgress: (TransferProgressUpdate) -> Unit
     ): BridgeResult<Unit> = withContext(Dispatchers.IO) {
         if (items.isEmpty()) return@withContext BridgeResult.Failure("Package is empty")
         val targetEndpoint = nsdDiscovery.findPeerEndpoint(targetPeerId)
@@ -368,7 +391,8 @@ class LiveAirShipCoreBridge(
 
     override suspend fun acceptIncomingPackage(
         packageId: String,
-        itemIds: List<String>
+        itemIds: List<String>,
+        onProgress: (TransferProgressUpdate) -> Unit
     ): BridgeResult<List<IncomingItemBridgeModel>> {
         val offer = activeOffer
         if (offer == null || offer.manifest.packageId != packageId) {
@@ -421,7 +445,7 @@ class LiveAirShipCoreBridge(
 
     private suspend fun handleIncomingClient(socket: Socket) {
         socket.use { activeSocket ->
-            activeSocket.soTimeout = AirShipProtocolConstants.SocketTimeoutMillis
+            activeSocket.soTimeout = NativeWireProtocolConstants.SocketTimeoutMillis
             val input = DataInputStream(BufferedInputStream(activeSocket.getInputStream()))
             val output = DataOutputStream(BufferedOutputStream(activeSocket.getOutputStream()))
             runCatching { processIncomingSession(activeSocket, input, output) }
@@ -467,7 +491,7 @@ class LiveAirShipCoreBridge(
             }
             return decisionDeferred.await()
         } finally {
-            activeSocket.soTimeout = AirShipProtocolConstants.SocketTimeoutMillis
+            activeSocket.soTimeout = NativeWireProtocolConstants.SocketTimeoutMillis
         }
     }
 
@@ -609,8 +633,8 @@ class LiveAirShipCoreBridge(
         )
 
         Socket().use { socket ->
-            socket.connect(InetSocketAddress(endpoint.hostAddress, endpoint.port), AirShipProtocolConstants.SocketTimeoutMillis)
-            socket.soTimeout = AirShipProtocolConstants.SocketTimeoutMillis
+            socket.connect(InetSocketAddress(endpoint.hostAddress, endpoint.port), NativeWireProtocolConstants.SocketTimeoutMillis)
+            socket.soTimeout = NativeWireProtocolConstants.SocketTimeoutMillis
             val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
             val output = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
             activeOutgoing = ActiveOutgoingTransfer(socket, output)
@@ -659,7 +683,7 @@ class LiveAirShipCoreBridge(
         encodeItemHeaderFrame(wireItem).writeTo(output)
         var offset = 0
         while (offset < rawBytes.size) {
-            val end = minOf(offset + AirShipProtocolConstants.ChunkByteSize, rawBytes.size)
+            val end = minOf(offset + NativeWireProtocolConstants.ChunkByteSize, rawBytes.size)
             WireFrame(WireFrameType.ItemChunk, rawBytes.copyOfRange(offset, end)).writeTo(output)
             offset = end
         }

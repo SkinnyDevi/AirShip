@@ -52,6 +52,7 @@ android {
         getByName("main") {
             java.srcDirs(
                 "../corebridge",
+                "../corebridge/generated",
                 "../designsystem",
                 "../features",
                 "../service",
@@ -74,8 +75,9 @@ dependencies {
 
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
-
+    implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.jna)
 }

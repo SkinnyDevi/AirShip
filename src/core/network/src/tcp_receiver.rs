@@ -23,8 +23,9 @@ use crate::tcp_connection::{
     send_rejection_frame_ignoring_io, set_full_read_timeout,
 };
 use crate::transfer_models::{
-    DownloadedItemOutcome, IncomingEventListener, IncomingPackageEvent, TransferProgressListener,
-    TransferProgressPhase, unique_destination_file_path,
+    DownloadedItemOutcome, IncomingEventListener, IncomingPackageEvent, IncomingTrustPolicy,
+    ManualApprovalTrustPolicy, TransferProgressListener, TransferProgressPhase,
+    unique_destination_file_path,
 };
 use crate::wire_messages::{
     WIRE_CANCELLED_BY_SENDER_MESSAGE, WireItemHeaderPayload, WireItemRequestPayload,
@@ -173,8 +174,10 @@ fn read_manifest_offer(stream: &mut TcpStream) -> Result<WirePackageManifest, Ai
     Ok(manifest)
 }
 
-fn send_manifest_pending(stream: &mut TcpStream) -> Result<(), AirShipError> {
-    let pending_payload = WireStatusPayload { status: 202 };
+fn send_manifest_status(stream: &mut TcpStream, status_code: u16) -> Result<(), AirShipError> {
+    let pending_payload = WireStatusPayload {
+        status: status_code,
+    };
     let pending_frame = encode_json_frame(WireFrameKind::ManifestPending, &pending_payload)?;
     pending_frame.write_to_stream(stream)
 }
@@ -507,6 +510,7 @@ fn run_incoming_connection(
     mut stream: TcpStream,
     downloads_directory: PathBuf,
     event_listener: Arc<dyn IncomingEventListener>,
+    trust_policy: Arc<dyn IncomingTrustPolicy>,
     active_session: Arc<Mutex<Option<ActiveSessionHandle>>>,
     is_listening: Arc<AtomicBool>,
 ) {
@@ -517,7 +521,9 @@ fn run_incoming_connection(
     let Ok(manifest) = read_manifest_offer(&mut stream) else {
         return;
     };
-    if send_manifest_pending(&mut stream).is_err() {
+    let status_code =
+        trust_policy.evaluate_sender(&manifest.sender_id, &manifest.sender_fingerprint);
+    if send_manifest_status(&mut stream, status_code).is_err() {
         return;
     }
 
@@ -537,6 +543,7 @@ fn run_incoming_connection(
 pub struct TcpPackageReceiver {
     downloads_directory: PathBuf,
     event_listener: Arc<dyn IncomingEventListener>,
+    trust_policy: Arc<dyn IncomingTrustPolicy>,
     is_listening: Arc<AtomicBool>,
     bound_port: Arc<Mutex<Option<u16>>>,
     active_session: Arc<Mutex<Option<ActiveSessionHandle>>>,
@@ -548,9 +555,22 @@ impl TcpPackageReceiver {
         downloads_directory: PathBuf,
         event_listener: Arc<dyn IncomingEventListener>,
     ) -> Self {
+        Self::with_trust_policy(
+            downloads_directory,
+            event_listener,
+            Arc::new(ManualApprovalTrustPolicy),
+        )
+    }
+
+    pub fn with_trust_policy(
+        downloads_directory: PathBuf,
+        event_listener: Arc<dyn IncomingEventListener>,
+        trust_policy: Arc<dyn IncomingTrustPolicy>,
+    ) -> Self {
         Self {
             downloads_directory,
             event_listener,
+            trust_policy,
             is_listening: Arc::new(AtomicBool::new(false)),
             bound_port: Arc::new(Mutex::new(None)),
             active_session: Arc::new(Mutex::new(None)),
@@ -678,6 +698,7 @@ impl TcpPackageReceiver {
         let active_flag = Arc::clone(&self.is_listening);
         let downloads_dir = self.downloads_directory.clone();
         let event_listener = Arc::clone(&self.event_listener);
+        let trust_policy = Arc::clone(&self.trust_policy);
         let active_session = Arc::clone(&self.active_session);
 
         let handle = thread::spawn(move || {
@@ -686,6 +707,7 @@ impl TcpPackageReceiver {
                     Ok((stream, _)) => {
                         let dir_clone = downloads_dir.clone();
                         let listener_clone = Arc::clone(&event_listener);
+                        let policy_clone = Arc::clone(&trust_policy);
                         let session_clone = Arc::clone(&active_session);
                         let flag_clone = Arc::clone(&active_flag);
                         thread::spawn(move || {
@@ -693,6 +715,7 @@ impl TcpPackageReceiver {
                                 stream,
                                 dir_clone,
                                 listener_clone,
+                                policy_clone,
                                 session_clone,
                                 flag_clone,
                             );

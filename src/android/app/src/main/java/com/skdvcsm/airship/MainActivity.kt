@@ -29,7 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.airship.corebridge.AirShipCoreBridge
-import com.airship.corebridge.LiveAirShipCoreBridge
+import com.airship.corebridge.rustcore.RustAirShipCoreBridge
 import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AirShipTheme
 import com.airship.designsystem.AppNavigationTab
@@ -199,7 +199,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
 
-        val coreBridge = LiveAirShipCoreBridge(applicationContext)
+        val coreBridge = RustAirShipCoreBridge(applicationContext)
         activeBridge = coreBridge
         lifecycleScope.launch { coreBridge.startBroadcasting() }
 
@@ -215,7 +215,12 @@ class MainActivity : ComponentActivity() {
             appVersionDescription = formattedAppVersionDescription(
                 shortVersion = getString(R.string.app_version_name),
                 buildIdentifier = getString(R.string.app_build_hash)
-            )
+            ),
+            onLocalIdentityChanged = {
+                homeViewModel.refreshIdentity()
+                receiveViewModel.refreshLocalIdentity()
+                trustListViewModel.loadPeers()
+            }
         )
 
         setContent {

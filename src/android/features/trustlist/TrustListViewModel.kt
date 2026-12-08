@@ -58,7 +58,21 @@ class TrustListViewModel(
     val uiState: StateFlow<TrustListUiState> = _uiState.asStateFlow()
 
     init {
+        observePeersReactively()
         loadPeers()
+    }
+
+    private fun observePeersReactively() {
+        viewModelScope.launch {
+            coreBridge.observePeers().collect { latestPeers ->
+                _uiState.update {
+                    it.copy(
+                        localSocialId = coreBridge.getLocalUserNameId(),
+                        peers = latestPeers
+                    )
+                }
+            }
+        }
     }
 
     fun loadPeers() {

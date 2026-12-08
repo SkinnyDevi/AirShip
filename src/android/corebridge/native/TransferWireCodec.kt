@@ -1,4 +1,4 @@
-package com.airship.corebridge
+package com.airship.corebridge.nativelegacy
 
 import org.json.JSONArray
 import org.json.JSONObject
@@ -7,7 +7,7 @@ import java.io.DataOutputStream
 import java.io.IOException
 import java.security.MessageDigest
 
-internal object AirShipProtocolConstants {
+internal object NativeWireProtocolConstants {
     const val ServiceType = "_airship._tcp."
     const val ProtocolVersion = "1"
     const val MaxFramePayloadBytes = 1_048_576
@@ -17,11 +17,6 @@ internal object AirShipProtocolConstants {
     const val TxtAliasKey = "alias"
     const val TxtFingerprintKey = "fp"
     const val TxtVersionKey = "ver"
-}
-
-object TransferCancellationConstants {
-    const val WireCancelledBySenderMessage = "Transfer cancelled by sender"
-    const val ReceiverCancelledBySenderAlert = "The transfer was cancelled by the sender."
 }
 
 internal enum class WireFrameType(val rawByte: Int) {
@@ -47,7 +42,7 @@ internal data class WireFrame(
     val payloadBytes: ByteArray = ByteArray(0)
 ) {
     fun writeTo(output: DataOutputStream) {
-        if (payloadBytes.size > AirShipProtocolConstants.MaxFramePayloadBytes) {
+        if (payloadBytes.size > NativeWireProtocolConstants.MaxFramePayloadBytes) {
             throw IOException("Frame payload exceeds limit: ${payloadBytes.size}")
         }
         output.writeByte(frameType.rawByte)
@@ -62,7 +57,7 @@ internal data class WireFrame(
         fun readFrom(input: DataInputStream): WireFrame {
             val frameType = WireFrameType.fromByte(input.readUnsignedByte())
             val payloadLength = input.readInt()
-            if (payloadLength < 0 || payloadLength > AirShipProtocolConstants.MaxFramePayloadBytes) {
+            if (payloadLength < 0 || payloadLength > NativeWireProtocolConstants.MaxFramePayloadBytes) {
                 throw IOException("Invalid incoming frame length: $payloadLength")
             }
             val payloadBytes = ByteArray(payloadLength)
