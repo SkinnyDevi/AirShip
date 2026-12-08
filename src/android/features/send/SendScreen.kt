@@ -187,6 +187,7 @@ fun SendScreen(
                 stagedItems = uiState.stagedItems,
                 nearbyPeers = uiState.nearbyPeers,
                 transferStatus = uiState.transferStatus,
+                transferProgress = uiState.transferProgress,
                 isRefreshingPeers = uiState.isRefreshingPeers,
                 onRefreshPeers = viewModel::refreshNearbyPeers,
                 onSelectPeer = viewModel::dispatchPackage,

@@ -42,6 +42,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,10 +60,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airship.corebridge.PeerBridgeModel
+import com.airship.corebridge.TransferProgressPhase
+import com.airship.corebridge.TransferProgressUpdate
 import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AirShipDimens
 import com.airship.designsystem.AirShipIcon
 import com.airship.designsystem.BlimpLogo
+import com.airship.designsystem.PeerEmojiAvatar
 import com.airship.designsystem.PeerRadarView
 import com.airship.designsystem.airShipGlassSurface
 import com.airship.designsystem.radarPeerDisplayLabel
@@ -327,11 +331,9 @@ private fun NearbyPeerOptionRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = Icons.Rounded.AccountCircle,
-            contentDescription = displayLabel,
-            tint = AirShipColors.AccentCyan,
-            modifier = Modifier.size(32.dp)
+        PeerEmojiAvatar(
+            emoji = peer.avatarEmoji,
+            size = 34.dp
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(text = displayLabel, color = AirShipColors.TextPrimary, fontWeight = FontWeight.SemiBold)
@@ -396,20 +398,51 @@ private fun ListSelectionContent(
 // 5. Sending & Completed Transfer Views
 // -----------------------------------------------------------------------------
 
+private fun transferProgressStatusLabel(progress: TransferProgressUpdate?): String =
+    when (val phase = progress?.phase) {
+        TransferProgressPhase.Connecting -> "Connecting to recipient..."
+        TransferProgressPhase.AwaitingApproval -> "Waiting for recipient approval..."
+        is TransferProgressPhase.Transferring -> {
+            val percent = (progress.fractionCompleted * 100f).toInt().coerceIn(0, 100)
+            "Sending package ($percent%)..."
+        }
+        TransferProgressPhase.Completed -> "Finishing transfer..."
+        is TransferProgressPhase.Failed -> phase.message
+        null -> "Sending package..."
+    }
+
 @Composable
-private fun SendingProgressView(onCancelTransfer: () -> Unit) {
+private fun SendingProgressView(
+    transferProgress: TransferProgressUpdate?,
+    onCancelTransfer: () -> Unit
+) {
     val hapticFeedback = LocalHapticFeedback.current
+    val transferringFraction = if (transferProgress?.phase is TransferProgressPhase.Transferring) {
+        transferProgress.fractionCompleted
+    } else {
+        null
+    }
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically)
     ) {
-        CircularProgressIndicator(color = AirShipColors.AccentCyan)
+        if (transferringFraction != null) {
+            LinearProgressIndicator(
+                progress = { transferringFraction },
+                color = AirShipColors.AccentCyan,
+                trackColor = AirShipColors.SecondaryCardBackground,
+                modifier = Modifier.fillMaxWidth(0.75f)
+            )
+        } else {
+            CircularProgressIndicator(color = AirShipColors.AccentCyan)
+        }
         Text(
-            text = "Sending package...",
+            text = transferProgressStatusLabel(transferProgress),
             color = AirShipColors.AccentCyan,
             fontSize = 17.sp,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center
         )
         OutlinedButton(
             onClick = {
@@ -523,6 +556,7 @@ internal fun SelectRecipientScreen(
     stagedItems: List<StagedItem>,
     nearbyPeers: List<PeerBridgeModel>,
     transferStatus: SendTransferStatus,
+    transferProgress: TransferProgressUpdate? = null,
     isRefreshingPeers: Boolean,
     onRefreshPeers: () -> Unit,
     onSelectPeer: (String) -> Unit,
@@ -570,7 +604,10 @@ internal fun SelectRecipientScreen(
                 label = "recipientTransferState"
             ) { activeStatus ->
                 when (activeStatus) {
-                    SendTransferStatus.Sending -> SendingProgressView(onCancelTransfer = onCancelTransfer)
+                    SendTransferStatus.Sending -> SendingProgressView(
+                        transferProgress = transferProgress,
+                        onCancelTransfer = onCancelTransfer
+                    )
                     SendTransferStatus.Completed -> CompletedTransferView(onCompleteDone = onCompleteDone)
                     else -> AnimatedContent(
                         targetState = displayMode,

@@ -93,6 +93,7 @@ import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AirShipDimens
 import com.airship.designsystem.AppNavigationTab
 import com.airship.designsystem.FloatingBottomBar
+import com.airship.designsystem.PeerEmojiAvatar
 import com.airship.designsystem.airShipGlassSurface
 import kotlinx.coroutines.launch
 
@@ -403,11 +404,9 @@ private fun PeerListRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(contentAlignment = Alignment.BottomEnd) {
-            Icon(
-                imageVector = Icons.Rounded.AccountCircle,
-                contentDescription = "Avatar",
-                tint = AirShipColors.AccentCyan,
-                modifier = Modifier.size(TrustListMetrics.PeerAvatarSize)
+            PeerEmojiAvatar(
+                emoji = peer.avatarEmoji,
+                size = TrustListMetrics.PeerAvatarSize
             )
             if (peer.isNearby) {
                 Box(
@@ -824,6 +823,14 @@ fun TrustListScreen(
                             snackbarHostState.currentSnackbarData?.dismiss()
                             snackbarHostState.showSnackbar(
                                 message = "${peer.displayAlias} added to trusted list",
+                                duration = SnackbarDuration.Short
+                            )
+                        }
+                    } else {
+                        coroutineScope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            snackbarHostState.showSnackbar(
+                                message = "${peer.displayAlias} removed from trusted list",
                                 duration = SnackbarDuration.Short
                             )
                         }

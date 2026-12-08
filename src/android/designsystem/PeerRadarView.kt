@@ -198,16 +198,14 @@ private fun RadarSonarCanvas(
 @Composable
 private fun PeerAvatarWithTrustBadge(peer: PeerBridgeModel, displayLabel: String) {
     Box(contentAlignment = Alignment.TopEnd) {
-        Icon(
-            imageVector = Icons.Rounded.AccountCircle,
-            contentDescription = displayLabel,
-            tint = AirShipColors.AccentCyan,
-            modifier = Modifier.size(PeerRadarMetrics.PeerAvatarSize)
+        PeerEmojiAvatar(
+            emoji = peer.avatarEmoji,
+            size = PeerRadarMetrics.PeerAvatarSize
         )
         if (peer.isTrusted) {
             Icon(
                 imageVector = Icons.Rounded.Favorite,
-                contentDescription = "Trusted",
+                contentDescription = "Trusted $displayLabel",
                 tint = AirShipColors.AccentHeart,
                 modifier = Modifier
                     .offset(x = 2.dp, y = (-2).dp)

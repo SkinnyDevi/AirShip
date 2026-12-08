@@ -44,6 +44,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Snackbar
@@ -73,6 +74,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airship.corebridge.PeerBridgeModel
+import com.airship.corebridge.TransferProgressPhase
+import com.airship.corebridge.TransferProgressUpdate
 import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AirShipDimens
 import com.airship.designsystem.AppNavigationTab
@@ -465,15 +468,38 @@ private fun PackageReceivedState(
 }
 
 @Composable
-private fun DownloadingState(modifier: Modifier = Modifier) {
+private fun DownloadingState(
+    downloadProgress: TransferProgressUpdate?,
+    modifier: Modifier = Modifier
+) {
+    val transferringFraction = if (downloadProgress?.phase is TransferProgressPhase.Transferring) {
+        downloadProgress.fractionCompleted
+    } else {
+        null
+    }
+    val statusText = if (transferringFraction != null) {
+        val percent = (transferringFraction * 100f).toInt().coerceIn(0, 100)
+        "Downloading package ($percent%)..."
+    } else {
+        "Downloading package..."
+    }
     Column(
-        modifier = modifier,
+        modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(ReceiveScreenMetrics.DownloadingSpacing, Alignment.CenterVertically)
     ) {
-        CircularProgressIndicator(color = AirShipColors.AccentCyan)
+        if (transferringFraction != null) {
+            LinearProgressIndicator(
+                progress = { transferringFraction },
+                color = AirShipColors.AccentCyan,
+                trackColor = AirShipColors.SecondaryCardBackground,
+                modifier = Modifier.fillMaxWidth(0.75f)
+            )
+        } else {
+            CircularProgressIndicator(color = AirShipColors.AccentCyan)
+        }
         Text(
-            text = "Downloading package...",
+            text = statusText,
             color = AirShipColors.AccentCyan,
             fontSize = 17.sp,
             fontWeight = FontWeight.SemiBold
@@ -723,7 +749,10 @@ fun ReceiveScreen(
                     onDecline = viewModel::declineIncomingPackage,
                     modifier = Modifier.weight(1f)
                 )
-                is ReceiveScreenStatus.Downloading -> DownloadingState(modifier = Modifier.weight(1f))
+                is ReceiveScreenStatus.Downloading -> DownloadingState(
+                    downloadProgress = uiState.downloadProgress,
+                    modifier = Modifier.weight(1f)
+                )
                 is ReceiveScreenStatus.Completed -> CompletedState(
                     savedItems = uiState.savedItems,
                     copiedItemId = copiedItemId,

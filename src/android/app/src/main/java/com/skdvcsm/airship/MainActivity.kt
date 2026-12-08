@@ -200,8 +200,8 @@ class MainActivity : ComponentActivity() {
         )
 
         val coreBridge = RustAirShipCoreBridge(applicationContext)
+        val userAccountStore = SharedPreferencesUserAccountStore(applicationContext)
         activeBridge = coreBridge
-        lifecycleScope.launch { coreBridge.startBroadcasting() }
 
         val homeViewModel = HomeViewModel(coreBridge)
         val sendViewModel = SendViewModel(coreBridge)
@@ -210,7 +210,7 @@ class MainActivity : ComponentActivity() {
         val settingsViewModel = SettingsViewModel(
             coreBridge = coreBridge,
             appearanceStore = SharedPreferencesAppearanceStore(applicationContext),
-            userAccountStore = SharedPreferencesUserAccountStore(applicationContext),
+            userAccountStore = userAccountStore,
             permissionInspector = AndroidPermissionInspector(applicationContext),
             appVersionDescription = formattedAppVersionDescription(
                 shortVersion = getString(R.string.app_version_name),
@@ -222,6 +222,19 @@ class MainActivity : ComponentActivity() {
                 trustListViewModel.loadPeers()
             }
         )
+
+        lifecycleScope.launch {
+            val savedProfile = userAccountStore.loadProfile(coreBridge.getLocalDisplayAlias())
+            if (savedProfile.username.isNotBlank() && savedProfile.username != coreBridge.getLocalDisplayAlias()) {
+                coreBridge.updateLocalAlias(savedProfile.username)
+            }
+            if (savedProfile.avatarEmoji.isNotBlank() && savedProfile.avatarEmoji != coreBridge.getLocalAvatarEmoji()) {
+                coreBridge.updateLocalAvatarEmoji(savedProfile.avatarEmoji)
+            }
+            homeViewModel.refreshIdentity()
+            receiveViewModel.refreshLocalIdentity()
+            coreBridge.startBroadcasting()
+        }
 
         setContent {
             val settingsUiState by settingsViewModel.uiState.collectAsState()
