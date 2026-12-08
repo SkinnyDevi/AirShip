@@ -1,9 +1,5 @@
 import SwiftUI
 
-// -----------------------------------------------------------------------------
-// 1. Status Color Helper
-// -----------------------------------------------------------------------------
-
 private func permissionBadgeColor(for status: AppPermissionStatus) -> Color {
 	switch status {
 	case .authorized:
@@ -27,10 +23,6 @@ private func permissionActionTitle(for action: AppPermissionAction) -> String {
 		return ""
 	}
 }
-
-// -----------------------------------------------------------------------------
-// 2. Permissions Sub-Screen
-// -----------------------------------------------------------------------------
 
 public struct PermissionsView: View {
 	@ObservedObject public var viewModel: PermissionsViewModel

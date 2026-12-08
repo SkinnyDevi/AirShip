@@ -1,11 +1,8 @@
 import Combine
 import Foundation
 
-// -----------------------------------------------------------------------------
-// 1. State Mapping Helper
-// -----------------------------------------------------------------------------
-
-private func resolvedFallbackInterfaceState(from statusDescription: String) -> NetworkInterfaceState {
+private func resolvedFallbackInterfaceState(from statusDescription: String) -> NetworkInterfaceState
+{
 	switch statusDescription {
 	case NetworkInterfaceState.active.statusDescription:
 		return .active
@@ -17,10 +14,6 @@ private func resolvedFallbackInterfaceState(from statusDescription: String) -> N
 		return .starting
 	}
 }
-
-// -----------------------------------------------------------------------------
-// 2. LocalNetworkDiscoveryViewModel
-// -----------------------------------------------------------------------------
 
 @MainActor
 public final class LocalNetworkDiscoveryViewModel: ObservableObject {

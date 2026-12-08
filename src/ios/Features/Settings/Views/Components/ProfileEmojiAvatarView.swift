@@ -1,18 +1,10 @@
 import SwiftUI
 
-// -----------------------------------------------------------------------------
-// 1. Visual Metrics
-// -----------------------------------------------------------------------------
-
 private enum ProfileEmojiAvatarMetrics {
 	static let emojiFontScale: CGFloat = 0.52
 	static let borderLineWidth: CGFloat = 1.5
 	static let editBadgeSize: CGFloat = 28
 }
-
-// -----------------------------------------------------------------------------
-// 2. Profile Emoji Circle Component
-// -----------------------------------------------------------------------------
 
 public struct ProfileEmojiAvatarView: View {
 	public let emoji: String

@@ -43,7 +43,8 @@ final class SettingsRootAuthStateTests: XCTestCase {
 
 		XCTAssertFalse(viewModel.isAuthenticated)
 		XCTAssertTrue(viewModel.showsGuestSignInPrompt)
-		XCTAssertEqual(viewModel.accountStatusSubtitle, SettingsAccountDisplayDefaults.guestModeSubtitle)
+		XCTAssertEqual(
+			viewModel.accountStatusSubtitle, SettingsAccountDisplayDefaults.guestModeSubtitle)
 
 		await viewModel.loadUserProfile()
 		XCTAssertEqual(viewModel.displayUsername, "GuestPhone")
@@ -54,7 +55,9 @@ final class SettingsRootAuthStateTests: XCTestCase {
 		XCTAssertEqual(viewModel.selectedAppearanceMode, .dark)
 	}
 
-	func testSettingsRootSessionTransitionUpdatesSubtitleAndPreservesLocalAliasOnSignOut() async throws {
+	func testSettingsRootSessionTransitionUpdatesSubtitleAndPreservesLocalAliasOnSignOut()
+		async throws
+	{
 		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedOut)
 		let viewModel = makeSettingsViewModel(authProvider: authProvider)
 		let observerTask = Task { await viewModel.startObservingAuthSession() }
@@ -63,7 +66,8 @@ final class SettingsRootAuthStateTests: XCTestCase {
 		try await Task.sleep(for: .milliseconds(30))
 		XCTAssertFalse(viewModel.isAuthenticated)
 		XCTAssertTrue(viewModel.showsGuestSignInPrompt)
-		XCTAssertEqual(viewModel.accountStatusSubtitle, SettingsAccountDisplayDefaults.guestModeSubtitle)
+		XCTAssertEqual(
+			viewModel.accountStatusSubtitle, SettingsAccountDisplayDefaults.guestModeSubtitle)
 
 		let signedInAccount = AuthenticatedAccount(
 			uid: "uid-1",
@@ -82,8 +86,53 @@ final class SettingsRootAuthStateTests: XCTestCase {
 
 		XCTAssertFalse(viewModel.isAuthenticated)
 		XCTAssertTrue(viewModel.showsGuestSignInPrompt)
-		XCTAssertEqual(viewModel.accountStatusSubtitle, SettingsAccountDisplayDefaults.guestModeSubtitle)
+		XCTAssertEqual(
+			viewModel.accountStatusSubtitle, SettingsAccountDisplayDefaults.guestModeSubtitle)
 		XCTAssertEqual(viewModel.displayUsername, "GuestPhone")
 		XCTAssertEqual(viewModel.deviceAlias, "GuestPhone")
+	}
+
+	func testSettingsRootReloadsCloudProfileWhenSessionTransitionsToSignedIn() async throws {
+		let bridge = MockCoreBridge(localDisplayAlias: "GuestPhone")
+		let localSuite = makeIsolatedSuiteName(prefix: "airship.test.local")
+		let cloudSuite = makeIsolatedSuiteName(prefix: "airship.test.cloud")
+		let appearanceSuite = makeIsolatedSuiteName(prefix: "airship.test.appearance")
+		let localStore = LocalUserAccountStore(suiteName: localSuite) { "GuestPhone" }
+		let cloudStore = LocalUserAccountStore(suiteName: cloudSuite) { "CloudAlice" }
+		_ = try await localStore.updateUsername("GuestPhone")
+		_ = try await cloudStore.updateUsername("CloudAlice")
+		_ = try await cloudStore.updateAvatarEmoji("🚀")
+
+		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedOut)
+		let sessionStore = SessionAwareUserAccountStore(
+			localStore: localStore,
+			cloudStore: cloudStore,
+			authSessionProvider: authProvider
+		)
+		let viewModel = SettingsViewModel(
+			coreBridge: bridge,
+			accountStore: sessionStore,
+			appearanceStore: LocalAppearancePreferencesStore(suiteName: appearanceSuite),
+			authSessionProvider: authProvider
+		)
+
+		let observerTask = Task { await viewModel.startObservingAuthSession() }
+		defer { observerTask.cancel() }
+
+		try await Task.sleep(for: .milliseconds(30))
+		XCTAssertEqual(viewModel.displayUsername, "GuestPhone")
+		XCTAssertEqual(viewModel.avatarEmoji, UserAccountDefaults.defaultAvatarEmoji)
+
+		let signedInAccount = AuthenticatedAccount(
+			uid: "uid-1",
+			email: "alice@example.com",
+			displayName: "CloudAlice"
+		)
+		authProvider.updateSession(.signedIn(signedInAccount))
+		try await Task.sleep(for: .milliseconds(30))
+
+		XCTAssertEqual(viewModel.displayUsername, "CloudAlice")
+		XCTAssertEqual(viewModel.avatarEmoji, "🚀")
+		XCTAssertEqual(bridge.getLocalAvatarEmoji(), "🚀")
 	}
 }

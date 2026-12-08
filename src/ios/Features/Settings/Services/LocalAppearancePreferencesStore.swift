@@ -1,19 +1,13 @@
 import Foundation
 
-// -----------------------------------------------------------------------------
-// 1. Storage Key Constants
-// -----------------------------------------------------------------------------
-
 public enum AppearanceStorageKeys {
 	public static let defaultSuiteName = "com.skdvcsm.airship.appearance"
 	internal static let appearanceMode = "airship.appearance.mode"
 }
 
-// -----------------------------------------------------------------------------
-// 2. UserDefaults-Backed Appearance Store
-// -----------------------------------------------------------------------------
-
-public final class LocalAppearancePreferencesStore: AppearancePreferencesStoring, @unchecked Sendable {
+public final class LocalAppearancePreferencesStore: AppearancePreferencesStoring,
+	@unchecked Sendable
+{
 	private let lock = NSLock()
 	private let defaultsSuiteName: String
 

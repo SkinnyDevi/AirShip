@@ -10,8 +10,10 @@ public enum TransferProtocolConstants {
 
 	public static let txtPeerIdKey = "id"
 	public static let txtAliasKey = "alias"
+	public static let txtAvatarEmojiKey = "emoji"
 	public static let txtFingerprintKey = "fp"
 	public static let txtVersionKey = "ver"
+	public static let defaultAvatarEmoji = "😊"
 }
 
 public enum TransferCancellationConstants {

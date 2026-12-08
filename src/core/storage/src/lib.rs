@@ -88,7 +88,8 @@ mod tests {
             "Alice".to_string(),
             CryptoHash::from_hex("a".repeat(64))?,
             TrustLevel::UntrustedPrompt,
-        );
+        )
+        .with_avatar_emoji("🦊");
         let peer_bob = PeerEntity::new(
             PeerId::new("USER_BOB".to_string())?,
             "Bob".to_string(),
@@ -113,6 +114,7 @@ mod tests {
         let peers = reopened.list_all_peers()?;
         assert_eq!(peers.len(), 2);
         assert_eq!(peers[0].display_alias(), "Alice");
+        assert_eq!(peers[0].avatar_emoji(), "🦊");
         assert!(peers[0].is_trusted());
         assert_eq!(reopened.list_transfer_records()?.len(), 1);
 

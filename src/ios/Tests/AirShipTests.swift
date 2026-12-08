@@ -336,7 +336,8 @@ final class AirShipViewModelTests: XCTestCase {
 		let selectorViewModel = sendViewModel.makePeerSelectorViewModel()
 		await selectorViewModel.refreshNearbyPeers()
 		XCTAssertFalse(selectorViewModel.isDiscoveringPeers)
-		XCTAssertEqual(selectorViewModel.errorMessage, CoreBridgeError.networkUnavailable.errorDescription)
+		XCTAssertEqual(
+			selectorViewModel.errorMessage, CoreBridgeError.networkUnavailable.errorDescription)
 	}
 
 	// -------------------------------------------------------------------------
@@ -370,7 +371,8 @@ final class AirShipViewModelTests: XCTestCase {
 	}
 
 	func testReceiveRadarOrbitalPositioning() {
-		XCTAssertEqual(orbitalPeerOffset(atIndex: 0, totalCount: 0), OrbitalPeerOffset(horizontal: 0, vertical: 0))
+		XCTAssertEqual(
+			orbitalPeerOffset(atIndex: 0, totalCount: 0), OrbitalPeerOffset(horizontal: 0, vertical: 0))
 
 		let singleOffset = orbitalPeerOffset(atIndex: 0, totalCount: 1, primaryRadius: 116)
 		XCTAssertEqual(singleOffset.horizontal, 0, accuracy: 0.01)
@@ -398,11 +400,18 @@ final class AirShipViewModelTests: XCTestCase {
 
 	func testReceiveRadarSonarPulsePhase() {
 		XCTAssertEqual(sonarPulseProgress(elapsedSeconds: 1.0, cycleDuration: 0, waveOffset: 0), 0)
-		XCTAssertEqual(sonarPulseProgress(elapsedSeconds: 0.0, cycleDuration: 2.0, waveOffset: 0.0), 0.0, accuracy: 0.001)
-		XCTAssertEqual(sonarPulseProgress(elapsedSeconds: 1.0, cycleDuration: 2.0, waveOffset: 0.0), 0.5, accuracy: 0.001)
-		XCTAssertEqual(sonarPulseProgress(elapsedSeconds: 1.0, cycleDuration: 2.0, waveOffset: 0.5), 0.0, accuracy: 0.001)
+		XCTAssertEqual(
+			sonarPulseProgress(elapsedSeconds: 0.0, cycleDuration: 2.0, waveOffset: 0.0), 0.0,
+			accuracy: 0.001)
+		XCTAssertEqual(
+			sonarPulseProgress(elapsedSeconds: 1.0, cycleDuration: 2.0, waveOffset: 0.0), 0.5,
+			accuracy: 0.001)
+		XCTAssertEqual(
+			sonarPulseProgress(elapsedSeconds: 1.0, cycleDuration: 2.0, waveOffset: 0.5), 0.0,
+			accuracy: 0.001)
 
-		let negativeElapsedPhase = sonarPulseProgress(elapsedSeconds: -0.5, cycleDuration: 2.0, waveOffset: 0.0)
+		let negativeElapsedPhase = sonarPulseProgress(
+			elapsedSeconds: -0.5, cycleDuration: 2.0, waveOffset: 0.0)
 		XCTAssertEqual(negativeElapsedPhase, 0.75, accuracy: 0.001)
 	}
 
@@ -454,6 +463,10 @@ final class AirShipViewModelTests: XCTestCase {
 			isTrusted: false
 		)
 		XCTAssertEqual(radarPeerDisplayLabel(for: paddedAliasPeer), "Alice Phone")
+
+		XCTAssertEqual(resolvedPeerAvatarEmoji(nil), TransferProtocolConstants.defaultAvatarEmoji)
+		XCTAssertEqual(resolvedPeerAvatarEmoji("   "), TransferProtocolConstants.defaultAvatarEmoji)
+		XCTAssertEqual(resolvedPeerAvatarEmoji(" 🦊 "), "🦊")
 	}
 
 	func testReceiveViewModelObservesNearbyPeersAndRefreshes() async throws {
@@ -516,6 +529,67 @@ final class AirShipViewModelTests: XCTestCase {
 
 		viewModel.searchQuery = "NonExistent"
 		XCTAssertEqual(viewModel.filteredPeers.count, 0)
+	}
+
+	func testAddingTrustedOfflinePeerExcludesItFromSendableAndReceiveRadarPeers() async throws {
+		let connectedPeer = PeerBridgeModel(
+			id: "USER_CONNECTED",
+			displayAlias: "Connected Alice",
+			fingerprintHex: String(repeating: "1", count: 64),
+			isTrusted: false
+		)
+		let bridge = MockCoreBridge(initialPeers: [connectedPeer])
+		let authProvider = InMemoryAuthSessionProvider(
+			initialSession: .signedIn(AuthenticatedAccount(uid: "uid-1", email: "user@example.com"))
+		)
+		let trustViewModel = TrustListViewModel(
+			coreBridge: bridge,
+			authSessionProvider: authProvider
+		)
+		let stagingDirectory = try makeTemporaryDirectory(prefix: "AirShipOfflinePeerStage")
+		let stagingService = LocalAttachmentStagingService(stagingDirectoryURL: stagingDirectory)
+		let sendViewModel = SendViewModel(coreBridge: bridge, stagingService: stagingService)
+		sendViewModel.addTextAttachment(textSnippet: "Hello")
+		let selectorViewModel = sendViewModel.makePeerSelectorViewModel()
+		let receiveViewModel = ReceiveViewModel(
+			coreBridge: bridge,
+			authSessionProvider: authProvider
+		)
+
+		let selectorObserver = Task { await selectorViewModel.startObservingNearbyPeers() }
+		let receiveObserver = Task { await receiveViewModel.startObservingNearbyPeers() }
+		defer {
+			selectorObserver.cancel()
+			receiveObserver.cancel()
+		}
+
+		await trustViewModel.loadPeers()
+		trustViewModel.newUserIdInput = "USER_OFFLINE_TRUSTED"
+		trustViewModel.newUserAliasInput = "Offline Trusted Bob"
+		await trustViewModel.submitNewUser()
+
+		let offlinePeer = try XCTUnwrap(
+			trustViewModel.peers.first(where: { $0.id == "USER_OFFLINE_TRUSTED" })
+		)
+		await trustViewModel.toggleTrust(for: offlinePeer)
+
+		XCTAssertEqual(
+			trustViewModel.peers.map(\.id),
+			["USER_CONNECTED", "USER_OFFLINE_TRUSTED"]
+		)
+		XCTAssertEqual(
+			trustViewModel.peers.first(where: { $0.id == "USER_OFFLINE_TRUSTED" })?.isTrusted,
+			true
+		)
+
+		await selectorViewModel.loadNearbyPeers()
+		XCTAssertEqual(selectorViewModel.nearbyPeers.map(\.id), ["USER_CONNECTED"])
+
+		await selectorViewModel.refreshNearbyPeers()
+		XCTAssertEqual(selectorViewModel.nearbyPeers.map(\.id), ["USER_CONNECTED"])
+
+		await receiveViewModel.refreshNearbyPeers()
+		XCTAssertEqual(receiveViewModel.nearbyPeers.map(\.id), ["USER_CONNECTED"])
 	}
 
 	// -------------------------------------------------------------------------

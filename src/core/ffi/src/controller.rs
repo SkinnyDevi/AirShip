@@ -106,6 +106,7 @@ fn map_local_identity(identity: &PersistentDeviceIdentity) -> FfiLocalIdentity {
     FfiLocalIdentity {
         user_name_id: identity.user_name_id().to_string(),
         display_alias: identity.display_alias().to_string(),
+        avatar_emoji: identity.avatar_emoji().to_string(),
         fingerprint_hex: identity.fingerprint_hex().to_string(),
         public_key_bytes: identity.public_key_bytes().to_vec(),
     }
@@ -234,6 +235,10 @@ impl AirShipCoreController {
         Ok(self.get_local_identity()?.display_alias)
     }
 
+    pub fn get_local_avatar_emoji(&self) -> Result<String, FfiAirShipError> {
+        Ok(self.get_local_identity()?.avatar_emoji)
+    }
+
     pub fn get_local_fingerprint(&self) -> Result<String, FfiAirShipError> {
         Ok(self.get_local_identity()?.fingerprint_hex)
     }
@@ -243,6 +248,14 @@ impl AirShipCoreController {
         updated_alias: String,
     ) -> Result<FfiLocalIdentity, FfiAirShipError> {
         let updated = self.identity_store.update_display_alias(&updated_alias)?;
+        Ok(map_local_identity(&updated))
+    }
+
+    pub fn update_local_avatar_emoji(
+        &self,
+        updated_emoji: String,
+    ) -> Result<FfiLocalIdentity, FfiAirShipError> {
+        let updated = self.identity_store.update_avatar_emoji(&updated_emoji)?;
         Ok(map_local_identity(&updated))
     }
 
@@ -314,6 +327,7 @@ impl AirShipCoreController {
             .map(|entity| FfiPeerInfo {
                 peer_identifier: entity.peer_identifier().as_str().to_string(),
                 display_alias: entity.display_alias().to_string(),
+                avatar_emoji: entity.avatar_emoji().to_string(),
                 fingerprint_hex: entity.fingerprint().as_str().to_string(),
                 is_trusted: entity.is_trusted(),
             })
@@ -328,6 +342,7 @@ impl AirShipCoreController {
         display_alias: String,
         fingerprint_hex: String,
         is_trusted: bool,
+        avatar_emoji: String,
     ) -> Result<(), FfiAirShipError> {
         let peer_id = PeerId::new(peer_identifier)?;
         let fingerprint = CryptoHash::from_hex(fingerprint_hex)?;
@@ -336,7 +351,8 @@ impl AirShipCoreController {
             display_alias,
             fingerprint,
             trust_level_from_flag(is_trusted),
-        );
+        )
+        .with_avatar_emoji(avatar_emoji);
 
         self.storage_engine.save_peer(entity)?;
         Ok(())

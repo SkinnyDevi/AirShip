@@ -80,10 +80,16 @@ mod tests {
 
         let renamed = reloaded_store.update_display_alias("Work iPad")?;
         assert_eq!(renamed.display_alias(), "Work iPad");
+        assert_eq!(renamed.avatar_emoji(), "😊");
         assert_eq!(renamed.user_name_id(), created.user_name_id());
+
+        let with_emoji = reloaded_store.update_avatar_emoji("🚀")?;
+        assert_eq!(with_emoji.avatar_emoji(), "🚀");
+        assert_eq!(with_emoji.display_alias(), "Work iPad");
 
         let regenerated = reloaded_store.regenerate_identity("Fallback")?;
         assert_eq!(regenerated.display_alias(), "Work iPad");
+        assert_eq!(regenerated.avatar_emoji(), "😊");
         assert_ne!(regenerated.fingerprint_hex(), created.fingerprint_hex());
 
         let _ = std::fs::remove_dir_all(&temp_dir);

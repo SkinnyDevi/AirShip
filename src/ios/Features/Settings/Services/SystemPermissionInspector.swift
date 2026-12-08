@@ -6,10 +6,6 @@ import Foundation
 	import UIKit
 #endif
 
-// -----------------------------------------------------------------------------
-// 1. Pure Authorization Mapping Helpers
-// -----------------------------------------------------------------------------
-
 private func mapCameraAuthorizationStatus(_ authorizationStatus: AVAuthorizationStatus)
 	-> AppPermissionStatus
 {
@@ -44,11 +40,9 @@ private func mapBluetoothAuthorizationStatus(_ authorizationStatus: CBManagerAut
 	}
 }
 
-// -----------------------------------------------------------------------------
-// 2. Single-Shot Bluetooth Authorization Requester
-// -----------------------------------------------------------------------------
-
-private final class BluetoothAccessRequester: NSObject, CBCentralManagerDelegate, @unchecked Sendable {
+private final class BluetoothAccessRequester: NSObject, CBCentralManagerDelegate,
+	@unchecked Sendable
+{
 	private let lock = NSLock()
 	private let delegateQueue = DispatchQueue(label: "com.skdvcsm.airship.bluetooth.permission")
 	private var continuation: CheckedContinuation<AppPermissionStatus, Never>?
@@ -87,10 +81,6 @@ private final class BluetoothAccessRequester: NSObject, CBCentralManagerDelegate
 		pendingContinuation?.resume(returning: resolvedStatus)
 	}
 }
-
-// -----------------------------------------------------------------------------
-// 3. System Permission Inspector & Settings Opener
-// -----------------------------------------------------------------------------
 
 public final class SystemPermissionInspector: PermissionStatusInspecting, @unchecked Sendable {
 	private let localNetworkStatusProvider: @Sendable () -> NetworkInterfaceState

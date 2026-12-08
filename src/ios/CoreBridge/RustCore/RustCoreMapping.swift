@@ -31,7 +31,8 @@ public func mapFfiIdentity(_ identity: FfiLocalIdentity) -> LocalDeviceIdentity 
 		userNameId: identity.userNameId,
 		displayAlias: identity.displayAlias,
 		fingerprintHex: identity.fingerprintHex,
-		publicKeyBytes: identity.publicKeyBytes
+		publicKeyBytes: identity.publicKeyBytes,
+		avatarEmoji: resolvedPeerAvatarEmoji(identity.avatarEmoji)
 	)
 }
 
@@ -40,7 +41,8 @@ public func mapFfiPeer(_ peer: FfiPeerInfo) -> PeerBridgeModel {
 		id: peer.peerIdentifier,
 		displayAlias: peer.displayAlias,
 		fingerprintHex: peer.fingerprintHex,
-		isTrusted: peer.isTrusted
+		isTrusted: peer.isTrusted,
+		avatarEmoji: resolvedPeerAvatarEmoji(peer.avatarEmoji)
 	)
 }
 

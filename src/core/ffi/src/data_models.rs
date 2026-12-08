@@ -72,6 +72,7 @@ impl From<AirShipError> for FfiAirShipError {
 pub struct FfiLocalIdentity {
     pub user_name_id: String,
     pub display_alias: String,
+    pub avatar_emoji: String,
     pub fingerprint_hex: String,
     pub public_key_bytes: Vec<u8>,
 }
@@ -80,6 +81,7 @@ pub struct FfiLocalIdentity {
 pub struct FfiPeerInfo {
     pub peer_identifier: String,
     pub display_alias: String,
+    pub avatar_emoji: String,
     pub fingerprint_hex: String,
     pub is_trusted: bool,
 }

@@ -1,10 +1,6 @@
 import Combine
 import SwiftUI
 
-// -----------------------------------------------------------------------------
-// 1. AppearanceSettingsViewModel
-// -----------------------------------------------------------------------------
-
 @MainActor
 public final class AppearanceSettingsViewModel: ObservableObject {
 	@Published public private(set) var selectedMode: AppearanceMode

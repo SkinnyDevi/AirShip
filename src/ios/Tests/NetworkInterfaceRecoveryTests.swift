@@ -150,6 +150,10 @@ private final class StubIdentityStore: DeviceIdentityStoring, @unchecked Sendabl
 		return fixedIdentity
 	}
 
+	func updateAvatarEmoji(_ updatedEmoji: String) -> LocalDeviceIdentity {
+		return fixedIdentity
+	}
+
 	func regenerateIdentity() -> LocalDeviceIdentity {
 		return fixedIdentity
 	}
@@ -166,7 +170,8 @@ private func waitBriefly() async throws {
 final class NetworkInterfaceRecoveryTests: XCTestCase {
 	private func makeTempDirectoryURL(label: String) throws -> URL {
 		let directoryURL = FileManager.default.temporaryDirectory
-			.appendingPathComponent("AirShipRecoveryTest_\(label)_\(UUID().uuidString)", isDirectory: true)
+			.appendingPathComponent(
+				"AirShipRecoveryTest_\(label)_\(UUID().uuidString)", isDirectory: true)
 		try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
 		addTeardownBlock {
 			try? FileManager.default.removeItem(at: directoryURL)
@@ -268,9 +273,11 @@ final class NetworkInterfaceRecoveryTests: XCTestCase {
 			await worker.handleInterfaceStateChange(.active)
 		}
 
-		await worker.handleInterfaceStateChange(.failed(reason: "DefunctConnection", isRecoverable: true))
+		await worker.handleInterfaceStateChange(
+			.failed(reason: "DefunctConnection", isRecoverable: true))
 		try await waitBriefly()
-		await worker.handleInterfaceStateChange(.failed(reason: "DefunctConnection", isRecoverable: true))
+		await worker.handleInterfaceStateChange(
+			.failed(reason: "DefunctConnection", isRecoverable: true))
 		try await waitBriefly()
 
 		let attempts = await recorder.recordedAttempts()
@@ -293,10 +300,12 @@ final class NetworkInterfaceRecoveryTests: XCTestCase {
 
 		await worker.startMonitoring { attempt in
 			await recorder.record(attempt: attempt)
-			await worker.handleInterfaceStateChange(.failed(reason: "DefunctConnection", isRecoverable: true))
+			await worker.handleInterfaceStateChange(
+				.failed(reason: "DefunctConnection", isRecoverable: true))
 		}
 
-		await worker.handleInterfaceStateChange(.failed(reason: "DefunctConnection", isRecoverable: true))
+		await worker.handleInterfaceStateChange(
+			.failed(reason: "DefunctConnection", isRecoverable: true))
 		try await waitBriefly()
 		let attemptsBeforeRestore = await recorder.recordedAttempts()
 		XCTAssertEqual(attemptsBeforeRestore, [1, 2])
@@ -334,7 +343,8 @@ final class NetworkInterfaceRecoveryTests: XCTestCase {
 		XCTAssertTrue(afterDenied.isEmpty)
 
 		await pathMonitor.emit(.becameUnavailable)
-		await worker.handleInterfaceStateChange(.failed(reason: "DefunctConnection", isRecoverable: true))
+		await worker.handleInterfaceStateChange(
+			.failed(reason: "DefunctConnection", isRecoverable: true))
 		try await waitBriefly()
 		let whileOffline = await recorder.recordedAttempts()
 		XCTAssertTrue(whileOffline.isEmpty)
@@ -363,12 +373,14 @@ final class NetworkInterfaceRecoveryTests: XCTestCase {
 
 		try await bridge.startBroadcasting()
 		try await waitBriefly()
-		XCTAssertEqual(bridge.getNetworkStatusDescription(), NetworkInterfaceState.active.statusDescription)
+		XCTAssertEqual(
+			bridge.getNetworkStatusDescription(), NetworkInterfaceState.active.statusDescription)
 		let initialPort = await advertiser.lastAdvertisedPort
 		XCTAssertNotNil(initialPort)
 		XCTAssertGreaterThan(initialPort ?? 0, 0)
 
-		let defunctState = NetworkInterfaceState.failed(reason: "DefunctConnection", isRecoverable: true)
+		let defunctState = NetworkInterfaceState.failed(
+			reason: "DefunctConnection", isRecoverable: true)
 		await advertiser.emitState(defunctState)
 		try await waitBriefly()
 
@@ -376,7 +388,8 @@ final class NetworkInterfaceRecoveryTests: XCTestCase {
 		let browserStartsAfterListenerFailure = await browser.startCount
 		XCTAssertEqual(advertiserStartsAfterListenerFailure, 2)
 		XCTAssertEqual(browserStartsAfterListenerFailure, 2)
-		XCTAssertEqual(bridge.getNetworkStatusDescription(), NetworkInterfaceState.active.statusDescription)
+		XCTAssertEqual(
+			bridge.getNetworkStatusDescription(), NetworkInterfaceState.active.statusDescription)
 
 		await browser.emitFailure(defunctState)
 		try await waitBriefly()
@@ -385,7 +398,8 @@ final class NetworkInterfaceRecoveryTests: XCTestCase {
 		let browserStartsAfterBrowserFailure = await browser.startCount
 		XCTAssertEqual(advertiserStartsAfterBrowserFailure, 3)
 		XCTAssertEqual(browserStartsAfterBrowserFailure, 3)
-		XCTAssertEqual(bridge.getNetworkStatusDescription(), NetworkInterfaceState.active.statusDescription)
+		XCTAssertEqual(
+			bridge.getNetworkStatusDescription(), NetworkInterfaceState.active.statusDescription)
 		try await bridge.stopBroadcasting()
 	}
 
@@ -418,7 +432,8 @@ final class NetworkInterfaceRecoveryTests: XCTestCase {
 		try await waitBriefly()
 		let startsAfterResume = await advertiser.startCount
 		XCTAssertEqual(startsAfterResume, 3)
-		XCTAssertEqual(bridge.getNetworkStatusDescription(), NetworkInterfaceState.active.statusDescription)
+		XCTAssertEqual(
+			bridge.getNetworkStatusDescription(), NetworkInterfaceState.active.statusDescription)
 		try await bridge.stopBroadcasting()
 	}
 
@@ -446,7 +461,8 @@ final class NetworkInterfaceRecoveryTests: XCTestCase {
 
 		bridge.setSimulatedRestartError(CoreBridgeError.networkUnavailable)
 		await viewModel.performReconnectNetworkInterface()
-		XCTAssertEqual(viewModel.networkActionMessage, CoreBridgeError.networkUnavailable.errorDescription)
+		XCTAssertEqual(
+			viewModel.networkActionMessage, CoreBridgeError.networkUnavailable.errorDescription)
 		XCTAssertFalse(viewModel.isReconnectingInterface)
 	}
 }

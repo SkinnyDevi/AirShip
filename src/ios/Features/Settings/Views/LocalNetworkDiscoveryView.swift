@@ -1,9 +1,5 @@
 import SwiftUI
 
-// -----------------------------------------------------------------------------
-// 1. State Color Helper
-// -----------------------------------------------------------------------------
-
 private func networkStateIndicatorColor(for state: NetworkInterfaceState) -> Color {
 	switch state {
 	case .active:
@@ -14,10 +10,6 @@ private func networkStateIndicatorColor(for state: NetworkInterfaceState) -> Col
 		return .red
 	}
 }
-
-// -----------------------------------------------------------------------------
-// 2. Local Network Discovery & Security Sub-Screen
-// -----------------------------------------------------------------------------
 
 public struct LocalNetworkDiscoveryView: View {
 	@ObservedObject public var viewModel: LocalNetworkDiscoveryViewModel

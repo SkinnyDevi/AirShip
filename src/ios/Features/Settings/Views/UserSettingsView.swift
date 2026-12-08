@@ -5,7 +5,7 @@ public struct UserSettingsView: View {
 	private let onRequestSignIn: () -> Void
 
 	@State private var isEmojiPickerPresented = false
-	@State private var isDeleteConfirmationPresented = false
+	@State private var isDeleteReauthPresented = false
 
 	public init(
 		viewModel: UserSettingsViewModel,
@@ -24,23 +24,14 @@ public struct UserSettingsView: View {
 		#if os(iOS)
 			.navigationBarTitleDisplayMode(.inline)
 		#endif
-		.task {
-			await viewModel.loadProfile()
-		}
-		.task {
-			await viewModel.startObservingAuthSession()
-		}
-		.sheet(isPresented: $isEmojiPickerPresented) {
-			emojiPickerSheet
-		}
-		.confirmationDialog(
-			"Delete Cloud Account?",
-			isPresented: $isDeleteConfirmationPresented,
-			titleVisibility: .visible
-		) {
-			deleteConfirmationActions
-		} message: {
-			Text("This removes your cloud profile and resets your device identity.")
+		.task { await viewModel.loadProfile() }
+		.task { await viewModel.startObservingAuthSession() }
+		.sheet(isPresented: $isEmojiPickerPresented) { emojiPickerSheet }
+		.sheet(isPresented: $isDeleteReauthPresented) { deleteReauthSheet }
+		.onChange(of: viewModel.didDeleteAccount) { _, didDelete in
+			if didDelete {
+				isDeleteReauthPresented = false
+			}
 		}
 	}
 
@@ -121,6 +112,7 @@ public struct UserSettingsView: View {
 	private var accountManagementSection: some View {
 		if viewModel.showsCloudAccountControls {
 			emailCard
+			accountActionsCard
 			accountModeFootnote
 			deleteAccountCard
 		} else {
@@ -137,7 +129,11 @@ public struct UserSettingsView: View {
 
 			emailTextField
 
-			primaryActionButton(title: "Save Email") {
+			Text(UserSettingsDisplayCopy.emailVerificationFootnote)
+				.font(.caption2)
+				.foregroundStyle(AirShipTheme.textSecondary)
+
+			primaryActionButton(title: UserSettingsDisplayCopy.emailSaveButtonTitle) {
 				Task { await viewModel.saveEmail() }
 			}
 		}
@@ -157,6 +153,19 @@ public struct UserSettingsView: View {
 			.glassEffect(.regular, in: .rect(cornerRadius: 12))
 	}
 
+	private var accountActionsCard: some View {
+		VStack(spacing: 12) {
+			secondaryActionButton(title: "Reset Password", tint: AirShipTheme.accentCyan) {
+				Task { await viewModel.sendPasswordReset() }
+			}
+			secondaryActionButton(title: "Sign Out", tint: AirShipTheme.textPrimary) {
+				Task { await viewModel.signOut() }
+			}
+		}
+		.padding()
+		.glassEffect(.regular, in: .rect(cornerRadius: AirShipTheme.cardCornerRadius))
+	}
+
 	private var accountModeFootnote: some View {
 		Text(viewModel.accountModeFootnote)
 			.font(.caption)
@@ -167,7 +176,9 @@ public struct UserSettingsView: View {
 
 	private var deleteAccountCard: some View {
 		Button(role: .destructive) {
-			isDeleteConfirmationPresented = true
+			viewModel.deleteReauthPasswordDraft = ""
+			viewModel.dismissFeedback()
+			isDeleteReauthPresented = true
 		} label: {
 			Text("Delete Account")
 				.font(.headline)
@@ -193,6 +204,23 @@ public struct UserSettingsView: View {
 		.disabled(viewModel.isSaving)
 	}
 
+	private func secondaryActionButton(
+		title: String,
+		tint: Color,
+		action: @escaping () -> Void
+	) -> some View {
+		Button(action: action) {
+			Text(title)
+				.font(.subheadline.weight(.semibold))
+				.foregroundStyle(tint)
+				.frame(maxWidth: .infinity)
+				.padding(.vertical, 12)
+				.glassEffect(.regular.interactive(), in: .capsule)
+		}
+		.buttonStyle(.plain)
+		.disabled(viewModel.isSaving)
+	}
+
 	private var emojiPickerSheet: some View {
 		EmojiAvatarPickerSheet(
 			currentEmoji: viewModel.profile.avatarEmoji,
@@ -203,11 +231,18 @@ public struct UserSettingsView: View {
 		}
 	}
 
-	@ViewBuilder
-	private var deleteConfirmationActions: some View {
-		Button("Delete Cloud Account", role: .destructive) {
-			Task { await viewModel.deleteAccount() }
-		}
-		Button("Cancel", role: .cancel) {}
+	private var deleteReauthSheet: some View {
+		DeleteAccountReauthSheet(
+			passwordDraft: $viewModel.deleteReauthPasswordDraft,
+			isSubmitting: viewModel.isSaving,
+			errorMessage: viewModel.errorMessage,
+			onConfirmDelete: {
+				Task { await viewModel.confirmDeleteAccount() }
+			},
+			onCancel: {
+				viewModel.deleteReauthPasswordDraft = ""
+				isDeleteReauthPresented = false
+			}
+		)
 	}
 }

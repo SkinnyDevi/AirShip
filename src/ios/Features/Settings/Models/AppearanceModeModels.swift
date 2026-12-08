@@ -1,10 +1,6 @@
 import Foundation
 import SwiftUI
 
-// -----------------------------------------------------------------------------
-// 1. Appearance Mode & Resolved Scheme
-// -----------------------------------------------------------------------------
-
 public enum AppearanceMode: String, CaseIterable, Identifiable, Equatable, Sendable {
 	case auto
 	case light

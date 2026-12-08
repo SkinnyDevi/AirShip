@@ -21,7 +21,7 @@ private enum PeerRadarMetrics {
 	static let primaryRingCapacity: Int = 6
 	static let peerNodeMaxWidth: CGFloat = 88
 	static let peerNodeCornerRadius: CGFloat = 14
-	static let peerAvatarSize: CGFloat = 30
+	static let peerAvatarSize: CGFloat = 32
 	static let trustedBadgeSize: CGFloat = 11
 	static let pulseCycleSeconds: TimeInterval = 2.8
 	static let pulseMinRadiusScale: CGFloat = 0.17
@@ -234,9 +234,7 @@ private struct OrbitalPeerNodeView: View {
 	}
 
 	private var peerAvatarBadge: some View {
-		Image(systemName: "person.crop.circle.fill")
-			.font(.system(size: PeerRadarMetrics.peerAvatarSize))
-			.foregroundStyle(AirShipTheme.accentCyan)
+		PeerEmojiAvatarView(emoji: peer.avatarEmoji, diameter: PeerRadarMetrics.peerAvatarSize)
 			.overlay(alignment: .topTrailing) {
 				if peer.isTrusted {
 					Image(systemName: "heart.fill")

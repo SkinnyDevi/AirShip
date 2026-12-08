@@ -1,9 +1,21 @@
+use airship_domain::constants::DEFAULT_AVATAR_EMOJI;
 use airship_primitives::constants::ED25519_PUBLIC_KEY_LENGTH;
 use airship_primitives::cryptohash::CryptoHash;
 use airship_primitives::errors::AirShipError;
 use airship_primitives::peer::PeerId;
 
 use crate::constants::TLS_PROTOCOL_VERSION_1_3;
+
+fn normalize_avatar_emoji(raw_emoji: impl Into<String>) -> String {
+    let raw = raw_emoji.into();
+    let trimmed = raw.trim();
+
+    if trimmed.is_empty() {
+        DEFAULT_AVATAR_EMOJI.to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IdentityKeypair {
@@ -55,6 +67,7 @@ impl IdentityKeypair {
 pub struct PersistentDeviceIdentity {
     keypair: IdentityKeypair,
     display_alias: String,
+    avatar_emoji: String,
 }
 
 impl PersistentDeviceIdentity {
@@ -62,7 +75,13 @@ impl PersistentDeviceIdentity {
         Self {
             keypair,
             display_alias,
+            avatar_emoji: DEFAULT_AVATAR_EMOJI.to_string(),
         }
+    }
+
+    pub fn with_avatar_emoji(mut self, avatar_emoji: impl Into<String>) -> Self {
+        self.avatar_emoji = normalize_avatar_emoji(avatar_emoji);
+        self
     }
 
     pub fn keypair(&self) -> &IdentityKeypair {
@@ -75,6 +94,10 @@ impl PersistentDeviceIdentity {
 
     pub fn display_alias(&self) -> &str {
         &self.display_alias
+    }
+
+    pub fn avatar_emoji(&self) -> &str {
+        &self.avatar_emoji
     }
 
     pub fn fingerprint_hex(&self) -> &str {

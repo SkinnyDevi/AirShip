@@ -1,10 +1,6 @@
 import Combine
 import Foundation
 
-// -----------------------------------------------------------------------------
-// 1. Detail Summary Helper
-// -----------------------------------------------------------------------------
-
 private func permissionDetailSummary(
 	for kind: AppPermissionKind,
 	status: AppPermissionStatus,
@@ -19,13 +15,10 @@ private func permissionDetailSummary(
 	case .bluetooth:
 		return "Assists nearby peer discovery diagnostics (\(status.displayLabel))."
 	case .localNetworkDiscovery:
-		return latestNetworkState?.statusDescription ?? "Bonjour & peer-to-peer local socket (\(status.displayLabel))."
+		return latestNetworkState?.statusDescription
+			?? "Bonjour & peer-to-peer local socket (\(status.displayLabel))."
 	}
 }
-
-// -----------------------------------------------------------------------------
-// 2. PermissionsViewModel
-// -----------------------------------------------------------------------------
 
 @MainActor
 public final class PermissionsViewModel: ObservableObject {

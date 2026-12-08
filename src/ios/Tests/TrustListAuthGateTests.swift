@@ -25,7 +25,8 @@ final class TrustListAuthGateTests: XCTestCase {
 		let signedOut = AuthSessionState.signedOut
 		XCTAssertFalse(signedOut.isAuthenticated)
 
-		let account = AuthenticatedAccount(uid: "uid-1", email: "alice@example.com", displayName: "Alice")
+		let account = AuthenticatedAccount(
+			uid: "uid-1", email: "alice@example.com", displayName: "Alice")
 		let signedIn = AuthSessionState.signedIn(account)
 		XCTAssertTrue(signedIn.isAuthenticated)
 
@@ -80,7 +81,8 @@ final class TrustListAuthGateTests: XCTestCase {
 		XCTAssertFalse(viewModel.isAuthenticated)
 		XCTAssertTrue(viewModel.peers.isEmpty)
 
-		let account = AuthenticatedAccount(uid: "uid-1", email: "alice@example.com", displayName: "Alice")
+		let account = AuthenticatedAccount(
+			uid: "uid-1", email: "alice@example.com", displayName: "Alice")
 		authProvider.updateSession(.signedIn(account))
 		try await Task.sleep(for: .milliseconds(30))
 
@@ -103,5 +105,41 @@ final class TrustListAuthGateTests: XCTestCase {
 		XCTAssertTrue(viewModel.searchQuery.isEmpty)
 		XCTAssertTrue(viewModel.newUserIdInput.isEmpty)
 		XCTAssertTrue(viewModel.newUserAliasInput.isEmpty)
+	}
+
+	func testTrustListRefreshesPeersWhenDiscoveredPeerAliasChanges() async throws {
+		let fingerprint = String(repeating: "2", count: 64)
+		let bridge = MockCoreBridge()
+		try await bridge.addPeer(
+			identifier: "USER_SIM_PEER",
+			alias: "iPhone 18 Pro Max",
+			fingerprintHex: fingerprint,
+			isTrusted: true
+		)
+		let account = AuthenticatedAccount(
+			uid: "uid-1", email: "alice@example.com", displayName: "Alice")
+		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedIn(account))
+		let viewModel = TrustListViewModel(coreBridge: bridge, authSessionProvider: authProvider)
+
+		let peerObserverTask = Task { await viewModel.startObservingDiscoveredPeers() }
+		defer { peerObserverTask.cancel() }
+
+		await viewModel.loadPeers()
+		XCTAssertEqual(viewModel.peers.first?.displayAlias, "iPhone 18 Pro Max")
+
+		bridge.emitPeerSnapshot([
+			PeerBridgeModel(
+				id: "USER_SIM_PEER",
+				displayAlias: "SimUsername",
+				fingerprintHex: fingerprint,
+				isTrusted: false,
+				avatarEmoji: "🛸"
+			)
+		])
+		try await Task.sleep(for: .milliseconds(30))
+
+		XCTAssertEqual(viewModel.peers.first?.displayAlias, "SimUsername")
+		XCTAssertEqual(viewModel.peers.first?.avatarEmoji, "🛸")
+		XCTAssertEqual(viewModel.peers.first?.isTrusted, true)
 	}
 }

@@ -421,4 +421,169 @@ final class RustCoreBridgeIntegrationTests: XCTestCase {
 		)
 		try await receiverBridge.stopBroadcasting()
 	}
+
+	func testOfflineStoredTrustedPeersDoNotAppearInDiscoveredPeers() async throws {
+		let storageURL = try makeTempDirectoryURL(label: "discovered_filter_storage")
+		let downloadsURL = try makeTempDirectoryURL(label: "discovered_filter_downloads")
+		let browser = LoopbackPeerBrowser()
+		let bridge = try RustAirShipCoreBridge(
+			storageDirectoryURL: storageURL,
+			downloadsDirectoryURL: downloadsURL,
+			defaultAlias: "Local Device",
+			portAdvertiser: RecordingPortAdvertiser(),
+			browser: browser,
+			backgroundAssertion: NoopBackgroundAssertion(),
+			bindHost: "127.0.0.1"
+		)
+
+		var discoveredIterator = bridge.observeDiscoveredPeers().makeAsyncIterator()
+		let initialDiscovered = await discoveredIterator.next()
+		XCTAssertEqual(initialDiscovered, [])
+
+		try await bridge.addPeer(
+			identifier: "USER_OFFLINE_BOB",
+			alias: "Offline Bob",
+			fingerprintHex: String(repeating: "a", count: 64),
+			isTrusted: false
+		)
+		let observedAfterAdd = await discoveredIterator.next()
+		XCTAssertEqual(observedAfterAdd, [])
+
+		try await bridge.setPeerTrust(peerIdentifier: "USER_OFFLINE_BOB", isTrusted: true)
+		let observedAfterTrust = await discoveredIterator.next()
+		XCTAssertEqual(observedAfterTrust, [])
+
+		let allStoredPeers = try await bridge.listPeers()
+		XCTAssertEqual(allStoredPeers.map(\.id), ["USER_OFFLINE_BOB"])
+		XCTAssertEqual(allStoredPeers.first?.isTrusted, true)
+
+		let discoveredAfterAdd = try await bridge.listDiscoveredPeers()
+		XCTAssertTrue(discoveredAfterAdd.isEmpty)
+
+		let onlinePeer = PeerBridgeModel(
+			id: "USER_ONLINE_ALICE",
+			displayAlias: "Online Alice",
+			fingerprintHex: String(repeating: "b", count: 64),
+			isTrusted: false
+		)
+		await browser.setTargetPeer(onlinePeer, port: 53319)
+		try await bridge.startBroadcasting()
+
+		let observedWithOnline = await discoveredIterator.next()
+		XCTAssertEqual(observedWithOnline?.map(\.id), ["USER_ONLINE_ALICE"])
+
+		try await bridge.setPeerTrust(peerIdentifier: "USER_ONLINE_ALICE", isTrusted: true)
+		let observedWithOnlineTrusted = await discoveredIterator.next()
+		XCTAssertEqual(observedWithOnlineTrusted?.map(\.id), ["USER_ONLINE_ALICE"])
+		XCTAssertEqual(observedWithOnlineTrusted?.first?.isTrusted, true)
+
+		let discoveredNow = try await bridge.listDiscoveredPeers()
+		XCTAssertEqual(discoveredNow.map(\.id), ["USER_ONLINE_ALICE"])
+
+		let allPeersNow = try await bridge.listPeers()
+		XCTAssertEqual(allPeersNow.map(\.id), ["USER_OFFLINE_BOB", "USER_ONLINE_ALICE"])
+
+		try await bridge.stopBroadcasting()
+	}
+
+	func testDiscoveredAliasRefreshesStoredPeerAliasWhenFingerprintMatches() async throws {
+		let storageURL = try makeTempDirectoryURL(label: "alias_refresh_storage")
+		let downloadsURL = try makeTempDirectoryURL(label: "alias_refresh_downloads")
+		let browser = LoopbackPeerBrowser()
+		let bridge = try RustAirShipCoreBridge(
+			storageDirectoryURL: storageURL,
+			downloadsDirectoryURL: downloadsURL,
+			defaultAlias: "Physical iPhone",
+			portAdvertiser: RecordingPortAdvertiser(),
+			browser: browser,
+			backgroundAssertion: NoopBackgroundAssertion(),
+			bindHost: "127.0.0.1"
+		)
+
+		let matchingFingerprint = String(repeating: "b", count: 64)
+		try await bridge.addPeer(
+			identifier: "USER_SIM_01",
+			alias: "iPhone 18 Pro Max",
+			fingerprintHex: matchingFingerprint,
+			isTrusted: true
+		)
+
+		let updatedOnlinePeer = PeerBridgeModel(
+			id: "USER_SIM_01",
+			displayAlias: "SimUser",
+			fingerprintHex: matchingFingerprint,
+			isTrusted: false,
+			avatarEmoji: "🚀"
+		)
+		await browser.setTargetPeer(updatedOnlinePeer, port: 53320)
+
+		var discoveredIterator = bridge.observeDiscoveredPeers().makeAsyncIterator()
+		_ = await discoveredIterator.next()
+		try await bridge.startBroadcasting()
+		let observedUpdated = await discoveredIterator.next()
+		XCTAssertEqual(observedUpdated?.first?.displayAlias, "SimUser")
+		XCTAssertEqual(observedUpdated?.first?.avatarEmoji, "🚀")
+		XCTAssertEqual(observedUpdated?.first?.isTrusted, true)
+
+		try await bridge.stopBroadcasting()
+		let offlinePeersAfterStop = try await bridge.listPeers()
+		XCTAssertEqual(offlinePeersAfterStop.count, 1)
+		XCTAssertEqual(offlinePeersAfterStop.first?.displayAlias, "SimUser")
+		XCTAssertEqual(offlinePeersAfterStop.first?.avatarEmoji, "🚀")
+		XCTAssertEqual(offlinePeersAfterStop.first?.isTrusted, true)
+
+		let spoofedPeer = PeerBridgeModel(
+			id: "USER_SIM_01",
+			displayAlias: "SpoofedName",
+			fingerprintHex: String(repeating: "c", count: 64),
+			isTrusted: false,
+			avatarEmoji: "👾"
+		)
+		await browser.setTargetPeer(spoofedPeer, port: 53321)
+		try await bridge.startBroadcasting()
+		_ = await discoveredIterator.next()
+		try await bridge.stopBroadcasting()
+
+		let persistedAfterSpoof = try await bridge.listPeers()
+		XCTAssertEqual(persistedAfterSpoof.first?.displayAlias, "SimUser")
+		XCTAssertEqual(persistedAfterSpoof.first?.avatarEmoji, "🚀")
+	}
+
+	func testUpdateLocalAvatarEmojiPersistsAndAdvertisesOnRestart() async throws {
+		let storageURL = try makeTempDirectoryURL(label: "emoji_storage")
+		let downloadsURL = try makeTempDirectoryURL(label: "emoji_downloads")
+		let advertiser = RecordingPortAdvertiser()
+		let bridge = try RustAirShipCoreBridge(
+			storageDirectoryURL: storageURL,
+			downloadsDirectoryURL: downloadsURL,
+			defaultAlias: "Emoji Device",
+			portAdvertiser: advertiser,
+			browser: LoopbackPeerBrowser(),
+			backgroundAssertion: NoopBackgroundAssertion(),
+			bindHost: "127.0.0.1"
+		)
+
+		XCTAssertEqual(bridge.getLocalAvatarEmoji(), TransferProtocolConstants.defaultAvatarEmoji)
+		try await bridge.startBroadcasting()
+		let initialAdvertised = await advertiser.lastIdentity
+		XCTAssertEqual(
+			initialAdvertised?.avatarEmoji, TransferProtocolConstants.defaultAvatarEmoji)
+
+		try await bridge.updateLocalAvatarEmoji("🦊")
+		XCTAssertEqual(bridge.getLocalAvatarEmoji(), "🦊")
+		let updatedAdvertised = await advertiser.lastIdentity
+		XCTAssertEqual(updatedAdvertised?.avatarEmoji, "🦊")
+
+		try await bridge.stopBroadcasting()
+		let reloadedBridge = try RustAirShipCoreBridge(
+			storageDirectoryURL: storageURL,
+			downloadsDirectoryURL: downloadsURL,
+			defaultAlias: "Ignored",
+			portAdvertiser: RecordingPortAdvertiser(),
+			browser: LoopbackPeerBrowser(),
+			backgroundAssertion: NoopBackgroundAssertion(),
+			bindHost: "127.0.0.1"
+		)
+		XCTAssertEqual(reloadedBridge.getLocalAvatarEmoji(), "🦊")
+	}
 }

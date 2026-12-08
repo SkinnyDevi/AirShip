@@ -1,9 +1,5 @@
 import SwiftUI
 
-// -----------------------------------------------------------------------------
-// 1. Icon Specification
-// -----------------------------------------------------------------------------
-
 public enum SettingsRowIconKind: Equatable, Sendable {
 	case systemSymbol(String)
 	case personWithGear
@@ -14,10 +10,6 @@ private enum SettingsNavigationRowMetrics {
 	static let verticalPadding: CGFloat = 18
 	static let iconFontSize: CGFloat = 22
 }
-
-// -----------------------------------------------------------------------------
-// 2. Reusable Settings Pill Row Component
-// -----------------------------------------------------------------------------
 
 public struct SettingsNavigationRow: View {
 	public let title: String

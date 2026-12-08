@@ -33,11 +33,22 @@ private func runBlockingFfi<T: Sendable>(
 	}
 }
 
-private func mergePeers(
+private func sortedPeersByAlias(_ peers: some Sequence<PeerBridgeModel>) -> [PeerBridgeModel] {
+	return peers.sorted { leftPeer, rightPeer in
+		leftPeer.displayAlias.localizedCaseInsensitiveCompare(rightPeer.displayAlias)
+			== .orderedAscending
+	}
+}
+
+private func resolvedDiscoveredPeersById(
 	discoveredPeers: [PeerBridgeModel],
 	storedPeers: [PeerBridgeModel]
-) -> [PeerBridgeModel] {
-	let storedById = Dictionary(uniqueKeysWithValues: storedPeers.map { ($0.id, $0) })
+) -> [String: PeerBridgeModel] {
+	let storedById = Dictionary(
+		storedPeers.map { ($0.id, $0) },
+		uniquingKeysWith: { _, latest in latest }
+	)
+
 	var peersById: [String: PeerBridgeModel] = [:]
 	for peer in discoveredPeers {
 		let isTrusted = storedById[peer.id]?.isTrusted ?? peer.isTrusted
@@ -45,16 +56,97 @@ private func mergePeers(
 			id: peer.id,
 			displayAlias: peer.displayAlias,
 			fingerprintHex: peer.fingerprintHex,
-			isTrusted: isTrusted
+			isTrusted: isTrusted,
+			avatarEmoji: peer.avatarEmoji
 		)
 	}
+
+	return peersById
+}
+
+private func mergeDiscoveredPeers(
+	discoveredPeers: [PeerBridgeModel],
+	storedPeers: [PeerBridgeModel]
+) -> [PeerBridgeModel] {
+	let peersById = resolvedDiscoveredPeersById(
+		discoveredPeers: discoveredPeers,
+		storedPeers: storedPeers
+	)
+	return sortedPeersByAlias(peersById.values)
+}
+
+private func mergePeers(
+	discoveredPeers: [PeerBridgeModel],
+	storedPeers: [PeerBridgeModel]
+) -> [PeerBridgeModel] {
+	var peersById = resolvedDiscoveredPeersById(
+		discoveredPeers: discoveredPeers,
+		storedPeers: storedPeers
+	)
+
 	for storedPeer in storedPeers where peersById[storedPeer.id] == nil {
 		peersById[storedPeer.id] = storedPeer
 	}
-	return peersById.values.sorted { leftPeer, rightPeer in
-		leftPeer.displayAlias.localizedCaseInsensitiveCompare(rightPeer.displayAlias)
-			== .orderedAscending
+
+	return sortedPeersByAlias(peersById.values)
+}
+
+private let placeholderFingerprintHex = String(repeating: "0", count: 64)
+
+private func refreshedStoredPeerFingerprint(
+	storedFingerprint: String,
+	discoveredFingerprint: String
+) -> String? {
+	let trimmedStored = storedFingerprint.trimmingCharacters(in: .whitespacesAndNewlines)
+	let trimmedDiscovered = discoveredFingerprint.trimmingCharacters(in: .whitespacesAndNewlines)
+	if trimmedStored.caseInsensitiveCompare(trimmedDiscovered) == .orderedSame {
+		return trimmedStored
 	}
+
+	let isPlaceholder = trimmedStored == placeholderFingerprintHex || trimmedStored.isEmpty
+	guard isPlaceholder, trimmedDiscovered.count == 64 else {
+		return nil
+	}
+
+	return trimmedDiscovered
+}
+
+private struct StoredPeerMetadataUpdate {
+	let alias: String
+	let fingerprintHex: String
+	let avatarEmoji: String
+}
+
+private func resolvedPeerMetadataUpdate(
+	storedPeer: PeerBridgeModel,
+	discoveredPeer: PeerBridgeModel
+) -> StoredPeerMetadataUpdate? {
+	let trimmedAlias = discoveredPeer.displayAlias.trimmingCharacters(in: .whitespacesAndNewlines)
+	let isMeaningfulAlias =
+		!trimmedAlias.isEmpty
+		&& trimmedAlias.caseInsensitiveCompare(discoveredPeer.id) != .orderedSame
+	let nextAlias = isMeaningfulAlias ? trimmedAlias : storedPeer.displayAlias
+	let nextEmoji = resolvedPeerAvatarEmoji(discoveredPeer.avatarEmoji)
+	let hasChanged = nextAlias != storedPeer.displayAlias || nextEmoji != storedPeer.avatarEmoji
+
+	guard hasChanged else {
+		return nil
+	}
+
+	guard
+		let resolvedFingerprint = refreshedStoredPeerFingerprint(
+			storedFingerprint: storedPeer.fingerprintHex,
+			discoveredFingerprint: discoveredPeer.fingerprintHex
+		)
+	else {
+		return nil
+	}
+
+	return StoredPeerMetadataUpdate(
+		alias: nextAlias,
+		fingerprintHex: resolvedFingerprint,
+		avatarEmoji: nextEmoji
+	)
 }
 
 private actor RustCoreBridgeCoordinator {
@@ -114,6 +206,13 @@ private actor RustCoreBridgeCoordinator {
 
 	func updateAlias(_ updatedAlias: String) async throws {
 		localIdentity = try rustCore.updateLocalAlias(updatedAlias)
+		if isRunning {
+			try await restartNetworkInterface()
+		}
+	}
+
+	func updateAvatarEmoji(_ updatedEmoji: String) async throws {
+		localIdentity = try rustCore.updateLocalAvatarEmoji(updatedEmoji)
 		if isRunning {
 			try await restartNetworkInterface()
 		}
@@ -188,12 +287,19 @@ private actor RustCoreBridgeCoordinator {
 		return mergePeers(discoveredPeers: discoveredPeers, storedPeers: storedPeers)
 	}
 
+	func currentDiscoveredPeerSnapshot() throws -> [PeerBridgeModel] {
+		storedPeers = try rustCore.listAllPeers()
+		return mergeDiscoveredPeers(discoveredPeers: discoveredPeers, storedPeers: storedPeers)
+	}
+
 	func registerPeerObserver(
 		id: UUID,
 		continuation: AsyncStream<[PeerBridgeModel]>.Continuation
 	) {
 		peerContinuations[id] = continuation
-		continuation.yield(mergePeers(discoveredPeers: discoveredPeers, storedPeers: storedPeers))
+		continuation.yield(
+			mergeDiscoveredPeers(discoveredPeers: discoveredPeers, storedPeers: storedPeers)
+		)
 	}
 
 	func removePeerObserver(id: UUID) {
@@ -235,18 +341,41 @@ private actor RustCoreBridgeCoordinator {
 				identifier: discovered.id,
 				alias: discovered.displayAlias,
 				fingerprintHex: discovered.fingerprintHex,
-				isTrusted: isTrusted
+				isTrusted: isTrusted,
+				avatarEmoji: discovered.avatarEmoji
 			)
 		}
 		try reloadAndBroadcastStoredPeers()
 	}
 
-	func addPeer(identifier: String, alias: String, fingerprintHex: String, isTrusted: Bool) throws {
+	func revokeCloudTrustSession() async throws {
+		let core = rustCore
+		let updatedPeers = try await runBlockingFfi(on: ffiQueue) {
+			let currentPeers = try core.listAllPeers()
+			for peer in currentPeers where peer.isTrusted {
+				try core.setPeerTrustStatus(peerIdentifier: peer.id, isTrusted: false)
+			}
+
+			return try core.listAllPeers()
+		}
+
+		storedPeers = updatedPeers
+		broadcastCurrentPeers()
+	}
+
+	func addPeer(
+		identifier: String,
+		alias: String,
+		fingerprintHex: String,
+		isTrusted: Bool,
+		avatarEmoji: String
+	) throws {
 		try rustCore.addPeer(
 			identifier: identifier,
 			alias: alias,
 			fingerprintHex: fingerprintHex,
-			isTrusted: isTrusted
+			isTrusted: isTrusted,
+			avatarEmoji: avatarEmoji
 		)
 		try reloadAndBroadcastStoredPeers()
 	}
@@ -424,11 +553,54 @@ private actor RustCoreBridgeCoordinator {
 	) {
 		guard generation == serviceGeneration else { return }
 		discoveredPeers = records.map(\.peerModel)
+		refreshStoredAliasesFromDiscovery()
 		broadcastCurrentPeers()
 	}
 
+	private func refreshStoredAliasesFromDiscovery() {
+		let discoveredById = Dictionary(
+			discoveredPeers.map { ($0.id, $0) },
+			uniquingKeysWith: { first, _ in first }
+		)
+		var didUpdateStoredPeers = false
+		for storedPeer in storedPeers {
+			if applyDiscoveredAliasUpdate(to: storedPeer, discoveredById: discoveredById) {
+				didUpdateStoredPeers = true
+			}
+		}
+
+		if didUpdateStoredPeers {
+			storedPeers = (try? rustCore.listAllPeers()) ?? storedPeers
+		}
+	}
+
+	private func applyDiscoveredAliasUpdate(
+		to storedPeer: PeerBridgeModel,
+		discoveredById: [String: PeerBridgeModel]
+	) -> Bool {
+		guard let discovered = discoveredById[storedPeer.id],
+			let update = resolvedPeerMetadataUpdate(storedPeer: storedPeer, discoveredPeer: discovered)
+		else {
+			return false
+		}
+
+		do {
+			try rustCore.addPeer(
+				identifier: storedPeer.id,
+				alias: update.alias,
+				fingerprintHex: update.fingerprintHex,
+				isTrusted: storedPeer.isTrusted,
+				avatarEmoji: update.avatarEmoji
+			)
+
+			return true
+		} catch {
+			return false
+		}
+	}
+
 	private func broadcastCurrentPeers() {
-		let snapshot = mergePeers(discoveredPeers: discoveredPeers, storedPeers: storedPeers)
+		let snapshot = mergeDiscoveredPeers(discoveredPeers: discoveredPeers, storedPeers: storedPeers)
 		for continuation in peerContinuations.values {
 			continuation.yield(snapshot)
 		}
@@ -546,6 +718,10 @@ public final class RustAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecked 
 		cachedIdentityLock.withLock { cachedIdentity.displayAlias }
 	}
 
+	public func getLocalAvatarEmoji() -> String {
+		cachedIdentityLock.withLock { cachedIdentity.avatarEmoji }
+	}
+
 	public func getLocalFingerprint() -> String {
 		cachedIdentityLock.withLock { cachedIdentity.fingerprintHex }
 	}
@@ -556,6 +732,12 @@ public final class RustAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecked 
 
 	public func updateLocalAlias(_ updatedAlias: String) async throws {
 		try await coordinator.updateAlias(updatedAlias)
+		let refreshed = await coordinator.currentIdentity()
+		cachedIdentityLock.withLock { cachedIdentity = refreshed }
+	}
+
+	public func updateLocalAvatarEmoji(_ updatedEmoji: String) async throws {
+		try await coordinator.updateAvatarEmoji(updatedEmoji)
 		let refreshed = await coordinator.currentIdentity()
 		cachedIdentityLock.withLock { cachedIdentity = refreshed }
 	}
@@ -599,12 +781,17 @@ public final class RustAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecked 
 		return try await coordinator.currentPeerSnapshot()
 	}
 
+	public func listDiscoveredPeers() async throws -> [PeerBridgeModel] {
+		return try await coordinator.currentDiscoveredPeerSnapshot()
+	}
+
 	public func observeDiscoveredPeers() -> AsyncStream<[PeerBridgeModel]> {
 		let subscriptionId = UUID()
 		return AsyncStream { continuation in
 			Task {
 				await coordinator.registerPeerObserver(id: subscriptionId, continuation: continuation)
 			}
+
 			continuation.onTermination = { [weak self] _ in
 				guard let self else { return }
 				Task { await self.coordinator.removePeerObserver(id: subscriptionId) }
@@ -616,14 +803,23 @@ public final class RustAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecked 
 		try await coordinator.setPeerTrust(peerIdentifier: peerIdentifier, isTrusted: isTrusted)
 	}
 
-	public func addPeer(identifier: String, alias: String, fingerprintHex: String, isTrusted: Bool)
-		async throws
-	{
+	public func revokeCloudTrustSession() async throws {
+		try await coordinator.revokeCloudTrustSession()
+	}
+
+	public func addPeer(
+		identifier: String,
+		alias: String,
+		fingerprintHex: String,
+		isTrusted: Bool,
+		avatarEmoji: String
+	) async throws {
 		try await coordinator.addPeer(
 			identifier: identifier,
 			alias: alias,
 			fingerprintHex: fingerprintHex,
-			isTrusted: isTrusted
+			isTrusted: isTrusted,
+			avatarEmoji: avatarEmoji
 		)
 	}
 

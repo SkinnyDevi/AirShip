@@ -69,10 +69,16 @@ mod tests {
         assert!(initial_id.starts_with("USER_"));
         assert_eq!(controller.get_local_fingerprint()?.len(), 64);
         assert_eq!(controller.get_local_display_alias()?, "My Device");
+        assert_eq!(controller.get_local_avatar_emoji()?, "😊");
 
         let renamed = controller.update_local_alias("Updated Mac".to_string())?;
         assert_eq!(renamed.display_alias, "Updated Mac");
+        assert_eq!(renamed.avatar_emoji, "😊");
         assert_eq!(renamed.user_name_id, initial_id);
+
+        let with_emoji = controller.update_local_avatar_emoji("🚀".to_string())?;
+        assert_eq!(with_emoji.avatar_emoji, "🚀");
+        assert_eq!(with_emoji.display_alias, "Updated Mac");
 
         let reloaded = AirShipCoreController::new(
             storage_dir.to_string_lossy().to_string(),
@@ -81,10 +87,12 @@ mod tests {
         )?;
         assert_eq!(reloaded.get_local_user_name_id()?, initial_id);
         assert_eq!(reloaded.get_local_display_alias()?, "Updated Mac");
+        assert_eq!(reloaded.get_local_avatar_emoji()?, "🚀");
 
         let reset = reloaded.reset_local_identity("Fallback".to_string())?;
         assert_ne!(reset.user_name_id, initial_id);
         assert_eq!(reset.display_alias, "Updated Mac");
+        assert_eq!(reset.avatar_emoji, "😊");
 
         let _ = std::fs::remove_dir_all(&storage_dir);
         Ok(())
@@ -105,7 +113,11 @@ mod tests {
             "Remote User".to_string(),
             test_fingerprint.clone(),
             false,
+            "🦊".to_string(),
         )?;
+        let listed = controller.list_all_peers()?;
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].avatar_emoji, "🦊");
 
         assert_eq!(
             controller.evaluate_sender_trust(

@@ -1,5 +1,4 @@
 import AirShipKit
-import FirebaseCore
 import SwiftUI
 
 @main
@@ -12,36 +11,57 @@ public struct AirShipApp: App {
 	@StateObject private var receiveViewModel: ReceiveViewModel
 	@StateObject private var trustListViewModel: TrustListViewModel
 	@StateObject private var settingsViewModel: SettingsViewModel
+	@StateObject private var authSheetCoordinator: AuthSheetCoordinator
 
 	@State private var activeTab: NavigationTab = .transfer
 
 	public init() {
-		FirebaseApp.configure()
+		FirebaseAppCheckConfigurator.configureAppCheckAndFirebase()
 
 		let bridge = RustAirShipCoreBridge()
 		self.coreBridge = bridge
-		let authSessionProvider = InMemoryAuthSessionProvider(initialSession: .signedOut)
+		let authAdapter = FirebaseAuthAdapter()
+		let localAccountStore = LocalUserAccountStore {
+			bridge.getLocalDisplayAlias()
+		}
+		let cloudAccountStore = FirestoreUserAccountStore(
+			authSessionProvider: authAdapter,
+			defaultUsernameProvider: { bridge.getLocalDisplayAlias() }
+		)
+		let sessionAccountStore = SessionAwareUserAccountStore(
+			localStore: localAccountStore,
+			cloudStore: cloudAccountStore,
+			authSessionProvider: authAdapter
+		)
 
 		let homeModel = HomeViewModel(coreBridge: bridge)
 		let sendModel = SendViewModel(coreBridge: bridge)
-		let receiveModel = ReceiveViewModel(coreBridge: bridge)
+		let receiveModel = ReceiveViewModel(
+			coreBridge: bridge,
+			authSessionProvider: authAdapter,
+			accountReader: sessionAccountStore
+		)
 		let trustModel = TrustListViewModel(
 			coreBridge: bridge,
-			authSessionProvider: authSessionProvider
+			authSessionProvider: authAdapter
 		)
 		let settingsModel = SettingsViewModel(
 			coreBridge: bridge,
-			authSessionProvider: authSessionProvider
+			accountStore: sessionAccountStore,
+			authSessionProvider: authAdapter,
+			authService: authAdapter
 		) {
 			homeModel.refreshIdentity()
 			receiveModel.refreshIdentity()
 		}
+		let authCoordinator = AuthSheetCoordinator(authService: authAdapter)
 
 		_homeViewModel = StateObject(wrappedValue: homeModel)
 		_sendViewModel = StateObject(wrappedValue: sendModel)
 		_receiveViewModel = StateObject(wrappedValue: receiveModel)
 		_trustListViewModel = StateObject(wrappedValue: trustModel)
 		_settingsViewModel = StateObject(wrappedValue: settingsModel)
+		_authSheetCoordinator = StateObject(wrappedValue: authCoordinator)
 	}
 
 	public var body: some Scene {
@@ -51,6 +71,9 @@ public struct AirShipApp: App {
 				.preferredColorScheme(settingsViewModel.preferredColorScheme)
 				.task {
 					await startNetworkingAndListener()
+				}
+				.task {
+					await receiveViewModel.startObservingAuthSession()
 				}
 				.onChange(of: scenePhase) { _, updatedPhase in
 					handleScenePhaseChange(updatedPhase)
@@ -72,14 +95,23 @@ public struct AirShipApp: App {
 				tabLabel(for: .transfer)
 			}
 			Tab(value: NavigationTab.trustList) {
-				TrustListView(viewModel: trustListViewModel)
+				TrustListView(viewModel: trustListViewModel) {
+					authSheetCoordinator.present()
+				}
 			} label: {
 				tabLabel(for: .trustList)
 			}
 			Tab(value: NavigationTab.settings) {
-				SettingsView(viewModel: settingsViewModel)
+				SettingsView(viewModel: settingsViewModel) {
+					authSheetCoordinator.present()
+				}
 			} label: {
 				tabLabel(for: .settings)
+			}
+		}
+		.sheet(isPresented: $authSheetCoordinator.isPresented) {
+			AuthFlowSheetView(viewModel: authSheetCoordinator.authViewModel) {
+				authSheetCoordinator.dismiss()
 			}
 		}
 	}

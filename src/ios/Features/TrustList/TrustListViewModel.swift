@@ -39,6 +39,13 @@ public final class TrustListViewModel: ObservableObject {
 		}
 	}
 
+	public func startObservingDiscoveredPeers() async {
+		for await _ in coreBridge.observeDiscoveredPeers() {
+			guard isAuthenticated else { continue }
+			await loadPeers()
+		}
+	}
+
 	public func loadPeers() async {
 		guard isAuthenticated else {
 			peers = []

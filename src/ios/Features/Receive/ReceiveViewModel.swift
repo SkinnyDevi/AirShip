@@ -1,10 +1,6 @@
 import Combine
 import Foundation
 
-// -----------------------------------------------------------------------------
-// 1. Domain Models & Screen States
-// -----------------------------------------------------------------------------
-
 public struct ReceivedPackageItem: Identifiable, Equatable, Sendable {
 	public let id: String
 	public let name: String
@@ -58,18 +54,37 @@ private func mapOfferItems(_ offer: IncomingPackageOffer) -> [ReceivedPackageIte
 	}
 }
 
+private func isPeerMatchingOffer(_ peer: PeerBridgeModel, offer: IncomingPackageOffer) -> Bool {
+	guard peer.isTrusted else { return false }
+	let offerFingerprint = offer.senderFingerprintHex.trimmingCharacters(in: .whitespacesAndNewlines)
+	let peerFingerprint = peer.fingerprintHex.trimmingCharacters(in: .whitespacesAndNewlines)
+	if !offerFingerprint.isEmpty, !peerFingerprint.isEmpty {
+		return offerFingerprint.caseInsensitiveCompare(peerFingerprint) == .orderedSame
+	}
+
+	guard offerFingerprint.isEmpty else { return false }
+	return peer.id == offer.senderIdentifier
+}
+
+private func isTrustedSender(for offer: IncomingPackageOffer, in peers: [PeerBridgeModel]) -> Bool {
+	peers.contains { isPeerMatchingOffer($0, offer: offer) }
+}
+
+private func nonEmptyTrimmedString(_ rawValue: String?) -> String? {
+	guard let rawValue else { return nil }
+	let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+	return trimmed.isEmpty ? nil : trimmed
+}
+
 private func resolvedDownloadFraction(from update: TransferProgressUpdate) -> Double? {
 	guard case .transferring(let completedBytes, let totalBytes) = update.phase,
 		totalBytes > 0
 	else {
 		return nil
 	}
+
 	return min(max(Double(completedBytes) / Double(totalBytes), 0.0), 1.0)
 }
-
-// -----------------------------------------------------------------------------
-// 2. Receive ViewModel
-// -----------------------------------------------------------------------------
 
 @MainActor
 public final class ReceiveViewModel: ObservableObject {
@@ -83,14 +98,34 @@ public final class ReceiveViewModel: ObservableObject {
 	@Published public private(set) var savedItems: [ReceivedPackageItem] = []
 	@Published public private(set) var errorMessage: String?
 	@Published public private(set) var cancellationAlertMessage: String?
+	@Published public private(set) var isAuthenticated: Bool
 
 	private let coreBridge: AirShipCoreBridgeProtocol
+	private let authSessionProvider: any AuthSessionProviding
+	private let accountReader: (any UserAccountReading)?
+	private var wasAuthenticatedInSession: Bool
 	private var activePackageId: String?
 
-	public init(coreBridge: AirShipCoreBridgeProtocol) {
+	public init(
+		coreBridge: AirShipCoreBridgeProtocol,
+		authSessionProvider: any AuthSessionProviding = InMemoryAuthSessionProvider(
+			initialSession: .signedOut),
+		accountReader: (any UserAccountReading)? = nil
+	) {
 		self.coreBridge = coreBridge
+		self.authSessionProvider = authSessionProvider
+		self.accountReader = accountReader
+		let initialAuthenticated = authSessionProvider.currentSession().isAuthenticated
+		self.isAuthenticated = initialAuthenticated
+		self.wasAuthenticatedInSession = initialAuthenticated
 		self.localDisplayAlias = coreBridge.getLocalDisplayAlias()
 		self.localUserNameId = coreBridge.getLocalUserNameId()
+	}
+
+	public func startObservingAuthSession() async {
+		for await session in authSessionProvider.observeSession() {
+			await applyAuthSessionState(session)
+		}
 	}
 
 	public func refreshIdentity() {
@@ -101,7 +136,7 @@ public final class ReceiveViewModel: ObservableObject {
 	public func startListeningForIncomingPackages() async {
 		let eventStream = coreBridge.observeIncomingPackageEvents()
 		for await incomingEvent in eventStream {
-			handleIncomingPackageEvent(incomingEvent)
+			await handleIncomingPackageEvent(incomingEvent)
 		}
 	}
 
@@ -120,7 +155,7 @@ public final class ReceiveViewModel: ObservableObject {
 
 		do {
 			try await coreBridge.refreshDiscovery()
-			nearbyPeers = try await coreBridge.listPeers()
+			nearbyPeers = try await coreBridge.listDiscoveredPeers()
 		} catch {
 			reportError(error)
 		}
@@ -229,13 +264,90 @@ public final class ReceiveViewModel: ObservableObject {
 		cancellationAlertMessage = nil
 	}
 
-	private func handleIncomingPackageEvent(_ event: IncomingPackageEvent) {
+	private func handleIncomingPackageEvent(_ event: IncomingPackageEvent) async {
 		switch event {
 		case .offerReceived(let offer):
 			applyIncomingOffer(offer)
+			await autoDownloadIfEligible(for: offer)
 		case .cancelledBySender(let packageId, _):
 			handleSenderCancellation(for: packageId)
 		}
+	}
+
+	private func applyAuthSessionState(_ session: AuthSessionState) async {
+		isAuthenticated = session.isAuthenticated
+		if !isAuthenticated && wasAuthenticatedInSession {
+			try? await coreBridge.revokeCloudTrustSession()
+		}
+
+		wasAuthenticatedInSession = isAuthenticated
+		await refreshDisplayedUsername(for: session)
+	}
+
+	private func refreshDisplayedUsername(for session: AuthSessionState) async {
+		let resolvedIdentity = await resolveDisplayedIdentity(for: session)
+		guard session == authSessionProvider.currentSession() else { return }
+		localDisplayAlias = resolvedIdentity.alias
+
+		await syncLocalBridgeAliasIfNeeded(resolvedIdentity.alias, session: session)
+		if let avatarEmoji = resolvedIdentity.avatarEmoji {
+			await syncLocalBridgeAvatarEmojiIfNeeded(avatarEmoji, session: session)
+		}
+	}
+
+	private func resolveDisplayedIdentity(for session: AuthSessionState) async -> (
+		alias: String,
+		avatarEmoji: String?
+	) {
+		if let accountReader,
+			let profile = try? await accountReader.fetchCurrentProfile()
+		{
+			let resolvedAlias = nonEmptyTrimmedString(profile.username)
+				?? resolvedFallbackUsername(for: session)
+			let resolvedEmoji = nonEmptyTrimmedString(profile.avatarEmoji)
+			return (resolvedAlias, resolvedEmoji)
+		}
+
+		return (resolvedFallbackUsername(for: session), nil)
+	}
+
+	private func syncLocalBridgeAliasIfNeeded(
+		_ resolvedAlias: String,
+		session: AuthSessionState
+	) async {
+		guard session == authSessionProvider.currentSession() else { return }
+		guard let trimmedAlias = nonEmptyTrimmedString(resolvedAlias) else { return }
+		let currentBridgeAlias = nonEmptyTrimmedString(coreBridge.getLocalDisplayAlias())
+		guard trimmedAlias != currentBridgeAlias else { return }
+		try? await coreBridge.updateLocalAlias(trimmedAlias)
+	}
+
+	private func syncLocalBridgeAvatarEmojiIfNeeded(
+		_ resolvedEmoji: String,
+		session: AuthSessionState
+	) async {
+		guard session == authSessionProvider.currentSession() else { return }
+		guard let trimmedEmoji = nonEmptyTrimmedString(resolvedEmoji) else { return }
+		let currentBridgeEmoji = nonEmptyTrimmedString(coreBridge.getLocalAvatarEmoji())
+		guard trimmedEmoji != currentBridgeEmoji else { return }
+		try? await coreBridge.updateLocalAvatarEmoji(trimmedEmoji)
+	}
+
+	private func resolvedFallbackUsername(for session: AuthSessionState) -> String {
+		if case .signedIn(let account) = session,
+			let displayName = nonEmptyTrimmedString(account.displayName)
+		{
+			return displayName
+		}
+
+		return coreBridge.getLocalDisplayAlias()
+	}
+
+	private func autoDownloadIfEligible(for offer: IncomingPackageOffer) async {
+		guard isAuthenticated && authSessionProvider.currentSession().isAuthenticated else { return }
+		let peers = (try? await coreBridge.listPeers()) ?? nearbyPeers
+		guard isTrustedSender(for: offer, in: peers) else { return }
+		await performDownloadAllItems()
 	}
 
 	private func applyIncomingOffer(_ offer: IncomingPackageOffer) {

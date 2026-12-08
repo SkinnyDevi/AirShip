@@ -106,6 +106,7 @@ public final class SettingsViewModel: ObservableObject {
 		appearanceStore: (any AppearancePreferencesStoring)? = nil,
 		authSessionProvider: any AuthSessionProviding = InMemoryAuthSessionProvider(
 			initialSession: .signedOut),
+		authService: (any AuthAuthenticating)? = nil,
 		onIdentityChanged: @escaping @MainActor () -> Void = {}
 	) {
 		let initialAlias = coreBridge.getLocalDisplayAlias()
@@ -130,7 +131,7 @@ public final class SettingsViewModel: ObservableObject {
 		self.onIdentityChanged = onIdentityChanged
 		self.authSessionState = authSessionProvider.currentSession()
 		self.displayUsername = initialAlias
-		self.avatarEmoji = UserAccountDefaults.defaultAvatarEmoji
+		self.avatarEmoji = coreBridge.getLocalAvatarEmoji()
 		self.selectedAppearanceMode = appearanceChild.selectedMode
 		self.deviceAlias = initialAlias
 		self.downloadDestinationPath = "Files / AirShip / Received"
@@ -141,6 +142,7 @@ public final class SettingsViewModel: ObservableObject {
 			store: resolvedAccountStore,
 			coreBridge: coreBridge,
 			authSessionProvider: authSessionProvider,
+			authService: authService,
 			relay: relay
 		)
 		self.permissionsViewModel = PermissionsViewModel(
@@ -164,7 +166,7 @@ public final class SettingsViewModel: ObservableObject {
 
 	public func startObservingAuthSession() async {
 		for await session in authSessionProvider.observeSession() {
-			applyAuthSessionState(session)
+			await applyAuthSessionState(session)
 		}
 	}
 
@@ -231,12 +233,15 @@ public final class SettingsViewModel: ObservableObject {
 		store: any UserAccountStoring,
 		coreBridge: AirShipCoreBridgeProtocol,
 		authSessionProvider: any AuthSessionProviding,
+		authService: (any AuthAuthenticating)?,
 		relay: SettingsCoordinatorRelay
 	) -> UserSettingsViewModel {
 		UserSettingsViewModel(
 			accountStore: store,
 			identitySynchronizer: CoreBridgeIdentitySynchronizer(coreBridge: coreBridge),
 			authSessionProvider: authSessionProvider,
+			authService: authService,
+			trustRevoker: CoreBridgeTrustRevoker(coreBridge: coreBridge),
 			onProfileChanged: { updatedProfile in relay.onProfileChanged(updatedProfile) },
 			onIdentityChanged: { relay.onUserIdentityChanged() }
 		)
@@ -312,8 +317,12 @@ public final class SettingsViewModel: ObservableObject {
 		permissionsViewModel.updateLocalNetworkState(networkInterfaceState)
 	}
 
-	private func applyAuthSessionState(_ session: AuthSessionState) {
+	private func applyAuthSessionState(_ session: AuthSessionState) async {
+		let previousSession = authSessionState
 		authSessionState = session
+		if session != previousSession {
+			await loadUserProfile()
+		}
 	}
 
 	private func applyNetworkState(_ updatedState: NetworkInterfaceState) {

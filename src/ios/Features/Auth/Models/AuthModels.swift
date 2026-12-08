@@ -1,5 +1,36 @@
 import Foundation
 
+public enum AuthValidationDefaults {
+	public static let minimumPasswordLength = 6
+	public static let minimumUsernameLength = 2
+	public static let maximumUsernameLength = 32
+}
+
+public enum AuthMode: String, CaseIterable, Identifiable, Equatable, Sendable {
+	case signIn
+	case createAccount
+
+	public var id: String { rawValue }
+
+	public var title: String {
+		switch self {
+		case .signIn:
+			return "Sign In"
+		case .createAccount:
+			return "Create Account"
+		}
+	}
+
+	public var submitButtonTitle: String {
+		switch self {
+		case .signIn:
+			return "Sign In"
+		case .createAccount:
+			return "Create Account"
+		}
+	}
+}
+
 public struct AuthenticatedAccount: Equatable, Sendable {
 	public let uid: String
 	public let email: String
@@ -22,17 +53,6 @@ public enum AuthSessionState: Equatable, Sendable {
 			return false
 		case .signedIn:
 			return true
-		}
-	}
-}
-
-public enum AuthError: Error, LocalizedError, Equatable, Sendable {
-	case authenticationRequired
-
-	public var errorDescription: String? {
-		switch self {
-		case .authenticationRequired:
-			return "Sign in with an AirShip account to manage your Trust List and enable auto-download."
 		}
 	}
 }

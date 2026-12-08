@@ -1,9 +1,5 @@
 import Foundation
 
-// -----------------------------------------------------------------------------
-// 1. Constants & Errors
-// -----------------------------------------------------------------------------
-
 public enum UserAccountDefaults {
 	public static let defaultAvatarEmoji = "😊"
 	public static let minimumUsernameLength = 2
@@ -56,11 +52,9 @@ public enum UserAccountStorageError: Error, LocalizedError, Equatable, Sendable 
 	}
 }
 
-// -----------------------------------------------------------------------------
-// 2. Pure Validation Helpers
-// -----------------------------------------------------------------------------
-
-public func validateAccountUsername(_ rawUsername: String) -> Result<String, UserAccountValidationError> {
+public func validateAccountUsername(_ rawUsername: String) -> Result<
+	String, UserAccountValidationError
+> {
 	let trimmed = rawUsername.trimmingCharacters(in: .whitespacesAndNewlines)
 	guard !trimmed.isEmpty else {
 		return .failure(.emptyUsername)
@@ -148,10 +142,6 @@ private func isModifiedEmojiScalarSequence(_ scalars: [Unicode.Scalar]) -> Bool 
 	}
 	return hasEmojiScalar && hasPresentationModifier
 }
-
-// -----------------------------------------------------------------------------
-// 3. Domain Model
-// -----------------------------------------------------------------------------
 
 public struct UserAccountProfile: Equatable, Sendable {
 	public let username: String

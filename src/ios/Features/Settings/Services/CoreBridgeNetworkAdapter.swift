@@ -1,9 +1,5 @@
 import Foundation
 
-// -----------------------------------------------------------------------------
-// 1. CoreBridge Network Discovery Adapter
-// -----------------------------------------------------------------------------
-
 public final class CoreBridgeNetworkAdapter: NetworkDiscoveryControlling {
 	private let coreBridge: any AirShipCoreBridgeProtocol
 

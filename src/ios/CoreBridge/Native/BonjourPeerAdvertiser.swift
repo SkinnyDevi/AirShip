@@ -19,6 +19,7 @@ private func buildTxtRecord(for identity: LocalDeviceIdentity) -> NWTXTRecord {
 	var txtRecord = NWTXTRecord()
 	txtRecord[TransferProtocolConstants.txtPeerIdKey] = identity.userNameId
 	txtRecord[TransferProtocolConstants.txtAliasKey] = identity.displayAlias
+	txtRecord[TransferProtocolConstants.txtAvatarEmojiKey] = identity.avatarEmoji
 	txtRecord[TransferProtocolConstants.txtFingerprintKey] = identity.fingerprintHex
 	txtRecord[TransferProtocolConstants.txtVersionKey] = TransferProtocolConstants.protocolVersion
 	return txtRecord

@@ -4,6 +4,26 @@ import SwiftUI
 	import UIKit
 #endif
 
+public func formattedLocalDeviceStatusLabel(username: String) -> String {
+	"Your device: \(username)"
+}
+
+@MainActor
+private func resolvedLocalDeviceSymbolName() -> String {
+	#if canImport(UIKit)
+		switch UIDevice.current.userInterfaceIdiom {
+		case .pad:
+			return "ipad"
+		case .mac:
+			return "desktopcomputer"
+		default:
+			return "iphone"
+		}
+	#else
+		return "iphone"
+	#endif
+}
+
 public struct ReceiveView: View {
 	@ObservedObject public var viewModel: ReceiveViewModel
 	@Binding public var selectedMode: ModeSwitchOption
@@ -129,17 +149,27 @@ public struct ReceiveView: View {
 	}
 
 	private var localIdentityPill: some View {
-		VStack(spacing: 4) {
-			Text(viewModel.localDisplayAlias)
-				.font(.subheadline.weight(.semibold))
-				.foregroundStyle(AirShipTheme.textPrimary)
-			Text(viewModel.localUserNameId)
-				.font(.caption.monospaced())
+		HStack(spacing: 8) {
+			Image(systemName: resolvedLocalDeviceSymbolName())
+				.font(.system(size: 14, weight: .semibold))
 				.foregroundStyle(AirShipTheme.accentCyan)
+
+			HStack(spacing: 4) {
+				Text("Your device:")
+					.font(.subheadline)
+					.foregroundStyle(AirShipTheme.textSecondary)
+				Text(viewModel.localDisplayAlias)
+					.font(.subheadline.weight(.semibold))
+					.foregroundStyle(AirShipTheme.textPrimary)
+					.lineLimit(1)
+					.truncationMode(.tail)
+			}
 		}
 		.padding(.horizontal, 18)
 		.padding(.vertical, 10)
 		.glassEffect(.regular, in: .capsule)
+		.accessibilityElement(children: .combine)
+		.accessibilityLabel(formattedLocalDeviceStatusLabel(username: viewModel.localDisplayAlias))
 	}
 
 	private func PackageReceivedView(items: [ReceivedPackageItem]) -> some View {

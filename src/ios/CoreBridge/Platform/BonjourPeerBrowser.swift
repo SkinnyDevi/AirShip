@@ -48,13 +48,15 @@ private func parsePeerRecord(
 		return nil
 	}
 	let resolvedAlias = txtRecord?[TransferProtocolConstants.txtAliasKey] ?? resolvedId
+	let resolvedEmoji = resolvedPeerAvatarEmoji(txtRecord?[TransferProtocolConstants.txtAvatarEmojiKey])
 	let resolvedFingerprint = txtRecord?[TransferProtocolConstants.txtFingerprintKey] ?? ""
 	let usesWifi = result.interfaces.contains { $0.type == .wifi }
 	let peerModel = PeerBridgeModel(
 		id: resolvedId,
 		displayAlias: resolvedAlias,
 		fingerprintHex: resolvedFingerprint,
-		isTrusted: false
+		isTrusted: false,
+		avatarEmoji: resolvedEmoji
 	)
 	return DiscoveredPeerRecord(
 		peerModel: peerModel,
