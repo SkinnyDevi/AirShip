@@ -179,6 +179,70 @@ final class TrustListAuthGateTests: XCTestCase {
 		try await Task.sleep(for: .milliseconds(30))
 		XCTAssertFalse(viewModel.didCopySocialId)
 	}
+
+	func testTrustListFilterMetadataAndFilteringBehavior() async throws {
+		XCTAssertEqual(TrustListFilter.all.title, "All")
+		XCTAssertEqual(TrustListFilter.all.systemImageName, "person.2.fill")
+		XCTAssertEqual(TrustListFilter.trusted.title, "Trusted")
+		XCTAssertEqual(TrustListFilter.trusted.systemImageName, "heart.fill")
+		XCTAssertEqual(TrustListFilter.nearby.title, "Nearby")
+		XCTAssertEqual(TrustListFilter.nearby.systemImageName, "wifi")
+
+		let nearbyUntrusted = PeerBridgeModel(
+			id: "USER_NEARBY_1",
+			displayAlias: "Nearby Bob",
+			fingerprintHex: String(repeating: "a", count: 64),
+			isTrusted: false
+		)
+		let bridge = MockCoreBridge(initialPeers: [nearbyUntrusted])
+		try await bridge.addPeer(
+			identifier: "USER_OFFLINE_TRUSTED",
+			alias: "Offline Alice",
+			fingerprintHex: String(repeating: "b", count: 64),
+			isTrusted: true
+		)
+		try await bridge.addPeer(
+			identifier: "USER_OFFLINE_UNTRUSTED",
+			alias: "Offline Charlie",
+			fingerprintHex: String(repeating: "c", count: 64),
+			isTrusted: false
+		)
+
+		let account = AuthenticatedAccount(
+			uid: "uid-1", email: "alice@example.com", displayName: "Alice")
+		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedIn(account))
+		let viewModel = TrustListViewModel(coreBridge: bridge, authSessionProvider: authProvider)
+		let observerTask = Task { await viewModel.startObservingAuthSession() }
+		defer { observerTask.cancel() }
+
+		await viewModel.loadPeers()
+		XCTAssertEqual(viewModel.selectedFilter, .all)
+		XCTAssertEqual(
+			Set(viewModel.filteredPeers.map(\.id)),
+			["USER_NEARBY_1", "USER_OFFLINE_TRUSTED", "USER_OFFLINE_UNTRUSTED"]
+		)
+
+		viewModel.selectedFilter = .trusted
+		XCTAssertEqual(viewModel.filteredPeers.map(\.id), ["USER_OFFLINE_TRUSTED"])
+
+		viewModel.selectedFilter = .nearby
+		XCTAssertEqual(viewModel.filteredPeers.map(\.id), ["USER_NEARBY_1"])
+
+		viewModel.selectedFilter = .all
+		viewModel.searchQuery = "Offline"
+		XCTAssertEqual(
+			Set(viewModel.filteredPeers.map(\.id)),
+			["USER_OFFLINE_TRUSTED", "USER_OFFLINE_UNTRUSTED"]
+		)
+
+		viewModel.selectedFilter = .trusted
+		XCTAssertEqual(viewModel.filteredPeers.map(\.id), ["USER_OFFLINE_TRUSTED"])
+
+		authProvider.updateSession(.signedOut)
+		try await Task.sleep(for: .milliseconds(30))
+		XCTAssertEqual(viewModel.selectedFilter, .all)
+		XCTAssertTrue(viewModel.nearbyPeerIds.isEmpty)
+	}
 }
 
 @MainActor

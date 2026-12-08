@@ -47,6 +47,8 @@ public struct TrustListView: View {
 
 			UserSearchManagerComponent
 
+			TrustListFilterBarView(selectedFilter: $viewModel.selectedFilter)
+
 			if viewModel.isAddDrawerExpanded {
 				UserDrawer
 			}

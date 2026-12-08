@@ -1,12 +1,42 @@
 import Combine
 import Foundation
 
+private func peersMatchingFilter(
+	_ peers: [PeerBridgeModel],
+	filter: TrustListFilter,
+	nearbyPeerIds: Set<String>
+) -> [PeerBridgeModel] {
+	switch filter {
+	case .all:
+		return peers
+	case .trusted:
+		return peers.filter(\.isTrusted)
+	case .nearby:
+		return peers.filter { nearbyPeerIds.contains($0.id) }
+	}
+}
+
+private func peersMatchingSearch(
+	_ peers: [PeerBridgeModel],
+	query: String
+) -> [PeerBridgeModel] {
+	let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
+	guard !trimmedQuery.isEmpty else { return peers }
+
+	return peers.filter { peer in
+		peer.displayAlias.localizedCaseInsensitiveContains(trimmedQuery)
+			|| peer.id.localizedCaseInsensitiveContains(trimmedQuery)
+	}
+}
+
 @MainActor
 public final class TrustListViewModel: ObservableObject {
 	@Published public private(set) var peers: [PeerBridgeModel] = []
+	@Published public private(set) var nearbyPeerIds: Set<String> = []
 	@Published public private(set) var localUserNameId: String
 	@Published public private(set) var didCopySocialId: Bool = false
 	@Published public private(set) var isAuthenticated: Bool
+	@Published public var selectedFilter: TrustListFilter = .all
 	@Published public var searchQuery: String = ""
 	@Published public var isAddDrawerExpanded: Bool = false
 	@Published public var newUserIdInput: String = ""
@@ -20,7 +50,8 @@ public final class TrustListViewModel: ObservableObject {
 
 	public init(
 		coreBridge: AirShipCoreBridgeProtocol,
-		authSessionProvider: any AuthSessionProviding = InMemoryAuthSessionProvider(initialSession: .signedOut),
+		authSessionProvider: any AuthSessionProviding = InMemoryAuthSessionProvider(
+			initialSession: .signedOut),
 		clipboardWriter: any ClipboardWriting = SystemClipboardWriter()
 	) {
 		self.coreBridge = coreBridge
@@ -31,13 +62,12 @@ public final class TrustListViewModel: ObservableObject {
 	}
 
 	public var filteredPeers: [PeerBridgeModel] {
-		let trimmedQuery = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-		guard !trimmedQuery.isEmpty else { return peers }
-
-		return peers.filter { peer in
-			peer.displayAlias.localizedCaseInsensitiveContains(trimmedQuery)
-				|| peer.id.localizedCaseInsensitiveContains(trimmedQuery)
-		}
+		let categoryPeers = peersMatchingFilter(
+			peers,
+			filter: selectedFilter,
+			nearbyPeerIds: nearbyPeerIds
+		)
+		return peersMatchingSearch(categoryPeers, query: searchQuery)
 	}
 
 	public func startObservingAuthSession() async {
@@ -57,10 +87,14 @@ public final class TrustListViewModel: ObservableObject {
 		refreshIdentity()
 		guard isAuthenticated else {
 			peers = []
+			nearbyPeerIds = []
 			return
 		}
+
 		do {
 			peers = try await coreBridge.listPeers()
+			let discoveredPeers = try await coreBridge.listDiscoveredPeers()
+			nearbyPeerIds = Set(discoveredPeers.map(\.id))
 		} catch {
 			errorMessage = error.localizedDescription
 		}
@@ -171,6 +205,8 @@ public final class TrustListViewModel: ObservableObject {
 		copyFeedbackResetTask = nil
 		didCopySocialId = false
 		peers = []
+		nearbyPeerIds = []
+		selectedFilter = .all
 		searchQuery = ""
 		clearAddDrawerInputs()
 	}
