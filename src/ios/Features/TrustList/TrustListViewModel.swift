@@ -4,6 +4,8 @@ import Foundation
 @MainActor
 public final class TrustListViewModel: ObservableObject {
 	@Published public private(set) var peers: [PeerBridgeModel] = []
+	@Published public private(set) var localUserNameId: String
+	@Published public private(set) var didCopySocialId: Bool = false
 	@Published public private(set) var isAuthenticated: Bool
 	@Published public var searchQuery: String = ""
 	@Published public var isAddDrawerExpanded: Bool = false
@@ -13,13 +15,18 @@ public final class TrustListViewModel: ObservableObject {
 
 	private let coreBridge: AirShipCoreBridgeProtocol
 	private let authSessionProvider: any AuthSessionProviding
+	private let clipboardWriter: any ClipboardWriting
+	private var copyFeedbackResetTask: Task<Void, Never>?
 
 	public init(
 		coreBridge: AirShipCoreBridgeProtocol,
-		authSessionProvider: any AuthSessionProviding = InMemoryAuthSessionProvider(initialSession: .signedOut)
+		authSessionProvider: any AuthSessionProviding = InMemoryAuthSessionProvider(initialSession: .signedOut),
+		clipboardWriter: any ClipboardWriting = SystemClipboardWriter()
 	) {
 		self.coreBridge = coreBridge
 		self.authSessionProvider = authSessionProvider
+		self.clipboardWriter = clipboardWriter
+		self.localUserNameId = coreBridge.getLocalUserNameId()
 		self.isAuthenticated = authSessionProvider.currentSession().isAuthenticated
 	}
 
@@ -47,6 +54,7 @@ public final class TrustListViewModel: ObservableObject {
 	}
 
 	public func loadPeers() async {
+		refreshIdentity()
 		guard isAuthenticated else {
 			peers = []
 			return
@@ -56,6 +64,18 @@ public final class TrustListViewModel: ObservableObject {
 		} catch {
 			errorMessage = error.localizedDescription
 		}
+	}
+
+	public func refreshIdentity() {
+		localUserNameId = coreBridge.getLocalUserNameId()
+	}
+
+	public func copySocialId() {
+		guard requireAuthenticatedSession() else { return }
+		refreshIdentity()
+		clipboardWriter.writePlainText(localUserNameId)
+		didCopySocialId = true
+		scheduleCopyFeedbackReset()
 	}
 
 	public func toggleAddDrawer() {
@@ -137,7 +157,19 @@ public final class TrustListViewModel: ObservableObject {
 		await loadPeers()
 	}
 
+	private func scheduleCopyFeedbackReset() {
+		copyFeedbackResetTask?.cancel()
+		copyFeedbackResetTask = Task { [weak self] in
+			try? await Task.sleep(for: .seconds(2))
+			guard !Task.isCancelled else { return }
+			self?.didCopySocialId = false
+		}
+	}
+
 	private func resetSignedOutState() {
+		copyFeedbackResetTask?.cancel()
+		copyFeedbackResetTask = nil
+		didCopySocialId = false
 		peers = []
 		searchQuery = ""
 		clearAddDrawerInputs()

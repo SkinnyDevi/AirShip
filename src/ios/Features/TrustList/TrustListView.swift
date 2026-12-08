@@ -39,6 +39,12 @@ public struct TrustListView: View {
 
 	private var authenticatedTrustListContent: some View {
 		VStack(spacing: 16) {
+			SocialIdBannerView(
+				socialId: viewModel.localUserNameId,
+				isCopied: viewModel.didCopySocialId,
+				onCopy: { viewModel.copySocialId() }
+			)
+
 			UserSearchManagerComponent
 
 			if viewModel.isAddDrawerExpanded {

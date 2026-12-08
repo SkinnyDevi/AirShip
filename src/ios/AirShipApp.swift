@@ -53,6 +53,7 @@ public struct AirShipApp: App {
 		) {
 			homeModel.refreshIdentity()
 			receiveModel.refreshIdentity()
+			trustModel.refreshIdentity()
 		}
 		let authCoordinator = AuthSheetCoordinator(authService: authAdapter)
 

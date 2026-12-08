@@ -142,4 +142,50 @@ final class TrustListAuthGateTests: XCTestCase {
 		XCTAssertEqual(viewModel.peers.first?.avatarEmoji, "🛸")
 		XCTAssertEqual(viewModel.peers.first?.isTrusted, true)
 	}
+
+	func testSocialIdBannerCopyAndRefreshBehavior() async throws {
+		let bridge = MockCoreBridge(localUserNameId: "USER_AB12CD34")
+		let account = AuthenticatedAccount(
+			uid: "uid-1", email: "alice@example.com", displayName: "Alice")
+		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedOut)
+		let spyClipboard = SpyClipboardWriter()
+		let viewModel = TrustListViewModel(
+			coreBridge: bridge,
+			authSessionProvider: authProvider,
+			clipboardWriter: spyClipboard
+		)
+		let observerTask = Task { await viewModel.startObservingAuthSession() }
+		defer { observerTask.cancel() }
+
+		XCTAssertEqual(viewModel.localUserNameId, "USER_AB12CD34")
+
+		viewModel.copySocialId()
+		XCTAssertTrue(spyClipboard.writtenValues.isEmpty)
+		XCTAssertFalse(viewModel.didCopySocialId)
+		XCTAssertEqual(viewModel.errorMessage, AuthError.authenticationRequired.errorDescription)
+
+		authProvider.updateSession(.signedIn(account))
+		try await Task.sleep(for: .milliseconds(30))
+
+		viewModel.copySocialId()
+		XCTAssertEqual(spyClipboard.writtenValues, ["USER_AB12CD34"])
+		XCTAssertTrue(viewModel.didCopySocialId)
+
+		try await bridge.resetLocalIdentity()
+		viewModel.refreshIdentity()
+		XCTAssertEqual(viewModel.localUserNameId, "USER_RESET")
+
+		authProvider.updateSession(.signedOut)
+		try await Task.sleep(for: .milliseconds(30))
+		XCTAssertFalse(viewModel.didCopySocialId)
+	}
+}
+
+@MainActor
+private final class SpyClipboardWriter: ClipboardWriting, @unchecked Sendable {
+	private(set) var writtenValues: [String] = []
+
+	func writePlainText(_ text: String) {
+		writtenValues.append(text)
+	}
 }
