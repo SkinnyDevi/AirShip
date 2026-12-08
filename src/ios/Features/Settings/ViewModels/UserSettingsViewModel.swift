@@ -10,11 +10,6 @@ public enum UserSettingsDisplayCopy {
 		"Offline mode: your device alias and avatar emoji are stored locally for LAN discovery. Sign in to sync your profile and Trust List."
 	public static let signedInModeFootnote =
 		"Synced with your AirShip cloud account and broadcast as your LAN device alias."
-	public static let emailSaveButtonTitle = "Send Verification Email"
-	public static let emailVerificationFootnote =
-		"A verification link will be sent to your new email before it updates."
-	public static let emailVerificationSentMessage =
-		"Verification email sent — check your inbox to complete the change."
 	public static let passwordResetSentMessage =
 		"Password reset email sent. Check your inbox."
 	public static let signedOutMessage = "Signed out. Switched to offline guest mode."
@@ -25,7 +20,6 @@ public enum UserSettingsDisplayCopy {
 public final class UserSettingsViewModel: ObservableObject {
 	@Published public private(set) var profile: UserAccountProfile
 	@Published public var usernameDraft: String
-	@Published public var emailDraft: String
 	@Published public var deleteReauthPasswordDraft: String = ""
 	@Published public private(set) var isSaving: Bool = false
 	@Published public private(set) var statusMessage: String?
@@ -99,7 +93,6 @@ public final class UserSettingsViewModel: ObservableObject {
 		self.onIdentityChanged = onIdentityChanged
 		self.profile = initialProfile
 		self.usernameDraft = initialProfile.username
-		self.emailDraft = initialProfile.email
 		self.authSessionState = authSessionProvider.currentSession()
 	}
 
@@ -134,19 +127,6 @@ public final class UserSettingsViewModel: ObservableObject {
 			let successMessage = isAuthenticated ? "Username updated" : "Device alias updated"
 			applySuccess(profile: updatedProfile, message: successMessage)
 			onIdentityChanged()
-		} catch {
-			recordFailure(error)
-		}
-	}
-
-	public func saveEmail() async {
-		guard requireAuthenticatedSession(), !isSaving else { return }
-		isSaving = true
-		defer { isSaving = false }
-
-		do {
-			let validatedEmail = try validateAccountEmail(emailDraft).get()
-			try await persistOrVerifyEmail(validatedEmail)
 		} catch {
 			recordFailure(error)
 		}
@@ -231,18 +211,6 @@ public final class UserSettingsViewModel: ObservableObject {
 		errorMessage = nil
 	}
 
-	private func persistOrVerifyEmail(_ validatedEmail: String) async throws {
-		if let authService {
-			try await authService.requestEmailUpdate(newEmail: validatedEmail)
-			errorMessage = nil
-			statusMessage = UserSettingsDisplayCopy.emailVerificationSentMessage
-			return
-		}
-
-		let updatedProfile = try await accountStore.updateEmail(validatedEmail)
-		applySuccess(profile: updatedProfile, message: "Email updated")
-	}
-
 	private func performCloudAccountDeletion(
 		authService: any AuthAuthenticating,
 		password: String
@@ -288,7 +256,6 @@ public final class UserSettingsViewModel: ObservableObject {
 	private func applyProfile(_ updatedProfile: UserAccountProfile) {
 		profile = updatedProfile
 		usernameDraft = updatedProfile.username
-		emailDraft = updatedProfile.email
 		onProfileChanged(updatedProfile)
 	}
 

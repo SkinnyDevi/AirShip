@@ -3,7 +3,6 @@ import Foundation
 public enum UserAccountStorageKeys {
 	public static let defaultSuiteName = "com.skdvcsm.airship.userAccount"
 	internal static let username = "airship.userAccount.username"
-	internal static let email = "airship.userAccount.email"
 	internal static let avatarEmoji = "airship.userAccount.avatarEmoji"
 }
 
@@ -35,15 +34,6 @@ public final class LocalUserAccountStore: UserAccountStoring, @unchecked Sendabl
 		}
 	}
 
-	public func updateEmail(_ updatedEmail: String) async throws -> UserAccountProfile {
-		let validatedEmail = try validateAccountEmail(updatedEmail).get()
-		return lock.withLock {
-			let defaults = resolvedUserDefaults()
-			defaults.set(validatedEmail, forKey: UserAccountStorageKeys.email)
-			return loadProfileLocked()
-		}
-	}
-
 	public func updateAvatarEmoji(_ updatedEmoji: String) async throws -> UserAccountProfile {
 		let validatedEmoji = try validateAvatarEmoji(updatedEmoji).get()
 		return lock.withLock {
@@ -57,7 +47,6 @@ public final class LocalUserAccountStore: UserAccountStoring, @unchecked Sendabl
 		lock.withLock {
 			let defaults = resolvedUserDefaults()
 			defaults.removeObject(forKey: UserAccountStorageKeys.username)
-			defaults.removeObject(forKey: UserAccountStorageKeys.email)
 			defaults.removeObject(forKey: UserAccountStorageKeys.avatarEmoji)
 		}
 	}
@@ -69,14 +58,13 @@ public final class LocalUserAccountStore: UserAccountStoring, @unchecked Sendabl
 	private func loadProfileLocked() -> UserAccountProfile {
 		let defaults = resolvedUserDefaults()
 		let storedUsername = defaults.string(forKey: UserAccountStorageKeys.username)
-		let storedEmail = defaults.string(forKey: UserAccountStorageKeys.email) ?? ""
 		let storedEmoji = defaults.string(forKey: UserAccountStorageKeys.avatarEmoji)
 
 		let resolvedUsername = resolvedNonEmptyValue(storedUsername) ?? defaultUsernameProvider()
 		let resolvedEmoji = resolvedNonEmptyValue(storedEmoji) ?? UserAccountDefaults.defaultAvatarEmoji
 		return UserAccountProfile(
 			username: resolvedUsername,
-			email: storedEmail,
+			email: "",
 			avatarEmoji: resolvedEmoji
 		)
 	}
@@ -87,10 +75,6 @@ public final class LocalUserAccountStore: UserAccountStoring, @unchecked Sendabl
 		return trimmed.isEmpty ? nil : trimmed
 	}
 }
-
-// -----------------------------------------------------------------------------
-// 3. CoreBridge Identity Synchronizer Adapter
-// -----------------------------------------------------------------------------
 
 public final class CoreBridgeIdentitySynchronizer: LocalIdentitySynchronizing {
 	private let coreBridge: any AirShipCoreBridgeProtocol

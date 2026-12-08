@@ -61,20 +61,12 @@ final class UserSettingsGuestModeTests: XCTestCase {
 		XCTAssertNil(context.viewModel.errorMessage)
 	}
 
-	func testGuestModeBlocksEmailUpdateAndAccountDeletion() async {
+	func testGuestModeBlocksAccountDeletion() async {
 		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedOut)
 		let context = makeSystemUnderTest(authProvider: authProvider)
 		let initialUserNameId = context.bridge.getLocalUserNameId()
 
 		await context.viewModel.loadProfile()
-		context.viewModel.emailDraft = "guest@example.com"
-		await context.viewModel.saveEmail()
-
-		XCTAssertTrue(context.viewModel.profile.email.isEmpty)
-		XCTAssertNil(context.viewModel.statusMessage)
-		XCTAssertEqual(context.viewModel.errorMessage, AuthError.authenticationRequired.errorDescription)
-
-		context.viewModel.dismissFeedback()
 		await context.viewModel.deleteAccount()
 
 		XCTAssertFalse(context.viewModel.didDeleteAccount)

@@ -158,10 +158,6 @@ public struct UserAccountProfile: Equatable, Sendable {
 		UserAccountProfile(username: updatedUsername, email: email, avatarEmoji: avatarEmoji)
 	}
 
-	public func updatingEmail(_ updatedEmail: String) -> UserAccountProfile {
-		UserAccountProfile(username: username, email: updatedEmail, avatarEmoji: avatarEmoji)
-	}
-
 	public func updatingAvatarEmoji(_ updatedEmoji: String) -> UserAccountProfile {
 		UserAccountProfile(username: username, email: email, avatarEmoji: updatedEmoji)
 	}

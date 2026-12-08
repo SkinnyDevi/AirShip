@@ -162,7 +162,7 @@ final class InMemoryAuthServiceTests: XCTestCase {
 		)
 	}
 
-	func testPasswordResetAndPendingEmailUpdateDoNotMutateEmailImmediately() async throws {
+	func testPasswordResetRecordsNormalizedEmail() async throws {
 		let account = AuthenticatedAccount(
 			uid: "uid-1", email: "alice@example.com", displayName: "Alice")
 		let service = InMemoryAuthService(
@@ -174,18 +174,6 @@ final class InMemoryAuthServiceTests: XCTestCase {
 
 		try await service.sendPasswordReset(email: " Alice@Example.com ")
 		XCTAssertEqual(service.recordedPasswordResetEmails(), ["alice@example.com"])
-
-		do {
-			try await service.requestEmailUpdate(newEmail: "new@example.com")
-			XCTFail("Expected authenticationRequired while signed out")
-		} catch let authError as AuthError {
-			XCTAssertEqual(authError, .authenticationRequired)
-		}
-
-		_ = try await service.signIn(email: "alice@example.com", password: "secret123")
-		try await service.requestEmailUpdate(newEmail: "  NEW@example.com ")
-		XCTAssertEqual(service.recordedPendingEmailUpdates(), ["new@example.com"])
-		XCTAssertEqual(service.currentSession(), .signedIn(account))
 	}
 
 	func testDeleteAccountRequiresReauthenticationWhenConfigured() async throws {

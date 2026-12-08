@@ -6,7 +6,6 @@ public protocol UserAccountReading: Sendable {
 
 public protocol UserAccountWriting: Sendable {
 	func updateUsername(_ updatedUsername: String) async throws -> UserAccountProfile
-	func updateEmail(_ updatedEmail: String) async throws -> UserAccountProfile
 	func updateAvatarEmoji(_ updatedEmoji: String) async throws -> UserAccountProfile
 	func deleteAccount() async throws
 }

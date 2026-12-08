@@ -15,7 +15,6 @@ public final class InMemoryAuthService: AuthSessionProviding, AuthAuthenticating
 	private var requiresRecentLoginOnDelete = false
 	private var hasRecentReauthentication = false
 	private var passwordResetEmails: [String] = []
-	private var pendingEmailUpdates: [String] = []
 	private var deletedUids: [String] = []
 
 	public init(
@@ -100,16 +99,6 @@ public final class InMemoryAuthService: AuthSessionProviding, AuthAuthenticating
 		lock.withLock { hasRecentReauthentication = true }
 	}
 
-	public func requestEmailUpdate(newEmail: String) async throws {
-		try throwIfConfiguredError()
-		_ = try currentAuthenticatedAccount()
-		let normalizedEmail = try AuthValidation.validateAuthEmail(newEmail).get()
-
-		lock.withLock {
-			pendingEmailUpdates.append(normalizedEmail)
-		}
-	}
-
 	public func deleteAuthenticatedUser() async throws {
 		try throwIfConfiguredError()
 		let account = try currentAuthenticatedAccount()
@@ -136,10 +125,6 @@ public final class InMemoryAuthService: AuthSessionProviding, AuthAuthenticating
 
 	public func recordedPasswordResetEmails() -> [String] {
 		lock.withLock { passwordResetEmails }
-	}
-
-	public func recordedPendingEmailUpdates() -> [String] {
-		lock.withLock { pendingEmailUpdates }
 	}
 
 	public func recordedDeletedUids() -> [String] {

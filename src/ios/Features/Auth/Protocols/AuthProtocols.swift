@@ -12,6 +12,5 @@ public protocol AuthAuthenticating: Sendable {
 	func signOut() async throws
 	func sendPasswordReset(email: String) async throws
 	func reauthenticate(password: String) async throws
-	func requestEmailUpdate(newEmail: String) async throws
 	func deleteAuthenticatedUser() async throws
 }

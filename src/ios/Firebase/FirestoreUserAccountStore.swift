@@ -106,21 +106,6 @@ final class FirestoreUserAccountStore: UserAccountStoring, @unchecked Sendable {
 		}
 	}
 
-	func updateEmail(_ updatedEmail: String) async throws -> UserAccountProfile {
-		do {
-			let account = try requireSignedInAccount()
-			let validated = try validateAccountEmail(updatedEmail).get()
-			let current = try await fetchCurrentProfile()
-			try await mergeUserFields(
-				uid: account.uid,
-				fields: [FirestoreUserDocumentSchema.emailField: validated]
-			)
-			return current.updatingEmail(validated)
-		} catch {
-			throw mapFirestorePersistenceError(error)
-		}
-	}
-
 	func updateAvatarEmoji(_ updatedEmoji: String) async throws -> UserAccountProfile {
 		do {
 			let account = try requireSignedInAccount()

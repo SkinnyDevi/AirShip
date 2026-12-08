@@ -158,15 +158,6 @@ final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating, @unch
 		}
 	}
 
-	func requestEmailUpdate(newEmail: String) async throws {
-		let user = try requireCurrentFirebaseUser()
-		do {
-			try await user.sendEmailVerification(beforeUpdatingEmail: newEmail)
-		} catch {
-			throw mapFirebaseAuthError(error)
-		}
-	}
-
 	func deleteAuthenticatedUser() async throws {
 		let user = try requireCurrentFirebaseUser()
 		do {

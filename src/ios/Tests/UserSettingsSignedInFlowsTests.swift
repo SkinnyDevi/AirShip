@@ -146,30 +146,6 @@ final class UserSettingsSignedInFlowsTests: XCTestCase {
 		return (viewModel, bridge, authService)
 	}
 
-	func testSaveEmailSendsVerificationWithoutMutatingCurrentEmailImmediately() async {
-		let context = makeSystemUnderTest()
-		await context.viewModel.loadProfile()
-
-		context.viewModel.emailDraft = "bad-email"
-		await context.viewModel.saveEmail()
-		XCTAssertEqual(
-			context.viewModel.errorMessage,
-			UserAccountValidationError.invalidEmailFormat.errorDescription
-		)
-		XCTAssertTrue(context.authService.recordedPendingEmailUpdates().isEmpty)
-
-		context.viewModel.emailDraft = "  New.Alice@Example.COM "
-		await context.viewModel.saveEmail()
-
-		XCTAssertEqual(context.authService.recordedPendingEmailUpdates(), ["new.alice@example.com"])
-		XCTAssertEqual(
-			context.viewModel.statusMessage,
-			UserSettingsDisplayCopy.emailVerificationSentMessage
-		)
-		XCTAssertNil(context.viewModel.errorMessage)
-		XCTAssertTrue(context.viewModel.profile.email.isEmpty)
-	}
-
 	func testSendPasswordResetSendsForActiveSignedInEmailAndBlocksWhenSignedOut() async throws {
 		let context = makeSystemUnderTest()
 		let observerTask = Task { await context.viewModel.startObservingAuthSession() }

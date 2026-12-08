@@ -30,10 +30,6 @@ public final class SessionAwareUserAccountStore: UserAccountStoring, Sendable {
 		return updated
 	}
 
-	public func updateEmail(_ updatedEmail: String) async throws -> UserAccountProfile {
-		try await activeStore().updateEmail(updatedEmail)
-	}
-
 	public func updateAvatarEmoji(_ updatedEmoji: String) async throws -> UserAccountProfile {
 		guard authSessionProvider.currentSession().isAuthenticated else {
 			return try await localStore.updateAvatarEmoji(updatedEmoji)

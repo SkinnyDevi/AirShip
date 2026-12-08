@@ -55,6 +55,7 @@ public struct UserSettingsView: View {
 			Text(viewModel.profile.username)
 				.font(.headline)
 				.foregroundStyle(AirShipTheme.textPrimary)
+			signedInEmailLabelIfPresent
 			Text("Tap emoji to customize")
 				.font(.caption)
 				.foregroundStyle(AirShipTheme.textSecondary)
@@ -62,6 +63,15 @@ public struct UserSettingsView: View {
 		.frame(maxWidth: .infinity)
 		.padding(.vertical, 16)
 		.glassEffect(.regular, in: .rect(cornerRadius: AirShipTheme.cardCornerRadius))
+	}
+
+	@ViewBuilder
+	private var signedInEmailLabelIfPresent: some View {
+		if viewModel.showsCloudAccountControls, !viewModel.activeAccountEmail.isEmpty {
+			Text(viewModel.activeAccountEmail)
+				.font(.caption)
+				.foregroundStyle(AirShipTheme.textSecondary)
+		}
 	}
 
 	@ViewBuilder
@@ -111,7 +121,6 @@ public struct UserSettingsView: View {
 	@ViewBuilder
 	private var accountManagementSection: some View {
 		if viewModel.showsCloudAccountControls {
-			emailCard
 			accountActionsCard
 			accountModeFootnote
 			deleteAccountCard
@@ -119,38 +128,6 @@ public struct UserSettingsView: View {
 			SettingsGuestAccountCard(onRequestSignIn: onRequestSignIn)
 			accountModeFootnote
 		}
-	}
-
-	private var emailCard: some View {
-		VStack(alignment: .leading, spacing: 10) {
-			Text("Email")
-				.font(.subheadline.weight(.semibold))
-				.foregroundStyle(AirShipTheme.accentCyan)
-
-			emailTextField
-
-			Text(UserSettingsDisplayCopy.emailVerificationFootnote)
-				.font(.caption2)
-				.foregroundStyle(AirShipTheme.textSecondary)
-
-			primaryActionButton(title: UserSettingsDisplayCopy.emailSaveButtonTitle) {
-				Task { await viewModel.saveEmail() }
-			}
-		}
-		.padding()
-		.glassEffect(.regular, in: .rect(cornerRadius: AirShipTheme.cardCornerRadius))
-	}
-
-	private var emailTextField: some View {
-		TextField("Email address", text: $viewModel.emailDraft)
-			.foregroundStyle(AirShipTheme.textPrimary)
-			.autocorrectionDisabled()
-			#if os(iOS)
-				.keyboardType(.emailAddress)
-				.textInputAutocapitalization(.never)
-			#endif
-			.padding(12)
-			.glassEffect(.regular, in: .rect(cornerRadius: 12))
 	}
 
 	private var accountActionsCard: some View {
