@@ -26,6 +26,15 @@ public struct TrustListView: View {
 		.onAppear {
 			Task { await viewModel.loadPeers() }
 		}
+		.alert(
+			viewModel.pendingConfirmation?.title ?? "",
+			isPresented: confirmationAlertBinding,
+			presenting: viewModel.pendingConfirmation
+		) { action in
+			confirmationAlertActions(for: action)
+		} message: { action in
+			Text(action.message)
+		}
 	}
 
 	@ViewBuilder
@@ -105,9 +114,7 @@ public struct TrustListView: View {
 				.textFieldStyle(.roundedBorder)
 
 			Button {
-				Task {
-					await viewModel.submitNewUser()
-				}
+				viewModel.requestAddUserConfirmation()
 			} label: {
 				Text("Add User")
 					.font(.headline)
@@ -153,7 +160,7 @@ public struct TrustListView: View {
 	@ViewBuilder
 	private func PeerActionButtons(_ peer: PeerBridgeModel) -> some View {
 		Button {
-			Task { await viewModel.toggleTrust(for: peer) }
+			viewModel.requestToggleTrustConfirmation(for: peer)
 		} label: {
 			Image(systemName: peer.isTrusted ? "heart.fill" : "heart")
 				.font(.system(size: 22))
@@ -162,12 +169,33 @@ public struct TrustListView: View {
 		.buttonStyle(.plain)
 
 		Button {
-			Task { await viewModel.removePeer(peer: peer) }
+			viewModel.requestRemovePeerConfirmation(for: peer)
 		} label: {
 			Image(systemName: "trash")
 				.font(.system(size: 18))
 				.foregroundStyle(Color.red.opacity(0.8))
 		}
 		.buttonStyle(.plain)
+	}
+
+	private var confirmationAlertBinding: Binding<Bool> {
+		Binding(
+			get: { viewModel.pendingConfirmation != nil },
+			set: { isPresented in
+				if !isPresented {
+					viewModel.cancelPendingConfirmation()
+				}
+			}
+		)
+	}
+
+	@ViewBuilder
+	private func confirmationAlertActions(for action: TrustListConfirmationAction) -> some View {
+		Button(action.confirmButtonTitle, role: action.isDestructive ? .destructive : nil) {
+			Task { await viewModel.confirmAction(action) }
+		}
+		Button("Cancel", role: .cancel) {
+			viewModel.cancelPendingConfirmation()
+		}
 	}
 }

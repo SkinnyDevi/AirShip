@@ -41,6 +41,7 @@ public final class TrustListViewModel: ObservableObject {
 	@Published public var isAddDrawerExpanded: Bool = false
 	@Published public var newUserIdInput: String = ""
 	@Published public var newUserAliasInput: String = ""
+	@Published public var pendingConfirmation: TrustListConfirmationAction?
 	@Published public var errorMessage: String?
 
 	private let coreBridge: AirShipCoreBridgeProtocol
@@ -119,6 +120,48 @@ public final class TrustListViewModel: ObservableObject {
 
 	public func dismissError() {
 		errorMessage = nil
+	}
+
+	public func requestAddUserConfirmation() {
+		guard requireAuthenticatedSession() else { return }
+		let trimmedId = newUserIdInput.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !trimmedId.isEmpty else { return }
+
+		let trimmedAlias = newUserAliasInput.trimmingCharacters(in: .whitespacesAndNewlines)
+		let resolvedAlias = trimmedAlias.isEmpty ? trimmedId : trimmedAlias
+		pendingConfirmation = .addUser(identifier: trimmedId, alias: resolvedAlias)
+	}
+
+	public func requestToggleTrustConfirmation(for peer: PeerBridgeModel) {
+		guard requireAuthenticatedSession() else { return }
+		pendingConfirmation = .toggleTrust(peer)
+	}
+
+	public func requestRemovePeerConfirmation(for peer: PeerBridgeModel) {
+		guard requireAuthenticatedSession() else { return }
+		pendingConfirmation = .removePeer(peer)
+	}
+
+	public func cancelPendingConfirmation() {
+		pendingConfirmation = nil
+	}
+
+	public func confirmPendingAction() async {
+		guard let action = pendingConfirmation else { return }
+		await confirmAction(action)
+	}
+
+	public func confirmAction(_ action: TrustListConfirmationAction) async {
+		guard requireAuthenticatedSession() else { return }
+		pendingConfirmation = nil
+		switch action {
+		case .addUser:
+			await submitNewUser()
+		case .toggleTrust(let peer):
+			await toggleTrust(for: peer)
+		case .removePeer(let peer):
+			await removePeer(peer: peer)
+		}
 	}
 
 	public func toggleTrust(for peer: PeerBridgeModel) async {
@@ -204,6 +247,7 @@ public final class TrustListViewModel: ObservableObject {
 		copyFeedbackResetTask?.cancel()
 		copyFeedbackResetTask = nil
 		didCopySocialId = false
+		pendingConfirmation = nil
 		peers = []
 		nearbyPeerIds = []
 		selectedFilter = .all
