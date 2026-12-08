@@ -6,6 +6,11 @@ public enum AuthError: Error, LocalizedError, Equatable, Sendable {
 	case invalidEmailFormat
 	case emptyPassword
 	case weakPassword(minimumLength: Int)
+	case passwordTooLong(maximumLength: Int)
+	case passwordMissingUppercase
+	case passwordMissingLowercase
+	case passwordMissingNumeric
+	case passwordMissingSpecialCharacter
 	case passwordsDoNotMatch
 	case emptyUsername
 	case usernameTooShort(minimumLength: Int)
@@ -36,6 +41,16 @@ public enum AuthError: Error, LocalizedError, Equatable, Sendable {
 			return "Password cannot be empty."
 		case .weakPassword(let minimumLength):
 			return "Password must be at least \(minimumLength) characters."
+		case .passwordTooLong(let maximumLength):
+			return "Password cannot exceed \(maximumLength) characters."
+		case .passwordMissingUppercase:
+			return "Password must include at least one uppercase letter."
+		case .passwordMissingLowercase:
+			return "Password must include at least one lowercase letter."
+		case .passwordMissingNumeric:
+			return "Password must include at least one numeric character."
+		case .passwordMissingSpecialCharacter:
+			return "Password must include at least one special character."
 		case .passwordsDoNotMatch:
 			return "Passwords do not match."
 		default:

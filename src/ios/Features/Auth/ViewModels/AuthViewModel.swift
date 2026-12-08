@@ -21,6 +21,14 @@ public final class AuthViewModel: ObservableObject {
 		mode == .createAccount
 	}
 
+	public var passwordRequirements: PasswordRequirementStatus {
+		AuthValidation.evaluatePasswordRequirements(passwordInput)
+	}
+
+	public var doPasswordsMatch: Bool {
+		!passwordInput.isEmpty && passwordInput == confirmPasswordInput
+	}
+
 	public var canSubmit: Bool {
 		let hasEmail = !emailInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 		let hasPassword = !passwordInput.isEmpty

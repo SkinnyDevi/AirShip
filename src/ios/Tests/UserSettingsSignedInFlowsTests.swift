@@ -219,4 +219,78 @@ final class UserSettingsSignedInFlowsTests: XCTestCase {
 			UserSettingsDisplayCopy.cloudAccountDeletedMessage
 		)
 	}
+
+	func testConfirmPasswordChangeValidatesPolicyConfirmationAndCurrentPassword() async throws {
+		let context = makeSystemUnderTest()
+
+		context.viewModel.currentPasswordDraft = ""
+		context.viewModel.newPasswordDraft = "NewPass1!"
+		context.viewModel.confirmNewPasswordDraft = "NewPass1!"
+		await context.viewModel.confirmPasswordChange()
+		XCTAssertEqual(context.viewModel.errorMessage, AuthError.emptyPassword.errorDescription)
+		XCTAssertFalse(context.viewModel.didChangePassword)
+
+		context.viewModel.currentPasswordDraft = "secret123"
+		context.viewModel.newPasswordDraft = "nouppercase1!"
+		context.viewModel.confirmNewPasswordDraft = "nouppercase1!"
+		await context.viewModel.confirmPasswordChange()
+		XCTAssertEqual(
+			context.viewModel.errorMessage, AuthError.passwordMissingUppercase.errorDescription)
+		XCTAssertFalse(context.viewModel.didChangePassword)
+
+		context.viewModel.newPasswordDraft = "NewPass1!"
+		context.viewModel.confirmNewPasswordDraft = "Different1!"
+		await context.viewModel.confirmPasswordChange()
+		XCTAssertEqual(
+			context.viewModel.errorMessage, AuthError.passwordsDoNotMatch.errorDescription)
+		XCTAssertFalse(context.viewModel.didChangePassword)
+
+		context.viewModel.currentPasswordDraft = "wrong"
+		context.viewModel.confirmNewPasswordDraft = "NewPass1!"
+		await context.viewModel.confirmPasswordChange()
+		XCTAssertEqual(
+			context.viewModel.errorMessage, AuthError.invalidCredentials.errorDescription)
+		XCTAssertFalse(context.viewModel.didChangePassword)
+
+		context.viewModel.currentPasswordDraft = "secret123"
+		await context.viewModel.confirmPasswordChange()
+		XCTAssertTrue(context.viewModel.didChangePassword)
+		XCTAssertNil(context.viewModel.errorMessage)
+		XCTAssertEqual(
+			context.viewModel.statusMessage, UserSettingsDisplayCopy.passwordUpdatedMessage)
+		XCTAssertTrue(context.viewModel.currentPasswordDraft.isEmpty)
+		XCTAssertTrue(context.viewModel.newPasswordDraft.isEmpty)
+		XCTAssertTrue(context.viewModel.confirmNewPasswordDraft.isEmpty)
+
+		try await context.authService.signOut()
+		let account = try await context.authService.signIn(
+			email: "alice@example.com", password: "NewPass1!")
+		XCTAssertEqual(account.uid, "uid-alice")
+	}
+
+	func testConfirmPasswordChangeBlocksWhenSignedOutAndPrepareResetsState() async throws {
+		let context = makeSystemUnderTest()
+		let observerTask = Task { await context.viewModel.startObservingAuthSession() }
+		defer { observerTask.cancel() }
+
+		try await Task.sleep(for: .milliseconds(25))
+		context.viewModel.currentPasswordDraft = "secret123"
+		context.viewModel.newPasswordDraft = "NewPass1!"
+		context.viewModel.confirmNewPasswordDraft = "NewPass1!"
+		await context.viewModel.confirmPasswordChange()
+		XCTAssertTrue(context.viewModel.didChangePassword)
+
+		context.viewModel.currentPasswordDraft = "stale"
+		context.viewModel.preparePasswordResetSheet()
+		XCTAssertFalse(context.viewModel.didChangePassword)
+		XCTAssertTrue(context.viewModel.currentPasswordDraft.isEmpty)
+		XCTAssertNil(context.viewModel.statusMessage)
+		XCTAssertNil(context.viewModel.errorMessage)
+
+		try await context.authService.signOut()
+		try await Task.sleep(for: .milliseconds(25))
+		await context.viewModel.confirmPasswordChange()
+		XCTAssertEqual(
+			context.viewModel.errorMessage, AuthError.authenticationRequired.errorDescription)
+	}
 }

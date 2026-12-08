@@ -1,9 +1,45 @@
 import Foundation
 
 public enum AuthValidationDefaults {
-	public static let minimumPasswordLength = 6
+	public static let minimumPasswordLength = 8
+	public static let maximumPasswordLength = 4096
 	public static let minimumUsernameLength = 2
 	public static let maximumUsernameLength = 32
+	public static let allowedSpecialCharacters = "^$*.[]{}()?\"!@#%&/\\,><':;|_~`+=-"
+}
+
+public struct PasswordRequirementStatus: Equatable, Sendable {
+	public let hasMinimumLength: Bool
+	public let hasMaximumLength: Bool
+	public let hasUppercase: Bool
+	public let hasLowercase: Bool
+	public let hasNumeric: Bool
+	public let hasSpecialCharacter: Bool
+
+	public var satisfiesAll: Bool {
+		hasMinimumLength
+			&& hasMaximumLength
+			&& hasUppercase
+			&& hasLowercase
+			&& hasNumeric
+			&& hasSpecialCharacter
+	}
+
+	public init(
+		hasMinimumLength: Bool,
+		hasMaximumLength: Bool,
+		hasUppercase: Bool,
+		hasLowercase: Bool,
+		hasNumeric: Bool,
+		hasSpecialCharacter: Bool
+	) {
+		self.hasMinimumLength = hasMinimumLength
+		self.hasMaximumLength = hasMaximumLength
+		self.hasUppercase = hasUppercase
+		self.hasLowercase = hasLowercase
+		self.hasNumeric = hasNumeric
+		self.hasSpecialCharacter = hasSpecialCharacter
+	}
 }
 
 public enum AuthMode: String, CaseIterable, Identifiable, Equatable, Sendable {

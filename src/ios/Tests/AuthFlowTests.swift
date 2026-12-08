@@ -21,17 +21,49 @@ final class AuthValidationTests: XCTestCase {
 			AuthValidation.validateAuthEmail("alice@exam ple.com"), .failure(.invalidEmailFormat))
 	}
 
-	func testValidateAuthPasswordEnforcesLengthAndPreservesSpaces() {
+	func testValidateAuthPasswordEnforcesPolicyAndPreservesSpaces() {
 		XCTAssertEqual(AuthValidation.validateAuthPassword(""), .failure(.emptyPassword))
 		XCTAssertEqual(
-			AuthValidation.validateAuthPassword("12345"), .failure(.weakPassword(minimumLength: 6)))
-		XCTAssertEqual(AuthValidation.validateAuthPassword("123456"), .success("123456"))
-		XCTAssertEqual(AuthValidation.validateAuthPassword("  123456  "), .success("  123456  "))
+			AuthValidation.validateAuthPassword("Ab1!567"),
+			.failure(.weakPassword(minimumLength: 8)))
+		let oversizedPassword = "Aa1!" + String(repeating: "x", count: 4093)
+		XCTAssertEqual(
+			AuthValidation.validateAuthPassword(oversizedPassword),
+			.failure(.passwordTooLong(maximumLength: 4096)))
+		XCTAssertEqual(
+			AuthValidation.validateAuthPassword("lowercase1!"),
+			.failure(.passwordMissingUppercase))
+		XCTAssertEqual(
+			AuthValidation.validateAuthPassword("UPPERCASE1!"),
+			.failure(.passwordMissingLowercase))
+		XCTAssertEqual(
+			AuthValidation.validateAuthPassword("NoNumbersHere!"),
+			.failure(.passwordMissingNumeric))
+		XCTAssertEqual(
+			AuthValidation.validateAuthPassword("NoSpecial123"),
+			.failure(.passwordMissingSpecialCharacter))
+		XCTAssertEqual(AuthValidation.validateAuthPassword("Secret123!"), .success("Secret123!"))
+		XCTAssertEqual(
+			AuthValidation.validateAuthPassword("  Secret123!  "), .success("  Secret123!  "))
 		XCTAssertEqual(
 			AuthValidation.validateAuthPassword("abc", enforceMinimumLength: false), .success("abc"))
 		XCTAssertEqual(
 			AuthValidation.validateAuthPassword("", enforceMinimumLength: false), .failure(.emptyPassword)
 		)
+	}
+
+	func testEvaluatePasswordRequirementsReportsIndividualRules() {
+		let partial = AuthValidation.evaluatePasswordRequirements("abc123")
+		XCTAssertFalse(partial.hasMinimumLength)
+		XCTAssertTrue(partial.hasMaximumLength)
+		XCTAssertFalse(partial.hasUppercase)
+		XCTAssertTrue(partial.hasLowercase)
+		XCTAssertTrue(partial.hasNumeric)
+		XCTAssertFalse(partial.hasSpecialCharacter)
+		XCTAssertFalse(partial.satisfiesAll)
+
+		let valid = AuthValidation.evaluatePasswordRequirements("AirShip#2026")
+		XCTAssertTrue(valid.satisfiesAll)
 	}
 
 	func testValidatePasswordConfirmationMatchesOrFails() {
@@ -70,7 +102,12 @@ final class AuthValidationTests: XCTestCase {
 			.emptyEmail,
 			.invalidEmailFormat,
 			.emptyPassword,
-			.weakPassword(minimumLength: 6),
+			.weakPassword(minimumLength: 8),
+			.passwordTooLong(maximumLength: 4096),
+			.passwordMissingUppercase,
+			.passwordMissingLowercase,
+			.passwordMissingNumeric,
+			.passwordMissingSpecialCharacter,
 			.passwordsDoNotMatch,
 			.emptyUsername,
 			.usernameTooShort(minimumLength: 2),
@@ -120,7 +157,7 @@ final class InMemoryAuthServiceTests: XCTestCase {
 
 		let created = try await service.createAccount(
 			email: "  Alice@Example.com ",
-			password: "password123",
+			password: "Password123!",
 			username: "Alice"
 		)
 		XCTAssertEqual(created.email, "alice@example.com")
@@ -130,7 +167,7 @@ final class InMemoryAuthServiceTests: XCTestCase {
 		do {
 			_ = try await service.createAccount(
 				email: "alice@example.com",
-				password: "password123",
+				password: "Password123!",
 				username: "Alice2"
 			)
 			XCTFail("Expected emailAlreadyInUse error")
@@ -150,7 +187,7 @@ final class InMemoryAuthServiceTests: XCTestCase {
 
 		let signedInAccount = try await service.signIn(
 			email: "ALICE@example.com",
-			password: "password123"
+			password: "Password123!"
 		)
 		XCTAssertEqual(signedInAccount, created)
 		try await Task.sleep(for: .milliseconds(25))
@@ -205,6 +242,45 @@ final class InMemoryAuthServiceTests: XCTestCase {
 		try await service.deleteAuthenticatedUser()
 		XCTAssertEqual(service.recordedDeletedUids(), ["uid-1"])
 		XCTAssertEqual(service.currentSession(), .signedOut)
+	}
+
+	func testChangePasswordValidatesCurrentAndNewPasswordAndUpdatesCredentials() async throws {
+		let account = AuthenticatedAccount(
+			uid: "uid-1", email: "alice@example.com", displayName: "Alice")
+		let service = InMemoryAuthService(
+			seededAccounts: [
+				SeededAuthAccount(email: "alice@example.com", password: "secret123", account: account)
+			],
+			initialSession: .signedIn(account)
+		)
+
+		do {
+			try await service.changePassword(currentPassword: "wrong", newPassword: "NewPassword1!")
+			XCTFail("Expected invalidCredentials error")
+		} catch let authError as AuthError {
+			XCTAssertEqual(authError, .invalidCredentials)
+		}
+
+		do {
+			try await service.changePassword(currentPassword: "secret123", newPassword: "weak")
+			XCTFail("Expected weakPassword error")
+		} catch let authError as AuthError {
+			XCTAssertEqual(authError, .weakPassword(minimumLength: 8))
+		}
+
+		try await service.changePassword(currentPassword: "secret123", newPassword: "NewPassword1!")
+		try await service.signOut()
+
+		do {
+			_ = try await service.signIn(email: "alice@example.com", password: "secret123")
+			XCTFail("Expected old password to be rejected")
+		} catch let authError as AuthError {
+			XCTAssertEqual(authError, .invalidCredentials)
+		}
+
+		let reSignedIn = try await service.signIn(
+			email: "alice@example.com", password: "NewPassword1!")
+		XCTAssertEqual(reSignedIn, account)
 	}
 }
 
@@ -298,8 +374,8 @@ final class AuthViewModelTests: XCTestCase {
 
 		viewModel.usernameInput = "A"
 		viewModel.emailInput = "bob@example.com"
-		viewModel.passwordInput = "secret123"
-		viewModel.confirmPasswordInput = "secret123"
+		viewModel.passwordInput = "Secret123!"
+		viewModel.confirmPasswordInput = "Secret123!"
 		await viewModel.submit()
 		XCTAssertEqual(
 			viewModel.errorMessage, AuthError.usernameTooShort(minimumLength: 2).errorDescription)
@@ -309,14 +385,14 @@ final class AuthViewModelTests: XCTestCase {
 		viewModel.confirmPasswordInput = "123"
 		await viewModel.submit()
 		XCTAssertEqual(
-			viewModel.errorMessage, AuthError.weakPassword(minimumLength: 6).errorDescription)
+			viewModel.errorMessage, AuthError.weakPassword(minimumLength: 8).errorDescription)
 
-		viewModel.passwordInput = "secret123"
+		viewModel.passwordInput = "Secret123!"
 		viewModel.confirmPasswordInput = "mismatch"
 		await viewModel.submit()
 		XCTAssertEqual(viewModel.errorMessage, AuthError.passwordsDoNotMatch.errorDescription)
 
-		viewModel.confirmPasswordInput = "secret123"
+		viewModel.confirmPasswordInput = "Secret123!"
 		await viewModel.submit()
 
 		let createdAccount = try XCTUnwrap(callbackAccount)

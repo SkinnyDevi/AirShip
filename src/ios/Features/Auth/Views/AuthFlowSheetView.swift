@@ -114,6 +114,11 @@ public struct AuthFlowSheetView: View {
 
 			if viewModel.isCreateAccountMode {
 				confirmPasswordField
+				PasswordRequirementsChecklistView(
+					requirements: viewModel.passwordRequirements,
+					passwordsMatch: viewModel.doPasswordsMatch
+				)
+				.padding(.top, 4)
 			}
 
 			submitButton

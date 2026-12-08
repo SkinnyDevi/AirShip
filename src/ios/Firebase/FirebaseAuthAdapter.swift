@@ -145,6 +145,16 @@ final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating, @unch
 		}
 	}
 
+	func changePassword(currentPassword: String, newPassword: String) async throws {
+		let user = try requireCurrentFirebaseUser()
+		try await reauthenticate(password: currentPassword)
+		do {
+			try await user.updatePassword(to: newPassword)
+		} catch {
+			throw mapFirebaseAuthError(error)
+		}
+	}
+
 	func reauthenticate(password: String) async throws {
 		let user = try requireCurrentFirebaseUser()
 		guard let currentEmail = user.email, !currentEmail.isEmpty else {

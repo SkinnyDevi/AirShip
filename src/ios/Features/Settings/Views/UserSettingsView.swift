@@ -5,6 +5,7 @@ public struct UserSettingsView: View {
 	private let onRequestSignIn: () -> Void
 
 	@State private var isEmojiPickerPresented = false
+	@State private var isResetPasswordPresented = false
 	@State private var isDeleteReauthPresented = false
 
 	public init(
@@ -27,7 +28,13 @@ public struct UserSettingsView: View {
 		.task { await viewModel.loadProfile() }
 		.task { await viewModel.startObservingAuthSession() }
 		.sheet(isPresented: $isEmojiPickerPresented) { emojiPickerSheet }
+		.sheet(isPresented: $isResetPasswordPresented) { resetPasswordSheet }
 		.sheet(isPresented: $isDeleteReauthPresented) { deleteReauthSheet }
+		.onChange(of: viewModel.didChangePassword) { _, didChange in
+			if didChange {
+				isResetPasswordPresented = false
+			}
+		}
 		.onChange(of: viewModel.didDeleteAccount) { _, didDelete in
 			if didDelete {
 				isDeleteReauthPresented = false
@@ -133,7 +140,8 @@ public struct UserSettingsView: View {
 	private var accountActionsCard: some View {
 		VStack(spacing: 12) {
 			secondaryActionButton(title: "Reset Password", tint: AirShipTheme.accentCyan) {
-				Task { await viewModel.sendPasswordReset() }
+				viewModel.preparePasswordResetSheet()
+				isResetPasswordPresented = true
 			}
 			secondaryActionButton(title: "Sign Out", tint: AirShipTheme.textPrimary) {
 				Task { await viewModel.signOut() }
@@ -206,6 +214,26 @@ public struct UserSettingsView: View {
 			await viewModel.selectAvatarEmoji(selectedEmoji)
 			return viewModel.errorMessage == nil
 		}
+	}
+
+	private var resetPasswordSheet: some View {
+		ResetPasswordSheet(
+			currentPasswordDraft: $viewModel.currentPasswordDraft,
+			newPasswordDraft: $viewModel.newPasswordDraft,
+			confirmNewPasswordDraft: $viewModel.confirmNewPasswordDraft,
+			requirements: viewModel.newPasswordRequirements,
+			passwordsMatch: viewModel.doNewPasswordsMatch,
+			isSubmitting: viewModel.isSaving,
+			canSubmit: viewModel.canSubmitPasswordChange,
+			errorMessage: viewModel.errorMessage,
+			onConfirmReset: {
+				Task { await viewModel.confirmPasswordChange() }
+			},
+			onCancel: {
+				viewModel.preparePasswordResetSheet()
+				isResetPasswordPresented = false
+			}
+		)
 	}
 
 	private var deleteReauthSheet: some View {

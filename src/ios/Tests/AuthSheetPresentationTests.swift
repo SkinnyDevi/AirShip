@@ -89,8 +89,8 @@ final class AuthSheetPresentationTests: XCTestCase {
 
 		coordinator.authViewModel.usernameInput = "Alice"
 		coordinator.authViewModel.emailInput = "alice@example.com"
-		coordinator.authViewModel.passwordInput = "secret123"
-		coordinator.authViewModel.confirmPasswordInput = "secret123"
+		coordinator.authViewModel.passwordInput = "Secret123!"
+		coordinator.authViewModel.confirmPasswordInput = "Secret123!"
 		await coordinator.authViewModel.submit()
 
 		try await Task.sleep(for: .milliseconds(30))

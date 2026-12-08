@@ -88,6 +88,20 @@ public final class InMemoryAuthService: AuthSessionProviding, AuthAuthenticating
 		}
 	}
 
+	public func changePassword(currentPassword: String, newPassword: String) async throws {
+		try throwIfConfiguredError()
+		let account = try currentAuthenticatedAccount()
+		let validCurrentPassword = try AuthValidation.validateAuthPassword(
+			currentPassword, enforceMinimumLength: false
+		).get()
+		let validNewPassword = try AuthValidation.validateAuthPassword(
+			newPassword, enforceMinimumLength: true
+		).get()
+
+		_ = try verifyCredentials(email: account.email.lowercased(), password: validCurrentPassword)
+		updateStoredPassword(email: account.email.lowercased(), newPassword: validNewPassword)
+	}
+
 	public func reauthenticate(password: String) async throws {
 		try throwIfConfiguredError()
 		let account = try currentAuthenticatedAccount()
@@ -190,6 +204,18 @@ public final class InMemoryAuthService: AuthSessionProviding, AuthAuthenticating
 			credentialsByEmail.removeValue(forKey: account.email.lowercased())
 			deletedUids.append(account.uid)
 			hasRecentReauthentication = false
+		}
+	}
+
+	private func updateStoredPassword(email: String, newPassword: String) {
+		lock.withLock {
+			guard let existing = credentialsByEmail[email] else { return }
+			credentialsByEmail[email] = StoredAuthCredential(
+				password: newPassword,
+				account: existing.account
+			)
+
+			hasRecentReauthentication = true
 		}
 	}
 }

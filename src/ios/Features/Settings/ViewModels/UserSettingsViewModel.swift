@@ -12,6 +12,7 @@ public enum UserSettingsDisplayCopy {
 		"Synced with your AirShip cloud account and broadcast as your LAN device alias."
 	public static let passwordResetSentMessage =
 		"Password reset email sent. Check your inbox."
+	public static let passwordUpdatedMessage = "Password updated."
 	public static let signedOutMessage = "Signed out. Switched to offline guest mode."
 	public static let cloudAccountDeletedMessage = "Account deleted."
 }
@@ -20,10 +21,14 @@ public enum UserSettingsDisplayCopy {
 public final class UserSettingsViewModel: ObservableObject {
 	@Published public private(set) var profile: UserAccountProfile
 	@Published public var usernameDraft: String
+	@Published public var currentPasswordDraft: String = ""
+	@Published public var newPasswordDraft: String = ""
+	@Published public var confirmNewPasswordDraft: String = ""
 	@Published public var deleteReauthPasswordDraft: String = ""
 	@Published public private(set) var isSaving: Bool = false
 	@Published public private(set) var statusMessage: String?
 	@Published public private(set) var errorMessage: String?
+	@Published public private(set) var didChangePassword: Bool = false
 	@Published public private(set) var didDeleteAccount: Bool = false
 	@Published public private(set) var authSessionState: AuthSessionState
 
@@ -33,6 +38,21 @@ public final class UserSettingsViewModel: ObservableObject {
 
 	public var showsCloudAccountControls: Bool {
 		isAuthenticated
+	}
+
+	public var newPasswordRequirements: PasswordRequirementStatus {
+		AuthValidation.evaluatePasswordRequirements(newPasswordDraft)
+	}
+
+	public var doNewPasswordsMatch: Bool {
+		!newPasswordDraft.isEmpty && newPasswordDraft == confirmNewPasswordDraft
+	}
+
+	public var canSubmitPasswordChange: Bool {
+		!isSaving
+			&& !currentPasswordDraft.isEmpty
+			&& !newPasswordDraft.isEmpty
+			&& !confirmNewPasswordDraft.isEmpty
 	}
 
 	public var activeAccountEmail: String {
@@ -147,6 +167,25 @@ public final class UserSettingsViewModel: ObservableObject {
 		}
 	}
 
+	public func preparePasswordResetSheet() {
+		clearPasswordChangeDrafts()
+		didChangePassword = false
+		dismissFeedback()
+	}
+
+	public func confirmPasswordChange() async {
+		guard requireAuthenticatedSession(), !isSaving, let authService else { return }
+		isSaving = true
+		defer { isSaving = false }
+
+		do {
+			try await performPasswordChange(using: authService)
+		} catch {
+			didChangePassword = false
+			recordFailure(error)
+		}
+	}
+
 	public func sendPasswordReset() async {
 		guard requireAuthenticatedSession(), !isSaving, let authService else { return }
 		isSaving = true
@@ -170,6 +209,8 @@ public final class UserSettingsViewModel: ObservableObject {
 		do {
 			try await trustRevoker?.revokeCloudTrustSession()
 			try await authService.signOut()
+			clearPasswordChangeDrafts()
+			didChangePassword = false
 			deleteReauthPasswordDraft = ""
 			errorMessage = nil
 			statusMessage = UserSettingsDisplayCopy.signedOutMessage
@@ -209,6 +250,37 @@ public final class UserSettingsViewModel: ObservableObject {
 	public func dismissFeedback() {
 		statusMessage = nil
 		errorMessage = nil
+	}
+
+	private func performPasswordChange(using authService: any AuthAuthenticating) async throws {
+		let validCurrentPassword = try AuthValidation.validateAuthPassword(
+			currentPasswordDraft,
+			enforceMinimumLength: false
+		).get()
+		let validNewPassword = try AuthValidation.validateAuthPassword(
+			newPasswordDraft,
+			enforceMinimumLength: true
+		).get()
+		try AuthValidation.validatePasswordConfirmation(
+			password: validNewPassword,
+			confirmation: confirmNewPasswordDraft
+		).get()
+
+		try await authService.changePassword(
+			currentPassword: validCurrentPassword,
+			newPassword: validNewPassword
+		)
+
+		clearPasswordChangeDrafts()
+		didChangePassword = true
+		errorMessage = nil
+		statusMessage = UserSettingsDisplayCopy.passwordUpdatedMessage
+	}
+
+	private func clearPasswordChangeDrafts() {
+		currentPasswordDraft = ""
+		newPasswordDraft = ""
+		confirmNewPasswordDraft = ""
 	}
 
 	private func performCloudAccountDeletion(
