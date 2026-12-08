@@ -18,6 +18,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies and build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Generate UniFFI Kotlin bindings from Rust Core
+        run: ./scripts/build-android-rust.sh --bindings-only
+
       - name: Set up JDK 25 (Gradle daemon JVM)
         uses: actions/setup-java@v4
         with:
