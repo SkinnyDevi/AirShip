@@ -25,6 +25,7 @@ private func peersMatchingSearch(
 
 	return peers.filter { peer in
 		peer.displayAlias.localizedCaseInsensitiveContains(trimmedQuery)
+			|| peer.deviceName.localizedCaseInsensitiveContains(trimmedQuery)
 			|| peer.id.localizedCaseInsensitiveContains(trimmedQuery)
 	}
 }

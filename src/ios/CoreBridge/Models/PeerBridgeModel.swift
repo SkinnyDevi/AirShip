@@ -6,6 +6,14 @@ public func resolvedPeerAvatarEmoji(_ rawEmoji: String?) -> String {
 	return trimmed.isEmpty ? TransferProtocolConstants.defaultAvatarEmoji : trimmed
 }
 
+public func formattedPeerSubtitle(for peer: PeerBridgeModel) -> String {
+	let trimmedDeviceName = resolvedPeerDeviceName(peer.deviceName)
+	guard !trimmedDeviceName.isEmpty else {
+		return peer.id
+	}
+	return "\(trimmedDeviceName) · \(peer.id)"
+}
+
 public struct PeerBridgeModel: Identifiable, Equatable, Sendable {
 	public let id: String
 	public let displayAlias: String

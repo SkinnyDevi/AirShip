@@ -43,6 +43,20 @@ public func radarPeerDisplayLabel(for peer: PeerBridgeModel) -> String {
 	return isUnresolvedAlias ? PeerRadarCopy.loadingPeerLabel : trimmedAlias
 }
 
+public func radarPeerDeviceLabel(for peer: PeerBridgeModel) -> String? {
+	let trimmedDeviceName = resolvedPeerDeviceName(peer.deviceName)
+	guard !trimmedDeviceName.isEmpty else {
+		return nil
+	}
+
+	let primaryLabel = radarPeerDisplayLabel(for: peer)
+	guard trimmedDeviceName.caseInsensitiveCompare(primaryLabel) != .orderedSame else {
+		return nil
+	}
+
+	return trimmedDeviceName
+}
+
 private func radialOffset(angleRadians: Double, radius: CGFloat) -> OrbitalPeerOffset {
 	OrbitalPeerOffset(
 		horizontal: CGFloat(cos(angleRadians)) * radius,
@@ -227,10 +241,22 @@ private struct OrbitalPeerNodeView: View {
 				.font(.caption2.weight(.medium))
 				.foregroundStyle(AirShipTheme.textPrimary)
 				.lineLimit(1)
+			if let deviceLabel = radarPeerDeviceLabel(for: peer) {
+				Text(deviceLabel)
+					.font(.system(size: 10, weight: .regular))
+					.foregroundStyle(AirShipTheme.textSecondary)
+					.lineLimit(1)
+			}
 		}
 		.frame(maxWidth: PeerRadarMetrics.peerNodeMaxWidth)
 		.padding(.horizontal, 8)
 		.padding(.vertical, 6)
+		.overlay {
+			if peer.isOwnAccountDevice {
+				RoundedRectangle(cornerRadius: PeerRadarMetrics.peerNodeCornerRadius)
+					.stroke(AirShipTheme.accentCyan.opacity(0.45), lineWidth: 1)
+			}
+		}
 	}
 
 	private var peerAvatarBadge: some View {
@@ -243,11 +269,31 @@ private struct OrbitalPeerNodeView: View {
 						.offset(x: 3, y: -2)
 				}
 			}
+			.overlay(alignment: .topLeading) {
+				if peer.isOwnAccountDevice {
+					Image(systemName: "iphone")
+						.font(.system(size: PeerRadarMetrics.trustedBadgeSize))
+						.foregroundStyle(AirShipTheme.accentCyan)
+						.offset(x: -3, y: -2)
+				}
+			}
 	}
 
 	private var peerAccessibilityLabel: String {
-		let resolvedLabel = radarPeerDisplayLabel(for: peer)
-		return peer.isTrusted ? "\(resolvedLabel), trusted" : resolvedLabel
+		var parts = [radarPeerDisplayLabel(for: peer)]
+		if let deviceLabel = radarPeerDeviceLabel(for: peer) {
+			parts.append(deviceLabel)
+		}
+
+		if peer.isOwnAccountDevice {
+			parts.append("my device")
+		}
+
+		if peer.isTrusted {
+			parts.append("trusted")
+		}
+
+		return parts.joined(separator: ", ")
 	}
 }
 

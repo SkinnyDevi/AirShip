@@ -4,6 +4,7 @@ public enum UserAccountDefaults {
 	public static let defaultAvatarEmoji = "😊"
 	public static let minimumUsernameLength = 2
 	public static let maximumUsernameLength = 32
+	public static let maximumDeviceNameUtf8Bytes = 64
 	public static let curatedAvatarEmojis: [String] = [
 		"😊", "🚀", "🛸", "🎈",
 		"🦊", "🐱", "🌟", "🔥",
@@ -16,6 +17,8 @@ public enum UserAccountValidationError: Error, LocalizedError, Equatable, Sendab
 	case emptyUsername
 	case usernameTooShort(minimumLength: Int)
 	case usernameTooLong(maximumLength: Int)
+	case emptyDeviceName
+	case deviceNameTooLong(maximumBytes: Int)
 	case emptyEmail
 	case invalidEmailFormat
 	case invalidAvatarEmoji
@@ -28,6 +31,10 @@ public enum UserAccountValidationError: Error, LocalizedError, Equatable, Sendab
 			return "Username must be at least \(minimumLength) characters."
 		case .usernameTooLong(let maximumLength):
 			return "Username cannot exceed \(maximumLength) characters."
+		case .emptyDeviceName:
+			return "Device name cannot be empty."
+		case .deviceNameTooLong(let maximumBytes):
+			return "Device name cannot exceed \(maximumBytes) bytes."
 		case .emptyEmail:
 			return "Email address cannot be empty."
 		case .invalidEmailFormat:
@@ -65,6 +72,23 @@ public func validateAccountUsername(_ rawUsername: String) -> Result<
 	if trimmed.count > UserAccountDefaults.maximumUsernameLength {
 		return .failure(.usernameTooLong(maximumLength: UserAccountDefaults.maximumUsernameLength))
 	}
+	return .success(trimmed)
+}
+
+public func validateDeviceName(_ rawDeviceName: String) -> Result<
+	String, UserAccountValidationError
+> {
+	let trimmed = rawDeviceName.trimmingCharacters(in: .whitespacesAndNewlines)
+	guard !trimmed.isEmpty else {
+		return .failure(.emptyDeviceName)
+	}
+
+	guard trimmed.utf8.count <= UserAccountDefaults.maximumDeviceNameUtf8Bytes else {
+		return .failure(
+			.deviceNameTooLong(maximumBytes: UserAccountDefaults.maximumDeviceNameUtf8Bytes)
+		)
+	}
+
 	return .success(trimmed)
 }
 

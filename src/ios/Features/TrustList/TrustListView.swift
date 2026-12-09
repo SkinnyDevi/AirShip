@@ -83,7 +83,7 @@ public struct TrustListView: View {
 		HStack {
 			Image(systemName: "magnifyingglass")
 				.foregroundStyle(AirShipTheme.textSecondary)
-			TextField("Search by USER_NAME_ID", text: $viewModel.searchQuery)
+			TextField("Search by name, device, or ID", text: $viewModel.searchQuery)
 				.foregroundStyle(AirShipTheme.textPrimary)
 		}
 		.padding(10)
@@ -146,7 +146,7 @@ public struct TrustListView: View {
 				Text(peer.displayAlias)
 					.font(.headline)
 					.foregroundStyle(AirShipTheme.textPrimary)
-				Text(peer.id)
+				Text(formattedPeerSubtitle(for: peer))
 					.font(.caption)
 					.foregroundStyle(AirShipTheme.textSecondary)
 			}

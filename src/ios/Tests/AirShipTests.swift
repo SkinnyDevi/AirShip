@@ -467,6 +467,35 @@ final class AirShipViewModelTests: XCTestCase {
 		XCTAssertEqual(resolvedPeerAvatarEmoji(nil), TransferProtocolConstants.defaultAvatarEmoji)
 		XCTAssertEqual(resolvedPeerAvatarEmoji("   "), TransferProtocolConstants.defaultAvatarEmoji)
 		XCTAssertEqual(resolvedPeerAvatarEmoji(" 🦊 "), "🦊")
+
+		let peerWithDeviceName = PeerBridgeModel(
+			id: "USER_A1B2C3D4",
+			displayAlias: "Felix",
+			fingerprintHex: "",
+			isTrusted: false,
+			deviceName: "  Felix's iPhone  "
+		)
+		XCTAssertEqual(radarPeerDeviceLabel(for: peerWithDeviceName), "Felix's iPhone")
+		XCTAssertEqual(formattedPeerSubtitle(for: peerWithDeviceName), "Felix's iPhone · USER_A1B2C3D4")
+
+		let peerWithDuplicateDeviceName = PeerBridgeModel(
+			id: "USER_A1B2C3D4",
+			displayAlias: "iPhone",
+			fingerprintHex: "",
+			isTrusted: false,
+			deviceName: "iphone"
+		)
+		XCTAssertNil(radarPeerDeviceLabel(for: peerWithDuplicateDeviceName))
+
+		let peerWithoutDeviceName = PeerBridgeModel(
+			id: "USER_A1B2C3D4",
+			displayAlias: "Felix",
+			fingerprintHex: "",
+			isTrusted: false,
+			deviceName: ""
+		)
+		XCTAssertNil(radarPeerDeviceLabel(for: peerWithoutDeviceName))
+		XCTAssertEqual(formattedPeerSubtitle(for: peerWithoutDeviceName), "USER_A1B2C3D4")
 	}
 
 	func testReceiveViewModelObservesNearbyPeersAndRefreshes() async throws {
@@ -529,6 +558,42 @@ final class AirShipViewModelTests: XCTestCase {
 
 		viewModel.searchQuery = "NonExistent"
 		XCTAssertEqual(viewModel.filteredPeers.count, 0)
+	}
+
+	func testTrustListSearchMatchesDeviceName() async throws {
+		let authenticatedProvider = InMemoryAuthSessionProvider(
+			initialSession: .signedIn(AuthenticatedAccount(uid: "test-uid", email: "test@example.com"))
+		)
+		let bridge = MockCoreBridge()
+		try await bridge.addPeer(
+			identifier: "USER_FELIX_1",
+			alias: "Felix",
+			fingerprintHex: String(repeating: "1", count: 64),
+			isTrusted: true,
+			avatarEmoji: "🦊",
+			deviceName: "Felix's MacBook Pro"
+		)
+		try await bridge.addPeer(
+			identifier: "USER_FELIX_2",
+			alias: "Felix",
+			fingerprintHex: String(repeating: "2", count: 64),
+			isTrusted: true,
+			avatarEmoji: "🦊",
+			deviceName: "Felix's iPhone"
+		)
+
+		let viewModel = TrustListViewModel(
+			coreBridge: bridge,
+			authSessionProvider: authenticatedProvider
+		)
+		await viewModel.loadPeers()
+		XCTAssertEqual(viewModel.filteredPeers.count, 2)
+
+		viewModel.searchQuery = "MacBook"
+		XCTAssertEqual(viewModel.filteredPeers.map(\.id), ["USER_FELIX_1"])
+
+		viewModel.searchQuery = "iPhone"
+		XCTAssertEqual(viewModel.filteredPeers.map(\.id), ["USER_FELIX_2"])
 	}
 
 	func testAddingTrustedOfflinePeerExcludesItFromSendableAndReceiveRadarPeers() async throws {

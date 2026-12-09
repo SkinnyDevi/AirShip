@@ -103,17 +103,21 @@ private final class FakeLocalIdentitySynchronizer: LocalIdentitySynchronizing, @
 	private let lock = NSLock()
 	private var deviceAlias: String
 	private var avatarEmoji: String
+	private var deviceName: String
 	private var syncedAliases: [String] = []
 	private var syncedEmojis: [String] = []
+	private var syncedDeviceNames: [String] = []
 	private var resetIdentityCallCount = 0
 	private var configuredSyncError: Error?
 
 	init(
 		initialAlias: String = UserSettingsTestFixtures.defaultUsername,
-		initialEmoji: String = UserAccountDefaults.defaultAvatarEmoji
+		initialEmoji: String = UserAccountDefaults.defaultAvatarEmoji,
+		initialDeviceName: String = "iPhone"
 	) {
 		self.deviceAlias = initialAlias
 		self.avatarEmoji = initialEmoji
+		self.deviceName = initialDeviceName
 	}
 
 	func currentDeviceAlias() -> String {
@@ -122,6 +126,10 @@ private final class FakeLocalIdentitySynchronizer: LocalIdentitySynchronizing, @
 
 	func currentAvatarEmoji() -> String {
 		lock.withLock { avatarEmoji }
+	}
+
+	func currentDeviceName() -> String {
+		lock.withLock { deviceName }
 	}
 
 	func syncDeviceAlias(_ updatedAlias: String) async throws {
@@ -146,6 +154,17 @@ private final class FakeLocalIdentitySynchronizer: LocalIdentitySynchronizing, @
 		}
 	}
 
+	func syncDeviceName(_ updatedDeviceName: String) async throws {
+		let pendingError = lock.withLock { configuredSyncError }
+		if let pendingError {
+			throw pendingError
+		}
+		lock.withLock {
+			deviceName = updatedDeviceName
+			syncedDeviceNames.append(updatedDeviceName)
+		}
+	}
+
 	func resetDeviceIdentity() async throws {
 		let pendingError = lock.withLock { configuredSyncError }
 		if let pendingError {
@@ -166,6 +185,10 @@ private final class FakeLocalIdentitySynchronizer: LocalIdentitySynchronizing, @
 		lock.withLock { syncedEmojis }
 	}
 
+	func recordedSyncedDeviceNames() -> [String] {
+		lock.withLock { syncedDeviceNames }
+	}
+
 	func recordedResetCallCount() -> Int {
 		lock.withLock { resetIdentityCallCount }
 	}
@@ -174,10 +197,15 @@ private final class FakeLocalIdentitySynchronizer: LocalIdentitySynchronizing, @
 @MainActor
 private final class CallbackInvocationRecorder {
 	private(set) var recordedProfiles: [UserAccountProfile] = []
+	private(set) var recordedDeviceNames: [String] = []
 	private(set) var identityChangeCount = 0
 
 	func recordProfile(_ profile: UserAccountProfile) {
 		recordedProfiles.append(profile)
+	}
+
+	func recordDeviceName(_ deviceName: String) {
+		recordedDeviceNames.append(deviceName)
 	}
 
 	func recordIdentityChange() {
@@ -388,6 +416,9 @@ final class UserSettingsViewModelTests: XCTestCase {
 			onProfileChanged: { updatedProfile in
 				recorder.recordProfile(updatedProfile)
 			},
+			onDeviceNameChanged: { updatedDeviceName in
+				recorder.recordDeviceName(updatedDeviceName)
+			},
 			onIdentityChanged: {
 				recorder.recordIdentityChange()
 			}
@@ -513,6 +544,47 @@ final class UserSettingsViewModelTests: XCTestCase {
 		context.viewModel.dismissFeedback()
 		XCTAssertNil(context.viewModel.statusMessage)
 		XCTAssertNil(context.viewModel.errorMessage)
+	}
+
+	func testSaveDeviceNameUpdatesLocalDeviceWithoutClobberingUsernameAndValidatesInput() async {
+		let context = makeSystemUnderTest()
+		await context.viewModel.loadProfile()
+		XCTAssertEqual(context.viewModel.deviceName, "iPhone")
+		XCTAssertEqual(context.viewModel.deviceNameDraft, "iPhone")
+
+		context.viewModel.deviceNameDraft = "   "
+		await context.viewModel.saveDeviceName()
+		XCTAssertEqual(
+			context.viewModel.errorMessage,
+			UserAccountValidationError.emptyDeviceName.errorDescription
+		)
+		XCTAssertEqual(context.viewModel.deviceName, "iPhone")
+
+		context.viewModel.deviceNameDraft = String(repeating: "a", count: 65)
+		await context.viewModel.saveDeviceName()
+		XCTAssertEqual(
+			context.viewModel.errorMessage,
+			UserAccountValidationError.deviceNameTooLong(maximumBytes: 64).errorDescription
+		)
+
+		context.viewModel.deviceNameDraft = "  Felix's iPhone 16  "
+		await context.viewModel.saveDeviceName()
+		XCTAssertNil(context.viewModel.errorMessage)
+		XCTAssertEqual(
+			context.viewModel.statusMessage,
+			UserSettingsDisplayCopy.deviceNameUpdatedMessage
+		)
+		XCTAssertEqual(context.viewModel.deviceName, "Felix's iPhone 16")
+		XCTAssertEqual(context.viewModel.deviceNameDraft, "Felix's iPhone 16")
+		XCTAssertEqual(context.synchronizer.recordedSyncedDeviceNames(), ["Felix's iPhone 16"])
+		XCTAssertEqual(context.recorder.recordedDeviceNames, ["Felix's iPhone 16"])
+		XCTAssertEqual(context.recorder.identityChangeCount, 1)
+
+		// Updating account username must not overwrite the physical deviceName.
+		context.viewModel.usernameDraft = UserSettingsTestFixtures.updatedUsername
+		await context.viewModel.saveUsername()
+		XCTAssertEqual(context.viewModel.profile.username, UserSettingsTestFixtures.updatedUsername)
+		XCTAssertEqual(context.viewModel.deviceName, "Felix's iPhone 16")
 	}
 }
 

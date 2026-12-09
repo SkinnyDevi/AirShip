@@ -252,10 +252,20 @@ public struct NearbyPeerSelectorView: View {
 			PeerEmojiAvatarView(emoji: peer.avatarEmoji, diameter: 36)
 
 			VStack(alignment: .leading, spacing: 2) {
-				Text(peer.displayAlias)
-					.font(.headline)
-					.foregroundStyle(AirShipTheme.textPrimary)
-				Text(peer.id)
+				HStack(spacing: 6) {
+					Text(peer.displayAlias)
+						.font(.headline)
+						.foregroundStyle(AirShipTheme.textPrimary)
+					if peer.isOwnAccountDevice {
+						Text("My Device")
+							.font(.caption2.weight(.semibold))
+							.foregroundStyle(AirShipTheme.accentCyan)
+							.padding(.horizontal, 6)
+							.padding(.vertical, 2)
+							.glassEffect(.regular, in: .capsule)
+					}
+				}
+				Text(formattedPeerSubtitle(for: peer))
 					.font(.caption)
 					.foregroundStyle(AirShipTheme.textSecondary)
 			}

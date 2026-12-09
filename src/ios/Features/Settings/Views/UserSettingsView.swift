@@ -48,6 +48,7 @@ public struct UserSettingsView: View {
 				avatarHeaderCard
 				feedbackBannerIfPresent
 				usernameCard
+				deviceNameCard
 				accountManagementSection
 			}
 			.padding()
@@ -119,6 +120,29 @@ public struct UserSettingsView: View {
 
 			primaryActionButton(title: viewModel.aliasSaveButtonTitle) {
 				Task { await viewModel.saveUsername() }
+			}
+		}
+		.padding()
+		.glassEffect(.regular, in: .rect(cornerRadius: AirShipTheme.cardCornerRadius))
+	}
+
+	private var deviceNameCard: some View {
+		VStack(alignment: .leading, spacing: 10) {
+			Text(UserSettingsDisplayCopy.deviceNameSectionTitle)
+				.font(.subheadline.weight(.semibold))
+				.foregroundStyle(AirShipTheme.accentCyan)
+
+			TextField("e.g. Felix's iPhone", text: $viewModel.deviceNameDraft)
+				.foregroundStyle(AirShipTheme.textPrimary)
+				.padding(12)
+				.glassEffect(.regular, in: .rect(cornerRadius: 12))
+
+			Text(UserSettingsDisplayCopy.deviceNameFootnote)
+				.font(.caption2)
+				.foregroundStyle(AirShipTheme.textSecondary)
+
+			primaryActionButton(title: UserSettingsDisplayCopy.deviceNameSaveButtonTitle) {
+				Task { await viewModel.saveDeviceName() }
 			}
 		}
 		.padding()

@@ -6,6 +6,11 @@ public enum UserSettingsDisplayCopy {
 	public static let signedInAliasSectionTitle = "Username"
 	public static let guestAliasSaveButtonTitle = "Save Device Alias"
 	public static let signedInAliasSaveButtonTitle = "Save Username"
+	public static let deviceNameSectionTitle = "Device Name"
+	public static let deviceNameSaveButtonTitle = "Save Device Name"
+	public static let deviceNameUpdatedMessage = "Device name updated"
+	public static let deviceNameFootnote =
+		"Identifies this physical device on LAN (e.g., Felix's iPhone)."
 	public static let guestModeFootnote =
 		"Offline mode: your device alias and avatar emoji are stored locally for LAN discovery. Sign in to sync your profile and Trust List."
 	public static let signedInModeFootnote =
@@ -21,6 +26,8 @@ public enum UserSettingsDisplayCopy {
 public final class UserSettingsViewModel: ObservableObject {
 	@Published public private(set) var profile: UserAccountProfile
 	@Published public var usernameDraft: String
+	@Published public private(set) var deviceName: String
+	@Published public var deviceNameDraft: String
 	@Published public var currentPasswordDraft: String = ""
 	@Published public var newPasswordDraft: String = ""
 	@Published public var confirmNewPasswordDraft: String = ""
@@ -87,6 +94,7 @@ public final class UserSettingsViewModel: ObservableObject {
 	private let authService: (any AuthAuthenticating)?
 	private let trustRevoker: (any CloudTrustRevoking)?
 	private let onProfileChanged: @MainActor (UserAccountProfile) -> Void
+	private let onDeviceNameChanged: @MainActor (String) -> Void
 	private let onIdentityChanged: @MainActor () -> Void
 
 	public init(
@@ -97,6 +105,7 @@ public final class UserSettingsViewModel: ObservableObject {
 		authService: (any AuthAuthenticating)? = nil,
 		trustRevoker: (any CloudTrustRevoking)? = nil,
 		onProfileChanged: @escaping @MainActor (UserAccountProfile) -> Void = { _ in },
+		onDeviceNameChanged: @escaping @MainActor (String) -> Void = { _ in },
 		onIdentityChanged: @escaping @MainActor () -> Void = {}
 	) {
 		let initialProfile = UserAccountProfile(
@@ -104,15 +113,19 @@ public final class UserSettingsViewModel: ObservableObject {
 			email: "",
 			avatarEmoji: identitySynchronizer.currentAvatarEmoji()
 		)
+		let initialDeviceName = identitySynchronizer.currentDeviceName()
 		self.accountStore = accountStore
 		self.identitySynchronizer = identitySynchronizer
 		self.authSessionProvider = authSessionProvider
 		self.authService = authService ?? (authSessionProvider as? any AuthAuthenticating)
 		self.trustRevoker = trustRevoker
 		self.onProfileChanged = onProfileChanged
+		self.onDeviceNameChanged = onDeviceNameChanged
 		self.onIdentityChanged = onIdentityChanged
 		self.profile = initialProfile
 		self.usernameDraft = initialProfile.username
+		self.deviceName = initialDeviceName
+		self.deviceNameDraft = initialDeviceName
 		self.authSessionState = authSessionProvider.currentSession()
 	}
 
@@ -162,6 +175,25 @@ public final class UserSettingsViewModel: ObservableObject {
 			let updatedProfile = try await accountStore.updateAvatarEmoji(validatedEmoji)
 			try await identitySynchronizer.syncAvatarEmoji(updatedProfile.avatarEmoji)
 			applySuccess(profile: updatedProfile, message: "Profile emoji updated")
+		} catch {
+			recordFailure(error)
+		}
+	}
+
+	public func saveDeviceName() async {
+		guard !isSaving else { return }
+		isSaving = true
+		defer { isSaving = false }
+
+		do {
+			let validatedName = try validateDeviceName(deviceNameDraft).get()
+			try await identitySynchronizer.syncDeviceName(validatedName)
+			deviceName = identitySynchronizer.currentDeviceName()
+			deviceNameDraft = deviceName
+			statusMessage = UserSettingsDisplayCopy.deviceNameUpdatedMessage
+			errorMessage = nil
+			onDeviceNameChanged(deviceName)
+			onIdentityChanged()
 		} catch {
 			recordFailure(error)
 		}
@@ -308,6 +340,8 @@ public final class UserSettingsViewModel: ObservableObject {
 	private func finalizeDeletedIdentity(message: String) async throws {
 		try await identitySynchronizer.resetDeviceIdentity()
 		let resetProfile = try await accountStore.fetchCurrentProfile()
+		deviceName = identitySynchronizer.currentDeviceName()
+		deviceNameDraft = deviceName
 
 		didDeleteAccount = true
 		applySuccess(profile: resetProfile, message: message)
