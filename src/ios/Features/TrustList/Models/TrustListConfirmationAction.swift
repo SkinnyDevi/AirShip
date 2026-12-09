@@ -3,16 +3,13 @@ import Foundation
 public enum TrustListConfirmationAction: Equatable, Sendable {
 	case addUser(identifier: String, alias: String)
 	case toggleTrust(PeerBridgeModel)
-	case removePeer(PeerBridgeModel)
 
 	public var title: String {
 		switch self {
 		case .addUser:
 			return "Add User to Trust List"
 		case .toggleTrust(let peer):
-			return peer.isTrusted ? "Remove Trust?" : "Trust This User?"
-		case .removePeer:
-			return "Remove User?"
+			return peer.isTrusted ? "Remove from Trust List?" : "Add to Trust List?"
 		}
 	}
 
@@ -27,8 +24,6 @@ public enum TrustListConfirmationAction: Equatable, Sendable {
 			}
 			return
 				"Incoming packages from \(peer.displayAlias) (\(peer.id)) will be downloaded automatically."
-		case .removePeer(let peer):
-			return "Remove \(peer.displayAlias) (\(peer.id)) from your trust list?"
 		}
 	}
 
@@ -38,8 +33,6 @@ public enum TrustListConfirmationAction: Equatable, Sendable {
 			return "Add User"
 		case .toggleTrust(let peer):
 			return peer.isTrusted ? "Remove Trust" : "Trust"
-		case .removePeer:
-			return "Remove"
 		}
 	}
 
@@ -49,8 +42,6 @@ public enum TrustListConfirmationAction: Equatable, Sendable {
 			return false
 		case .toggleTrust(let peer):
 			return peer.isTrusted
-		case .removePeer:
-			return true
 		}
 	}
 }

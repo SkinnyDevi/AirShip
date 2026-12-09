@@ -63,11 +63,6 @@ final class TrustListAuthGateTests: XCTestCase {
 		let peersAfterToggle = try await bridge.listPeers()
 		XCTAssertEqual(peersAfterToggle.first?.isTrusted, false)
 		XCTAssertEqual(viewModel.errorMessage, AuthError.authenticationRequired.errorDescription)
-
-		await viewModel.removePeer(peer: existingPeer)
-		let peersAfterRemove = try await bridge.listPeers()
-		XCTAssertEqual(peersAfterRemove.count, 1)
-		XCTAssertEqual(viewModel.errorMessage, AuthError.authenticationRequired.errorDescription)
 	}
 
 	func testTrustListSessionTransitionUnlocksOnSignInAndClearsOnSignOut() async throws {
@@ -244,8 +239,14 @@ final class TrustListAuthGateTests: XCTestCase {
 		XCTAssertTrue(viewModel.nearbyPeerIds.isEmpty)
 	}
 
-	func testTrustListConfirmationDialogsForAddTrustAndRemove() async throws {
-		let bridge = MockCoreBridge()
+	func testTrustListConfirmationDialogsForAddAndRemoveTrust() async throws {
+		let nearbyPeer = PeerBridgeModel(
+			id: "USER_NEARBY",
+			displayAlias: "Nearby Carol",
+			fingerprintHex: String(repeating: "c", count: 64),
+			isTrusted: false
+		)
+		let bridge = MockCoreBridge(initialPeers: [nearbyPeer])
 		let account = AuthenticatedAccount(
 			uid: "uid-1", email: "alice@example.com", displayName: "Alice")
 		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedOut)
@@ -272,45 +273,42 @@ final class TrustListAuthGateTests: XCTestCase {
 
 		viewModel.cancelPendingConfirmation()
 		XCTAssertNil(viewModel.pendingConfirmation)
-		XCTAssertTrue(viewModel.peers.isEmpty)
+		XCTAssertEqual(viewModel.peers.map(\.id), ["USER_NEARBY"])
 
 		viewModel.requestAddUserConfirmation()
 		await viewModel.confirmPendingAction()
 		XCTAssertNil(viewModel.pendingConfirmation)
-		XCTAssertEqual(viewModel.peers.count, 1)
-		let addedPeer = try XCTUnwrap(viewModel.peers.first)
-		XCTAssertFalse(addedPeer.isTrusted)
+		let addedOfflinePeer = try XCTUnwrap(
+			viewModel.peers.first(where: { $0.id == "USER_NEW_1" })
+		)
+		XCTAssertTrue(addedOfflinePeer.isTrusted)
 
-		viewModel.requestToggleTrustConfirmation(for: addedPeer)
-		XCTAssertEqual(viewModel.pendingConfirmation, .toggleTrust(addedPeer))
+		viewModel.requestToggleTrustConfirmation(for: nearbyPeer)
+		XCTAssertEqual(viewModel.pendingConfirmation, .toggleTrust(nearbyPeer))
 		XCTAssertEqual(viewModel.pendingConfirmation?.confirmButtonTitle, "Trust")
 		XCTAssertEqual(viewModel.pendingConfirmation?.isDestructive, false)
 		await viewModel.confirmPendingAction()
-		let trustedPeer = try XCTUnwrap(viewModel.peers.first)
-		XCTAssertTrue(trustedPeer.isTrusted)
+		let trustedNearbyPeer = try XCTUnwrap(
+			viewModel.peers.first(where: { $0.id == "USER_NEARBY" })
+		)
+		XCTAssertTrue(trustedNearbyPeer.isTrusted)
 
-		viewModel.requestToggleTrustConfirmation(for: trustedPeer)
+		viewModel.requestToggleTrustConfirmation(for: trustedNearbyPeer)
 		XCTAssertEqual(viewModel.pendingConfirmation?.confirmButtonTitle, "Remove Trust")
 		XCTAssertEqual(viewModel.pendingConfirmation?.isDestructive, true)
-		viewModel.cancelPendingConfirmation()
-		XCTAssertEqual(viewModel.peers.first?.isTrusted, true)
+		await viewModel.confirmPendingAction()
+		let untrustedNearbyPeer = try XCTUnwrap(
+			viewModel.peers.first(where: { $0.id == "USER_NEARBY" })
+		)
+		XCTAssertFalse(untrustedNearbyPeer.isTrusted)
 
-		viewModel.requestRemovePeerConfirmation(for: trustedPeer)
-		XCTAssertEqual(viewModel.pendingConfirmation, .removePeer(trustedPeer))
-		XCTAssertEqual(viewModel.pendingConfirmation?.confirmButtonTitle, "Remove")
+		viewModel.requestToggleTrustConfirmation(for: addedOfflinePeer)
+		XCTAssertEqual(viewModel.pendingConfirmation?.confirmButtonTitle, "Remove Trust")
 		XCTAssertEqual(viewModel.pendingConfirmation?.isDestructive, true)
 		await viewModel.confirmPendingAction()
-		XCTAssertTrue(viewModel.peers.isEmpty)
+		XCTAssertNil(viewModel.peers.first(where: { $0.id == "USER_NEW_1" }))
 
-		try await bridge.addPeer(
-			identifier: "USER_KEEP",
-			alias: "Keep",
-			fingerprintHex: String(repeating: "d", count: 64),
-			isTrusted: false
-		)
-		await viewModel.loadPeers()
-		let peerToCancel = try XCTUnwrap(viewModel.peers.first)
-		viewModel.requestRemovePeerConfirmation(for: peerToCancel)
+		viewModel.requestToggleTrustConfirmation(for: untrustedNearbyPeer)
 		XCTAssertNotNil(viewModel.pendingConfirmation)
 
 		authProvider.updateSession(.signedOut)

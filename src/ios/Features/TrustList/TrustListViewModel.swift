@@ -141,11 +141,6 @@ public final class TrustListViewModel: ObservableObject {
 		pendingConfirmation = .toggleTrust(peer)
 	}
 
-	public func requestRemovePeerConfirmation(for peer: PeerBridgeModel) {
-		guard requireAuthenticatedSession() else { return }
-		pendingConfirmation = .removePeer(peer)
-	}
-
 	public func cancelPendingConfirmation() {
 		pendingConfirmation = nil
 	}
@@ -163,25 +158,18 @@ public final class TrustListViewModel: ObservableObject {
 			await submitNewUser()
 		case .toggleTrust(let peer):
 			await toggleTrust(for: peer)
-		case .removePeer(let peer):
-			await removePeer(peer: peer)
 		}
 	}
 
 	public func toggleTrust(for peer: PeerBridgeModel) async {
 		guard requireAuthenticatedSession() else { return }
 		do {
-			try await coreBridge.setPeerTrust(peerIdentifier: peer.id, isTrusted: !peer.isTrusted)
-			await loadPeers()
-		} catch {
-			errorMessage = error.localizedDescription
-		}
-	}
+			if peer.isTrusted {
+				_ = try await coreBridge.removePeer(identifier: peer.id)
+			} else {
+				try await coreBridge.setPeerTrust(peerIdentifier: peer.id, isTrusted: true)
+			}
 
-	public func removePeer(peer: PeerBridgeModel) async {
-		guard requireAuthenticatedSession() else { return }
-		do {
-			_ = try await coreBridge.removePeer(identifier: peer.id)
 			await loadPeers()
 		} catch {
 			errorMessage = error.localizedDescription
@@ -197,7 +185,7 @@ public final class TrustListViewModel: ObservableObject {
 		let resolvedAlias = trimmedAlias.isEmpty ? trimmedId : trimmedAlias
 
 		do {
-			try await addUntrustedPeer(identifier: trimmedId, alias: resolvedAlias)
+			try await addTrustedPeer(identifier: trimmedId, alias: resolvedAlias)
 			clearAddDrawerInputs()
 			await loadPeers()
 		} catch {
@@ -205,17 +193,14 @@ public final class TrustListViewModel: ObservableObject {
 		}
 	}
 
-	private func addUntrustedPeer(identifier: String, alias: String) async throws {
+	private func addTrustedPeer(identifier: String, alias: String) async throws {
 		if let directoryEntry = try? await peerDirectoryLookup?.lookupPeer(userNameId: identifier) {
-			let resolvedAlias = alias == identifier ? directoryEntry.displayAlias : alias
-			try await coreBridge.addPeer(
-				identifier: identifier,
-				alias: resolvedAlias,
-				fingerprintHex: directoryEntry.fingerprintHex,
-				isTrusted: false,
-				avatarEmoji: TransferProtocolConstants.defaultAvatarEmoji,
-				deviceName: directoryEntry.deviceName
-			)
+			try await addDirectoryPeer(identifier: identifier, alias: alias, entry: directoryEntry)
+			return
+		}
+
+		if let existingPeer = peers.first(where: { $0.id == identifier }) {
+			try await addExistingPeer(identifier: identifier, alias: alias, existingPeer: existingPeer)
 			return
 		}
 
@@ -223,7 +208,39 @@ public final class TrustListViewModel: ObservableObject {
 			identifier: identifier,
 			alias: alias,
 			fingerprintHex: String(repeating: "0", count: 64),
-			isTrusted: false
+			isTrusted: true
+		)
+	}
+
+	private func addDirectoryPeer(
+		identifier: String,
+		alias: String,
+		entry: PeerDirectoryEntry
+	) async throws {
+		let resolvedAlias = alias == identifier ? entry.displayAlias : alias
+		try await coreBridge.addPeer(
+			identifier: identifier,
+			alias: resolvedAlias,
+			fingerprintHex: entry.fingerprintHex,
+			isTrusted: true,
+			avatarEmoji: TransferProtocolConstants.defaultAvatarEmoji,
+			deviceName: entry.deviceName
+		)
+	}
+
+	private func addExistingPeer(
+		identifier: String,
+		alias: String,
+		existingPeer: PeerBridgeModel
+	) async throws {
+		let resolvedAlias = alias == identifier ? existingPeer.displayAlias : alias
+		try await coreBridge.addPeer(
+			identifier: identifier,
+			alias: resolvedAlias,
+			fingerprintHex: existingPeer.fingerprintHex,
+			isTrusted: true,
+			avatarEmoji: existingPeer.avatarEmoji,
+			deviceName: existingPeer.deviceName
 		)
 	}
 

@@ -633,11 +633,6 @@ final class AirShipViewModelTests: XCTestCase {
 		trustViewModel.newUserAliasInput = "Offline Trusted Bob"
 		await trustViewModel.submitNewUser()
 
-		let offlinePeer = try XCTUnwrap(
-			trustViewModel.peers.first(where: { $0.id == "USER_OFFLINE_TRUSTED" })
-		)
-		await trustViewModel.toggleTrust(for: offlinePeer)
-
 		XCTAssertEqual(
 			trustViewModel.peers.map(\.id),
 			["USER_CONNECTED", "USER_OFFLINE_TRUSTED"]

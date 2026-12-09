@@ -217,11 +217,12 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 	public func removePeer(identifier: String) async throws -> Bool {
 		let removed = lock.withLock {
 			let storedCount = storedPeers.count
-			let discoveredCount = discoveredPeers.count
 			storedPeers.removeAll { $0.id == identifier }
-			discoveredPeers.removeAll { $0.id == identifier }
+			discoveredPeers = discoveredPeers.map { peer in
+				peer.id == identifier ? withTrustFlag(peer, isTrusted: false) : peer
+			}
 
-			return storedPeers.count < storedCount || discoveredPeers.count < discoveredCount
+			return storedPeers.count < storedCount
 		}
 
 		broadcastPeerSnapshot()

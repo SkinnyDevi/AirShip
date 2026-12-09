@@ -157,7 +157,6 @@ public struct TrustListView: View {
 		.listRowBackground(Color.clear)
 	}
 
-	@ViewBuilder
 	private func PeerActionButtons(_ peer: PeerBridgeModel) -> some View {
 		Button {
 			viewModel.requestToggleTrustConfirmation(for: peer)
@@ -165,15 +164,6 @@ public struct TrustListView: View {
 			Image(systemName: peer.isTrusted ? "heart.fill" : "heart")
 				.font(.system(size: 22))
 				.foregroundStyle(peer.isTrusted ? AirShipTheme.accentHeart : AirShipTheme.textSecondary)
-		}
-		.buttonStyle(.plain)
-
-		Button {
-			viewModel.requestRemovePeerConfirmation(for: peer)
-		} label: {
-			Image(systemName: "trash")
-				.font(.system(size: 18))
-				.foregroundStyle(Color.red.opacity(0.8))
 		}
 		.buttonStyle(.plain)
 	}

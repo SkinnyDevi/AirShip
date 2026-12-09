@@ -176,16 +176,16 @@ AirShip uses **Firebase Authentication** (Email/Password) and **Cloud Firestore*
 
 **Authentication Gate & Offline Behavior**
 
-* **Provider & App Config**: Email/Password sign-in is enabled in Firebase Auth (`FirebaseAuth`). On iOS, `FirebaseApp.configure()` runs in `src/ios/AirShipApp.swift` with `GoogleService-Info.plist` and `FirebaseAppCheck` (Debug provider for development/Simulator, App Attest for release).
+* **Provider & App Config**: Email/Password sign-in is enabled in Firebase Auth (`FirebaseAuth`). On iOS, `FirebaseAppCheckConfigurator.configureAppCheckAndFirebase()` runs in `src/ios/AirShipApp.swift` with `GoogleService-Info.plist` and `FirebaseAppCheck` (Debug provider for development/Simulator, App Attest for release).
 * **Gated Capabilities**: Anonymous/signed-out users may still send and receive files over LAN with **manual approval required** on every incoming package. **Adding trusted peers, toggling trust (`isTrusted`), and authorizing automatic downloads are strictly locked behind an authenticated Firebase account.**
-* **Sign-Out & Deletion**: Signing out or deleting an account must revoke active cloud-synced trust/auto-download privileges locally so an unauthenticated session cannot auto-accept incoming packages. Account deletion must re-authenticate the user before removing Firestore data and deleting the Firebase Auth user; email updates must follow Firebase's verification-before-update flow (`sendEmailVerification(beforeUpdatingEmail:)`).
-* **Clean Architecture Boundary**: Keep `AirShipKit` (`src/ios/Package.swift`) protocol-driven (`UserAccountStoring`, `AuthSessionProviding`, trust sync protocols) with no direct Firebase dependency inside unit-tested domain/ViewModel protocols unless explicitly migrated; inject concrete Firebase/Firestore adapters at the app composition root (`AirShipApp.swift`, which currently wires `InMemoryAuthSessionProvider(initialSession: .signedOut)` until live Firebase Auth adapters are connected; Android auth/cloud sync is pending).
+* **Sign-Out & Deletion**: Signing out revokes active cloud-synced trust/auto-download privileges locally and unregisters the current device from `users/{uid}/devices/{userNameId}` and `peerDirectory/{userNameId}` while preserving local `deviceName` and `identity.json`. Account deletion re-authenticates the user, revokes local trust, deletes all `users/{uid}/devices` and corresponding `peerDirectory/{userNameId}` entries before removing `users/{uid}`, and deletes the Firebase Auth user; email updates must follow Firebase's verification-before-update flow (`sendEmailVerification(beforeUpdatingEmail:)`).
+* **Clean Architecture Boundary**: Keep `AirShipKit` (`src/ios/Package.swift`) protocol-driven (`UserAccountStoring`, `AuthSessionProviding`, `DeviceRegistrySyncing`, `PeerDirectoryLookingUp`, `OwnAccountDeviceProviding`, trust sync protocols) with no direct Firebase dependency inside unit-tested domain/ViewModel protocols unless explicitly migrated; inject concrete Firebase/Firestore adapters (`FirebaseAuthAdapter`, `FirestoreUserAccountStore`, `FirestoreDeviceRegistry`) at the app composition root (`AirShipApp.swift`; Android auth/cloud sync is pending).
 
 **Firestore Data Structure**
 
 ```text
 firestore-root/
-├── users/{uid}                              # Private account profile & preferences
+├── users/{uid}                              # Private account profile & preferences (authoritative username & avatarEmoji)
 │   ├── devices/{userNameId}                 # User's registered devices & public fingerprints
 │   └── trustedContacts/{peerIdentifier}     # Subcollection for Trust List peers
 └── peerDirectory/{userNameId}               # Minimal public lookup index for "+" Add User
@@ -194,12 +194,13 @@ firestore-root/
 * **`users/{uid}` (Document — keyed by Firebase Auth `uid`)**:
   * `username` (`string`, 2–32 chars, mirrors `UserAccountProfile.username`)
   * `email` (`string`, normalized lowercase email)
-  * `avatarEmoji` (`string`, single emoji character, default `"😊"`)
+  * `avatarEmoji` (`string`, single emoji character, default `"😊"` — single Firestore source of truth for the account's emoji)
   * `preferredAppearance` (`string`, optional `"system"` / `"light"` / `"dark"`)
   * `createdAt`, `updatedAt` (`timestamp`, `FieldValue.serverTimestamp()`)
 * **`users/{uid}/trustedContacts/{peerIdentifier}` (Subcollection — 1:1 with `PeerBridgeModel`)**:
   * `peerIdentifier` (`string`, target `USER_NAME_ID`, matches document ID)
   * `displayAlias` (`string`)
+  * `deviceName` (`string?`, optional physical device label cached for Trust List UI rendering)
   * `avatarEmoji` (`string`, cached for Trust List UI rendering)
   * `fingerprintHex` (`string`, 64-char SHA-256 hex of peer's Ed25519 public key)
   * `isTrusted` (`boolean`, `true` = solid heart / auto-download enabled, `false` = outlined heart / prompt required)
@@ -207,22 +208,25 @@ firestore-root/
   * `addedAt`, `updatedAt` (`timestamp`)
 * **`users/{uid}/devices/{userNameId}` (Subcollection — per-device cryptographic identity)**:
   * `userNameId` (`string`, e.g. `"USER_A1B2C3D4"`, matches document ID)
-  * `displayAlias` (`string`, device alias broadcast over mDNS/Bonjour)
+  * `deviceName` (`string`, physical device label broadcast over mDNS/Bonjour `dev`, e.g. `"Felix's iPhone 18 Pro Max"`)
+  * `displayAlias` (`string`, account username / device alias broadcast over mDNS/Bonjour `alias`)
   * `fingerprintHex` (`string`, 64-char SHA-256 hex)
   * `publicKeyBase64` (`string`, Ed25519 public key only)
   * `platform` (`string`, `"ios"` or `"android"`)
-  * `updatedAt` (`timestamp`)
+  * `updatedAt` (`timestamp`, `FieldValue.serverTimestamp()`)
+  * *(Does not store `avatarEmoji`; `users/{uid}.avatarEmoji` is the authoritative account emoji.)*
 * **`peerDirectory/{userNameId}` (Top-level exact-ID lookup index)**:
   * `ownerUid` (`string`, Firebase Auth `uid` of the device owner)
   * `userNameId` (`string`, matches document ID)
   * `displayAlias` (`string`)
-  * `avatarEmoji` (`string`)
+  * `deviceName` (`string`, physical device label)
   * `fingerprintHex` (`string`)
-  * `updatedAt` (`timestamp`)
+  * `updatedAt` (`timestamp`, `FieldValue.serverTimestamp()`)
+  * *(Does not store `avatarEmoji`; `users/{uid}.avatarEmoji` is authoritative, and peer emojis refresh locally via Bonjour `emoji` TXT discovery.)*
 
 **Security Rules & Data Exclusion Mandates**
 
-* **Deployed Firestore Rules Contract**:
+* **Deployed Firestore Rules Contract (`firestore.rules`)**:
   * `users/{uid}` and its `trustedContacts` and `devices` subcollections allow `read, write` only when `request.auth != null && request.auth.uid == uid`.
   * `peerDirectory/{userNameId}` allows `get` for signed-in users (`request.auth != null`), explicitly denies `list` (`allow list: if false;` to prevent user enumeration/scraping), allows `create, update` only when `request.resource.data.ownerUid == request.auth.uid`, and allows `delete` only when `resource.data.ownerUid == request.auth.uid`.
 * **Never Store in Firestore**:

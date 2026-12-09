@@ -234,7 +234,7 @@ final class DeviceRegistryTests: XCTestCase {
 		XCTAssertEqual(addedPeer.deviceName, "Bob's iPhone 17 Pro")
 		XCTAssertEqual(addedPeer.avatarEmoji, TransferProtocolConstants.defaultAvatarEmoji)
 		XCTAssertEqual(addedPeer.fingerprintHex, String(repeating: "f", count: 64))
-		XCTAssertFalse(addedPeer.isTrusted)
+		XCTAssertTrue(addedPeer.isTrusted)
 	}
 
 	func testSettingsSignOutAndDeleteInvokeDeviceRegistryCleanupWhileAuthenticated() async throws {
