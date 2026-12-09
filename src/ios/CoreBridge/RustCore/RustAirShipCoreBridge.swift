@@ -714,8 +714,9 @@ public final class RustAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecked 
 				publicKeyBytes: Data()
 			)
 		let seedDeviceName = resolvedPeerDeviceName(defaultDeviceName)
-		if initialIdentity.deviceName.isEmpty,
+		if isGenericFallbackDeviceName(initialIdentity.deviceName),
 			!seedDeviceName.isEmpty,
+			seedDeviceName != initialIdentity.deviceName,
 			let seededIdentity = try? rustCore.updateLocalDeviceName(seedDeviceName)
 		{
 			initialIdentity = seededIdentity

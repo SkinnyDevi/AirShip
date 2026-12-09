@@ -772,4 +772,84 @@ final class RustCoreBridgeIntegrationTests: XCTestCase {
 		XCTAssertEqual(trustedPeers.first?.isTrusted, true)
 		XCTAssertEqual(trustedPeers.first?.deviceName, "Bob's Mac")
 	}
+
+	func testAppleDeviceModelResolverMapsPhysicalAndSimulatorIdentifiers() async throws {
+		XCTAssertEqual(appleDeviceMarketingName(forModelIdentifier: "iPhone17,1"), "iPhone 16 Pro")
+		XCTAssertEqual(appleDeviceMarketingName(forModelIdentifier: "iPhone18,2"), "iPhone 17 Pro Max")
+		XCTAssertEqual(appleDeviceMarketingName(forModelIdentifier: "iPhone19,2"), "iPhone 18 Pro")
+		XCTAssertEqual(appleDeviceMarketingName(forModelIdentifier: "iPhone19,3"), "iPhone 18 Pro Max")
+		XCTAssertEqual(
+			appleDeviceMarketingName(forModelIdentifier: "iPad16,5"), "iPad Pro 13-inch (M4)")
+		XCTAssertNil(appleDeviceMarketingName(forModelIdentifier: "iPhone99,1"))
+
+		// Physical device lookup
+		XCTAssertEqual(
+			resolveAppleDeviceDisplayName(
+				hardwareIdentifier: "iPhone19,3",
+				simulatorModelIdentifier: nil,
+				simulatorDeviceName: nil,
+				fallbackModel: "iPhone"
+			),
+			"iPhone 18 Pro Max"
+		)
+
+		// Simulator uses SIMULATOR_MODEL_IDENTIFIER first, then SIMULATOR_DEVICE_NAME for newer sims
+		XCTAssertEqual(
+			resolveAppleDeviceDisplayName(
+				hardwareIdentifier: "arm64",
+				simulatorModelIdentifier: "iPhone19,2",
+				simulatorDeviceName: "Custom Sim",
+				fallbackModel: "iPhone"
+			),
+			"iPhone 18 Pro"
+		)
+		XCTAssertEqual(
+			resolveAppleDeviceDisplayName(
+				hardwareIdentifier: "arm64",
+				simulatorModelIdentifier: "iPhone99,1",
+				simulatorDeviceName: "iPhone 20 Ultra",
+				fallbackModel: "iPhone"
+			),
+			"iPhone 20 Ultra"
+		)
+
+		// Generic fallback "iPhone" upgrades when a detailed device name is resolved, without clobbering custom names
+		let storageURL = try makeTempDirectoryURL(label: "upgrade_devname_storage")
+		let downloadsURL = try makeTempDirectoryURL(label: "upgrade_devname_downloads")
+		let initialBridge = try RustAirShipCoreBridge(
+			storageDirectoryURL: storageURL,
+			downloadsDirectoryURL: downloadsURL,
+			defaultAlias: "Felix",
+			defaultDeviceName: "iPhone",
+			portAdvertiser: RecordingPortAdvertiser(),
+			browser: LoopbackPeerBrowser(),
+			backgroundAssertion: NoopBackgroundAssertion(),
+			bindHost: "127.0.0.1"
+		)
+		XCTAssertEqual(initialBridge.getLocalDeviceName(), "iPhone")
+
+		let upgradedBridge = try RustAirShipCoreBridge(
+			storageDirectoryURL: storageURL,
+			downloadsDirectoryURL: downloadsURL,
+			defaultAlias: "Felix",
+			defaultDeviceName: "iPhone 18 Pro Max",
+			portAdvertiser: RecordingPortAdvertiser(),
+			browser: LoopbackPeerBrowser(),
+			backgroundAssertion: NoopBackgroundAssertion(),
+			bindHost: "127.0.0.1"
+		)
+		XCTAssertEqual(upgradedBridge.getLocalDeviceName(), "iPhone 18 Pro Max")
+
+		let customPreservedBridge = try RustAirShipCoreBridge(
+			storageDirectoryURL: storageURL,
+			downloadsDirectoryURL: downloadsURL,
+			defaultAlias: "Felix",
+			defaultDeviceName: "ShouldNotOverwriteSpecificModel",
+			portAdvertiser: RecordingPortAdvertiser(),
+			browser: LoopbackPeerBrowser(),
+			backgroundAssertion: NoopBackgroundAssertion(),
+			bindHost: "127.0.0.1"
+		)
+		XCTAssertEqual(customPreservedBridge.getLocalDeviceName(), "iPhone 18 Pro Max")
+	}
 }

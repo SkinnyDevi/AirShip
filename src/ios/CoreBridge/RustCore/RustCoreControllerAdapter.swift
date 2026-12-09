@@ -66,9 +66,13 @@ public func defaultRustDeviceAlias() -> String {
 
 public func defaultRustDeviceName() -> String {
 	#if canImport(UIKit)
-		let rawModel = resolveCurrentDeviceModel()
-		let trimmedModel = rawModel.trimmingCharacters(in: .whitespacesAndNewlines)
-		return trimmedModel.isEmpty ? "iPhone" : trimmedModel
+		let environment = ProcessInfo.processInfo.environment
+		return resolveAppleDeviceDisplayName(
+			hardwareIdentifier: currentHardwareMachineIdentifier(),
+			simulatorModelIdentifier: environment["SIMULATOR_MODEL_IDENTIFIER"],
+			simulatorDeviceName: environment["SIMULATOR_DEVICE_NAME"],
+			fallbackModel: resolveCurrentDeviceModel()
+		)
 	#else
 		let hostName = Host.current().localizedName ?? "Mac"
 		let trimmedHost = hostName.trimmingCharacters(in: .whitespacesAndNewlines)
