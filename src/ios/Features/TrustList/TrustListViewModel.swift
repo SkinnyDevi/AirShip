@@ -75,6 +75,10 @@ public final class TrustListViewModel: ObservableObject {
 		return peersMatchingSearch(categoryPeers, query: searchQuery)
 	}
 
+	public func isNearbyPeer(_ peer: PeerBridgeModel) -> Bool {
+		nearbyPeerIds.contains(peer.id)
+	}
+
 	public func startObservingAuthSession() async {
 		for await session in authSessionProvider.observeSession() {
 			await applySessionState(session)

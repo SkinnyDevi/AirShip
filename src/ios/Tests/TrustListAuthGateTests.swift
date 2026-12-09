@@ -212,6 +212,11 @@ final class TrustListAuthGateTests: XCTestCase {
 
 		await viewModel.loadPeers()
 		XCTAssertEqual(viewModel.selectedFilter, .all)
+		XCTAssertTrue(viewModel.isNearbyPeer(nearbyUntrusted))
+		let offlineTrustedPeer = try XCTUnwrap(
+			viewModel.peers.first(where: { $0.id == "USER_OFFLINE_TRUSTED" })
+		)
+		XCTAssertFalse(viewModel.isNearbyPeer(offlineTrustedPeer))
 		XCTAssertEqual(
 			Set(viewModel.filteredPeers.map(\.id)),
 			["USER_NEARBY_1", "USER_OFFLINE_TRUSTED", "USER_OFFLINE_UNTRUSTED"]
@@ -339,6 +344,14 @@ final class TrustListAuthGateTests: XCTestCase {
 
 		XCTAssertNil(viewModel.pendingConfirmation)
 		XCTAssertEqual(viewModel.peers.first?.isTrusted, true)
+	}
+
+	func testCompactNearbyBadgeThresholdMatchesNarrowAndAccessibilityLayouts() {
+		XCTAssertFalse(shouldUseCompactNearbyBadge(containerWidth: 0, isAccessibilitySize: false))
+		XCTAssertTrue(shouldUseCompactNearbyBadge(containerWidth: 343, isAccessibilitySize: false))
+		XCTAssertFalse(shouldUseCompactNearbyBadge(containerWidth: 358, isAccessibilitySize: false))
+		XCTAssertFalse(shouldUseCompactNearbyBadge(containerWidth: 398, isAccessibilitySize: false))
+		XCTAssertTrue(shouldUseCompactNearbyBadge(containerWidth: 398, isAccessibilitySize: true))
 	}
 }
 

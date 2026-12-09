@@ -1,7 +1,35 @@
 import SwiftUI
 
+private enum TrustListRowMetrics {
+	static let rowSpacing: CGFloat = 12
+	static let avatarDiameter: CGFloat = 36
+	static let trailingSpacing: CGFloat = 10
+	static let pillIconSpacing: CGFloat = 4
+	static let pillHorizontalPadding: CGFloat = 8
+	static let compactPillHorizontalPadding: CGFloat = 7
+	static let pillVerticalPadding: CGFloat = 4
+	static let compactNearbyContainerWidthThreshold: CGFloat = 350
+}
+
+func shouldUseCompactNearbyBadge(
+	containerWidth: CGFloat,
+	isAccessibilitySize: Bool
+) -> Bool {
+	if isAccessibilitySize {
+		return true
+	}
+	
+	guard containerWidth > 0 else {
+		return false
+	}
+	
+	return containerWidth < TrustListRowMetrics.compactNearbyContainerWidthThreshold
+}
+
 public struct TrustListView: View {
 	@ObservedObject public var viewModel: TrustListViewModel
+	@Environment(\.dynamicTypeSize) private var dynamicTypeSize
+	@State private var peerListContainerWidth: CGFloat = 0
 	private let onRequestSignIn: () -> Void
 
 	public init(
@@ -135,35 +163,87 @@ public struct TrustListView: View {
 			.listStyle(.plain)
 			.scrollContentBackground(.hidden)
 			.glassEffect(.regular, in: .rect(cornerRadius: AirShipTheme.cardCornerRadius))
+			.onGeometryChange(for: CGFloat.self) { proxy in
+				proxy.size.width
+			} action: { updatedWidth in
+				peerListContainerWidth = updatedWidth
+			}
 			.padding(.horizontal)
 	}
 
 	private func PeerRow(_ peer: PeerBridgeModel) -> some View {
-		HStack(spacing: 14) {
-			PeerEmojiAvatarView(emoji: peer.avatarEmoji, diameter: 36)
-
-			VStack(alignment: .leading, spacing: 2) {
-				Text(peer.displayAlias)
-					.font(.headline)
-					.foregroundStyle(AirShipTheme.textPrimary)
-				Text(formattedPeerSubtitle(for: peer))
-					.font(.caption)
-					.foregroundStyle(AirShipTheme.textSecondary)
-			}
-
-			Spacer()
+		HStack(spacing: TrustListRowMetrics.rowSpacing) {
+			PeerEmojiAvatarView(
+				emoji: peer.avatarEmoji,
+				diameter: TrustListRowMetrics.avatarDiameter
+			)
+			peerIdentityLabels(for: peer)
 			PeerActionButtons(peer)
 		}
 		.listRowBackground(Color.clear)
 	}
 
+	private func peerIdentityLabels(for peer: PeerBridgeModel) -> some View {
+		VStack(alignment: .leading, spacing: 2) {
+			Text(peer.displayAlias)
+				.font(.headline)
+				.foregroundStyle(AirShipTheme.textPrimary)
+				.lineLimit(1)
+				.truncationMode(.tail)
+			Text(formattedPeerSubtitle(for: peer))
+				.font(.caption)
+				.foregroundStyle(AirShipTheme.textSecondary)
+				.lineLimit(1)
+				.truncationMode(.middle)
+		}
+		.frame(maxWidth: .infinity, alignment: .leading)
+	}
+
 	private func PeerActionButtons(_ peer: PeerBridgeModel) -> some View {
+		HStack(spacing: TrustListRowMetrics.trailingSpacing) {
+			if viewModel.isNearbyPeer(peer) {
+				nearbyBadgePill
+			}
+			heartTrustButton(for: peer)
+		}
+		.layoutPriority(1)
+	}
+
+	private var nearbyBadgePill: some View {
+		let isCompact = shouldUseCompactNearbyBadge(
+			containerWidth: peerListContainerWidth,
+			isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
+		)
+		let horizontalPadding =
+			isCompact
+			? TrustListRowMetrics.compactPillHorizontalPadding
+			: TrustListRowMetrics.pillHorizontalPadding
+
+		return HStack(spacing: TrustListRowMetrics.pillIconSpacing) {
+			Image(systemName: "wifi")
+				.font(.caption2.weight(.semibold))
+			if !isCompact {
+				Text("Nearby")
+					.font(.caption2.weight(.semibold))
+			}
+		}
+		.foregroundStyle(AirShipTheme.onAccentForeground)
+		.padding(.horizontal, horizontalPadding)
+		.padding(.vertical, TrustListRowMetrics.pillVerticalPadding)
+		.background(AirShipTheme.accentCyan, in: Capsule())
+		.fixedSize(horizontal: true, vertical: false)
+		.accessibilityLabel("Nearby")
+	}
+
+	private func heartTrustButton(for peer: PeerBridgeModel) -> some View {
 		Button {
 			viewModel.requestToggleTrustConfirmation(for: peer)
 		} label: {
 			Image(systemName: peer.isTrusted ? "heart.fill" : "heart")
 				.font(.system(size: 22))
-				.foregroundStyle(peer.isTrusted ? AirShipTheme.accentHeart : AirShipTheme.textSecondary)
+				.foregroundStyle(
+					peer.isTrusted ? AirShipTheme.accentHeart : AirShipTheme.textSecondary
+				)
 		}
 		.buttonStyle(.plain)
 	}
