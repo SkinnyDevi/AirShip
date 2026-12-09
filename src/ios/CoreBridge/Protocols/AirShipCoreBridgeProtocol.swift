@@ -7,6 +7,7 @@ public protocol AirShipCoreBridgeProtocol: Sendable {
 	func getLocalAvatarEmoji() -> String
 	func getLocalDeviceName() -> String
 	func getLocalFingerprint() -> String
+	func getLocalPublicKeyBase64() -> String
 	func getNetworkStatusDescription() -> String
 	func updateLocalAlias(_ updatedAlias: String) async throws
 	func updateLocalAvatarEmoji(_ updatedEmoji: String) async throws
@@ -48,6 +49,10 @@ public protocol AirShipCoreBridgeProtocol: Sendable {
 }
 
 extension AirShipCoreBridgeProtocol {
+	public func getLocalPublicKeyBase64() -> String {
+		return ""
+	}
+
 	public func addPeer(
 		identifier: String,
 		alias: String,

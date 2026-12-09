@@ -55,6 +55,9 @@ private final class SettingsCoordinatorRelay {
 	var onNetworkStateChanged: @MainActor (NetworkInterfaceState) -> Void = { _ in }
 	var onNetworkIdentityReset: @MainActor () -> Void = {}
 	var onAppearanceModeChanged: @MainActor (AppearanceMode) -> Void = { _ in }
+	var onDeviceRegistrationChanged: @MainActor () -> Void = {}
+	var onBeforeSignOut: @MainActor () async -> Void = {}
+	var onBeforeAccountDeletion: @MainActor () async throws -> Void = {}
 }
 
 @MainActor
@@ -97,6 +100,7 @@ public final class SettingsViewModel: ObservableObject {
 	private let authSessionProvider: any AuthSessionProviding
 	private let interfaceStateBox: InterfaceStateSnapshotBox
 	private let onIdentityChanged: @MainActor () -> Void
+	private let onDeviceSyncNeeded: @MainActor () -> Void
 
 	public init(
 		coreBridge: AirShipCoreBridgeProtocol,
@@ -107,6 +111,9 @@ public final class SettingsViewModel: ObservableObject {
 		authSessionProvider: any AuthSessionProviding = InMemoryAuthSessionProvider(
 			initialSession: .signedOut),
 		authService: (any AuthAuthenticating)? = nil,
+		onBeforeSignOut: @escaping @MainActor () async -> Void = {},
+		onBeforeAccountDeletion: @escaping @MainActor () async throws -> Void = {},
+		onDeviceSyncNeeded: @escaping @MainActor () -> Void = {},
 		onIdentityChanged: @escaping @MainActor () -> Void = {}
 	) {
 		let initialAlias = coreBridge.getLocalDisplayAlias()
@@ -129,6 +136,9 @@ public final class SettingsViewModel: ObservableObject {
 		self.authSessionProvider = authSessionProvider
 		self.interfaceStateBox = stateBox
 		self.onIdentityChanged = onIdentityChanged
+		self.onDeviceSyncNeeded = onDeviceSyncNeeded
+		relay.onBeforeSignOut = onBeforeSignOut
+		relay.onBeforeAccountDeletion = onBeforeAccountDeletion
 		self.authSessionState = authSessionProvider.currentSession()
 		self.displayUsername = initialAlias
 		self.avatarEmoji = coreBridge.getLocalAvatarEmoji()
@@ -243,7 +253,9 @@ public final class SettingsViewModel: ObservableObject {
 			authService: authService,
 			trustRevoker: CoreBridgeTrustRevoker(coreBridge: coreBridge),
 			onProfileChanged: { updatedProfile in relay.onProfileChanged(updatedProfile) },
-			onIdentityChanged: { relay.onUserIdentityChanged() }
+			onIdentityChanged: { relay.onUserIdentityChanged() },
+			onBeforeSignOut: { await relay.onBeforeSignOut() },
+			onBeforeAccountDeletion: { try await relay.onBeforeAccountDeletion() }
 		)
 	}
 
@@ -292,16 +304,19 @@ public final class SettingsViewModel: ObservableObject {
 		displayUsername = updatedProfile.username
 		avatarEmoji = updatedProfile.avatarEmoji
 		deviceAlias = updatedProfile.username
+		onDeviceSyncNeeded()
 	}
 
 	private func handleChildIdentityChanged() {
 		localNetworkDiscoveryViewModel.refreshFingerprint()
 		refreshIdentitySummary()
+		onDeviceSyncNeeded()
 		onIdentityChanged()
 	}
 
 	private func handleNetworkIdentityReset() {
 		refreshIdentitySummary()
+		onDeviceSyncNeeded()
 		onIdentityChanged()
 	}
 

@@ -14,6 +14,7 @@ public final class SendViewModel: ObservableObject {
 	private let coreBridge: AirShipCoreBridgeProtocol
 	private let stagingService: AttachmentStagingServiceProtocol
 	private let cameraAuthorizer: CameraAccessAuthorizing
+	private let ownDeviceProvider: (any OwnAccountDeviceProviding)?
 
 	public var canSendPackage: Bool {
 		!stagedItems.isEmpty && !isStagingAttachments
@@ -22,11 +23,13 @@ public final class SendViewModel: ObservableObject {
 	public init(
 		coreBridge: AirShipCoreBridgeProtocol,
 		stagingService: AttachmentStagingServiceProtocol = LocalAttachmentStagingService(),
-		cameraAuthorizer: CameraAccessAuthorizing = SystemCameraAccessAuthorizer()
+		cameraAuthorizer: CameraAccessAuthorizing = SystemCameraAccessAuthorizer(),
+		ownDeviceProvider: (any OwnAccountDeviceProviding)? = nil
 	) {
 		self.coreBridge = coreBridge
 		self.stagingService = stagingService
 		self.cameraAuthorizer = cameraAuthorizer
+		self.ownDeviceProvider = ownDeviceProvider
 	}
 
 	public func addPhotoAttachment(name: String, size: Int64) {
@@ -177,6 +180,7 @@ public final class SendViewModel: ObservableObject {
 		NearbyPeerSelectorViewModel(
 			coreBridge: coreBridge,
 			stagedItems: stagedItems,
+			ownDeviceProvider: ownDeviceProvider,
 			onTransferCompleted: { [weak self] in
 				self?.clearStagedItems()
 			}

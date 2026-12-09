@@ -48,17 +48,20 @@ public final class TrustListViewModel: ObservableObject {
 	private let coreBridge: AirShipCoreBridgeProtocol
 	private let authSessionProvider: any AuthSessionProviding
 	private let clipboardWriter: any ClipboardWriting
+	private let peerDirectoryLookup: (any PeerDirectoryLookingUp)?
 	private var copyFeedbackResetTask: Task<Void, Never>?
 
 	public init(
 		coreBridge: AirShipCoreBridgeProtocol,
 		authSessionProvider: any AuthSessionProviding = InMemoryAuthSessionProvider(
 			initialSession: .signedOut),
-		clipboardWriter: any ClipboardWriting = SystemClipboardWriter()
+		clipboardWriter: any ClipboardWriting = SystemClipboardWriter(),
+		peerDirectoryLookup: (any PeerDirectoryLookingUp)? = nil
 	) {
 		self.coreBridge = coreBridge
 		self.authSessionProvider = authSessionProvider
 		self.clipboardWriter = clipboardWriter
+		self.peerDirectoryLookup = peerDirectoryLookup
 		self.localUserNameId = coreBridge.getLocalUserNameId()
 		self.isAuthenticated = authSessionProvider.currentSession().isAuthenticated
 	}
@@ -203,6 +206,19 @@ public final class TrustListViewModel: ObservableObject {
 	}
 
 	private func addUntrustedPeer(identifier: String, alias: String) async throws {
+		if let directoryEntry = try? await peerDirectoryLookup?.lookupPeer(userNameId: identifier) {
+			let resolvedAlias = alias == identifier ? directoryEntry.displayAlias : alias
+			try await coreBridge.addPeer(
+				identifier: identifier,
+				alias: resolvedAlias,
+				fingerprintHex: directoryEntry.fingerprintHex,
+				isTrusted: false,
+				avatarEmoji: directoryEntry.avatarEmoji,
+				deviceName: directoryEntry.deviceName
+			)
+			return
+		}
+
 		try await coreBridge.addPeer(
 			identifier: identifier,
 			alias: alias,

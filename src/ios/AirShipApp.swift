@@ -6,6 +6,7 @@ public struct AirShipApp: App {
 	@Environment(\.scenePhase) private var scenePhase
 
 	private let coreBridge: AirShipCoreBridgeProtocol
+	private let deviceRegistryCoordinator: AccountDeviceRegistryCoordinator
 	@StateObject private var homeViewModel: HomeViewModel
 	@StateObject private var sendViewModel: SendViewModel
 	@StateObject private var receiveViewModel: ReceiveViewModel
@@ -33,23 +34,45 @@ public struct AirShipApp: App {
 			cloudStore: cloudAccountStore,
 			authSessionProvider: authAdapter
 		)
+		let firestoreDeviceRegistry = FirestoreDeviceRegistry(authSessionProvider: authAdapter)
+		let deviceCoordinator = AccountDeviceRegistryCoordinator(
+			coreBridge: bridge,
+			authSessionProvider: authAdapter,
+			accountReader: sessionAccountStore,
+			deviceRegistry: firestoreDeviceRegistry
+		)
+		self.deviceRegistryCoordinator = deviceCoordinator
 
 		let homeModel = HomeViewModel(coreBridge: bridge)
-		let sendModel = SendViewModel(coreBridge: bridge)
+		let sendModel = SendViewModel(
+			coreBridge: bridge,
+			ownDeviceProvider: deviceCoordinator
+		)
 		let receiveModel = ReceiveViewModel(
 			coreBridge: bridge,
 			authSessionProvider: authAdapter,
-			accountReader: sessionAccountStore
+			accountReader: sessionAccountStore,
+			ownDeviceProvider: deviceCoordinator
 		)
 		let trustModel = TrustListViewModel(
 			coreBridge: bridge,
-			authSessionProvider: authAdapter
+			authSessionProvider: authAdapter,
+			peerDirectoryLookup: firestoreDeviceRegistry
 		)
 		let settingsModel = SettingsViewModel(
 			coreBridge: bridge,
 			accountStore: sessionAccountStore,
 			authSessionProvider: authAdapter,
-			authService: authAdapter
+			authService: authAdapter,
+			onBeforeSignOut: {
+				await deviceCoordinator.unregisterCurrentDeviceAndClear()
+			},
+			onBeforeAccountDeletion: {
+				try await deviceCoordinator.deleteAllAccountDevicesAndClear()
+			},
+			onDeviceSyncNeeded: {
+				Task { await deviceCoordinator.syncCurrentDeviceIfSignedIn() }
+			}
 		) {
 			homeModel.refreshIdentity()
 			receiveModel.refreshIdentity()
@@ -75,6 +98,9 @@ public struct AirShipApp: App {
 				}
 				.task {
 					await receiveViewModel.startObservingAuthSession()
+				}
+				.task {
+					await deviceRegistryCoordinator.startObservingAuthSession()
 				}
 				.onChange(of: scenePhase) { _, updatedPhase in
 					handleScenePhaseChange(updatedPhase)

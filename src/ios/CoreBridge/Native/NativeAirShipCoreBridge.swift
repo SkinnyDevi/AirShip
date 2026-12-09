@@ -604,6 +604,10 @@ public final class NativeAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecke
 		cachedIdentityLock.withLock { cachedIdentity.fingerprintHex }
 	}
 
+	public func getLocalPublicKeyBase64() -> String {
+		cachedIdentityLock.withLock { cachedIdentity.publicKeyBytes.base64EncodedString() }
+	}
+
 	public func getNetworkStatusDescription() -> String {
 		statusBox.currentState().statusDescription
 	}

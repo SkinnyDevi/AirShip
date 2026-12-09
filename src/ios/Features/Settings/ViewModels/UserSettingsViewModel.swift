@@ -96,6 +96,8 @@ public final class UserSettingsViewModel: ObservableObject {
 	private let onProfileChanged: @MainActor (UserAccountProfile) -> Void
 	private let onDeviceNameChanged: @MainActor (String) -> Void
 	private let onIdentityChanged: @MainActor () -> Void
+	private let onBeforeSignOut: @MainActor () async -> Void
+	private let onBeforeAccountDeletion: @MainActor () async throws -> Void
 
 	public init(
 		accountStore: any UserAccountStoring,
@@ -106,7 +108,9 @@ public final class UserSettingsViewModel: ObservableObject {
 		trustRevoker: (any CloudTrustRevoking)? = nil,
 		onProfileChanged: @escaping @MainActor (UserAccountProfile) -> Void = { _ in },
 		onDeviceNameChanged: @escaping @MainActor (String) -> Void = { _ in },
-		onIdentityChanged: @escaping @MainActor () -> Void = {}
+		onIdentityChanged: @escaping @MainActor () -> Void = {},
+		onBeforeSignOut: @escaping @MainActor () async -> Void = {},
+		onBeforeAccountDeletion: @escaping @MainActor () async throws -> Void = {}
 	) {
 		let initialProfile = UserAccountProfile(
 			username: identitySynchronizer.currentDeviceAlias(),
@@ -122,6 +126,8 @@ public final class UserSettingsViewModel: ObservableObject {
 		self.onProfileChanged = onProfileChanged
 		self.onDeviceNameChanged = onDeviceNameChanged
 		self.onIdentityChanged = onIdentityChanged
+		self.onBeforeSignOut = onBeforeSignOut
+		self.onBeforeAccountDeletion = onBeforeAccountDeletion
 		self.profile = initialProfile
 		self.usernameDraft = initialProfile.username
 		self.deviceName = initialDeviceName
@@ -240,6 +246,7 @@ public final class UserSettingsViewModel: ObservableObject {
 
 		do {
 			try await trustRevoker?.revokeCloudTrustSession()
+			await onBeforeSignOut()
 			try await authService.signOut()
 			clearPasswordChangeDrafts()
 			didChangePassword = false
@@ -326,6 +333,7 @@ public final class UserSettingsViewModel: ObservableObject {
 
 		try await authService.reauthenticate(password: validPassword)
 		try await trustRevoker?.revokeCloudTrustSession()
+		try await onBeforeAccountDeletion()
 		try await accountStore.deleteAccount()
 		try await authService.deleteAuthenticatedUser()
 		try await finalizeDeletedIdentity(message: UserSettingsDisplayCopy.cloudAccountDeletedMessage)

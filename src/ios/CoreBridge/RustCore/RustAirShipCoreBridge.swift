@@ -764,6 +764,10 @@ public final class RustAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecked 
 		cachedIdentityLock.withLock { cachedIdentity.fingerprintHex }
 	}
 
+	public func getLocalPublicKeyBase64() -> String {
+		cachedIdentityLock.withLock { cachedIdentity.publicKeyBytes.base64EncodedString() }
+	}
+
 	public func getNetworkStatusDescription() -> String {
 		statusBox.currentState().statusDescription
 	}

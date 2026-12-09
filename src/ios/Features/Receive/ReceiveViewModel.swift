@@ -103,6 +103,8 @@ public final class ReceiveViewModel: ObservableObject {
 	private let coreBridge: AirShipCoreBridgeProtocol
 	private let authSessionProvider: any AuthSessionProviding
 	private let accountReader: (any UserAccountReading)?
+	private let ownDeviceProvider: (any OwnAccountDeviceProviding)?
+	private var ownDeviceIds: Set<String>
 	private var wasAuthenticatedInSession: Bool
 	private var activePackageId: String?
 
@@ -110,11 +112,14 @@ public final class ReceiveViewModel: ObservableObject {
 		coreBridge: AirShipCoreBridgeProtocol,
 		authSessionProvider: any AuthSessionProviding = InMemoryAuthSessionProvider(
 			initialSession: .signedOut),
-		accountReader: (any UserAccountReading)? = nil
+		accountReader: (any UserAccountReading)? = nil,
+		ownDeviceProvider: (any OwnAccountDeviceProviding)? = nil
 	) {
 		self.coreBridge = coreBridge
 		self.authSessionProvider = authSessionProvider
 		self.accountReader = accountReader
+		self.ownDeviceProvider = ownDeviceProvider
+		self.ownDeviceIds = ownDeviceProvider?.currentOwnDeviceIds() ?? []
 		let initialAuthenticated = authSessionProvider.currentSession().isAuthenticated
 		self.isAuthenticated = initialAuthenticated
 		self.wasAuthenticatedInSession = initialAuthenticated
@@ -141,9 +146,22 @@ public final class ReceiveViewModel: ObservableObject {
 	}
 
 	public func startObservingNearbyPeers() async {
-		let peerStream = coreBridge.observeDiscoveredPeers()
-		for await discoveredPeers in peerStream {
-			nearbyPeers = discoveredPeers
+		async let peersLoop: Void = observeDiscoveredPeerStream()
+		async let ownIdsLoop: Void = observeOwnDeviceIdsStream()
+		_ = await (peersLoop, ownIdsLoop)
+	}
+
+	private func observeDiscoveredPeerStream() async {
+		for await discoveredPeers in coreBridge.observeDiscoveredPeers() {
+			nearbyPeers = annotatingOwnAccountDevices(discoveredPeers, ownDeviceIds: ownDeviceIds)
+		}
+	}
+
+	private func observeOwnDeviceIdsStream() async {
+		guard let ownDeviceProvider else { return }
+		for await updatedOwnIds in ownDeviceProvider.observeOwnDeviceIds() {
+			ownDeviceIds = updatedOwnIds
+			nearbyPeers = annotatingOwnAccountDevices(nearbyPeers, ownDeviceIds: updatedOwnIds)
 		}
 	}
 
@@ -155,7 +173,8 @@ public final class ReceiveViewModel: ObservableObject {
 
 		do {
 			try await coreBridge.refreshDiscovery()
-			nearbyPeers = try await coreBridge.listDiscoveredPeers()
+			let discovered = try await coreBridge.listDiscoveredPeers()
+			nearbyPeers = annotatingOwnAccountDevices(discovered, ownDeviceIds: ownDeviceIds)
 		} catch {
 			reportError(error)
 		}

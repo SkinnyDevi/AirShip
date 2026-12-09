@@ -63,6 +63,10 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 		lock.withLock { localFingerprint }
 	}
 
+	public func getLocalPublicKeyBase64() -> String {
+		Data(repeating: 0xAB, count: 32).base64EncodedString()
+	}
+
 	public func getNetworkStatusDescription() -> String {
 		lock.withLock { networkInterfaceState.statusDescription }
 	}
