@@ -35,6 +35,31 @@ private func extractTxtMetadata(from result: NWBrowser.Result) -> NWTXTRecord? {
 	return txtRecord
 }
 
+internal func parsePeerModel(
+	serviceName: String,
+	txtRecord: NWTXTRecord?,
+	localUserNameId: String
+) -> PeerBridgeModel? {
+	let resolvedId = txtRecord?[TransferProtocolConstants.txtPeerIdKey] ?? serviceName
+	guard !resolvedId.isEmpty, resolvedId != localUserNameId else {
+		return nil
+	}
+	let resolvedAlias = txtRecord?[TransferProtocolConstants.txtAliasKey] ?? resolvedId
+	let resolvedEmoji = resolvedPeerAvatarEmoji(txtRecord?[TransferProtocolConstants.txtAvatarEmojiKey])
+	let resolvedDeviceName = resolvedPeerDeviceName(
+		txtRecord?[TransferProtocolConstants.txtDeviceNameKey]
+	)
+	let resolvedFingerprint = txtRecord?[TransferProtocolConstants.txtFingerprintKey] ?? ""
+	return PeerBridgeModel(
+		id: resolvedId,
+		displayAlias: resolvedAlias,
+		fingerprintHex: resolvedFingerprint,
+		isTrusted: false,
+		avatarEmoji: resolvedEmoji,
+		deviceName: resolvedDeviceName
+	)
+}
+
 private func parsePeerRecord(
 	from result: NWBrowser.Result,
 	localUserNameId: String
@@ -42,22 +67,19 @@ private func parsePeerRecord(
 	guard case .service(let serviceName, _, _, _) = result.endpoint else {
 		return nil
 	}
+
 	let txtRecord = extractTxtMetadata(from: result)
-	let resolvedId = txtRecord?[TransferProtocolConstants.txtPeerIdKey] ?? serviceName
-	guard !resolvedId.isEmpty, resolvedId != localUserNameId else {
+	guard
+		let peerModel = parsePeerModel(
+			serviceName: serviceName,
+			txtRecord: txtRecord,
+			localUserNameId: localUserNameId
+		)
+	else {
 		return nil
 	}
-	let resolvedAlias = txtRecord?[TransferProtocolConstants.txtAliasKey] ?? resolvedId
-	let resolvedEmoji = resolvedPeerAvatarEmoji(txtRecord?[TransferProtocolConstants.txtAvatarEmojiKey])
-	let resolvedFingerprint = txtRecord?[TransferProtocolConstants.txtFingerprintKey] ?? ""
+	
 	let usesWifi = result.interfaces.contains { $0.type == .wifi }
-	let peerModel = PeerBridgeModel(
-		id: resolvedId,
-		displayAlias: resolvedAlias,
-		fingerprintHex: resolvedFingerprint,
-		isTrusted: false,
-		avatarEmoji: resolvedEmoji
-	)
 	return DiscoveredPeerRecord(
 		peerModel: peerModel,
 		endpoint: result.endpoint,

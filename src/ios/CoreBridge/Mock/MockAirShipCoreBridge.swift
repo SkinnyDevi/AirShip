@@ -8,6 +8,7 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 	private var localUserNameId: String
 	private var localDisplayAlias: String
 	private var localAvatarEmoji: String
+	private var localDeviceName: String
 	private var localFingerprint: String
 	private var networkInterfaceState: NetworkInterfaceState = .active
 	private var peerContinuations: [UUID: AsyncStream<[PeerBridgeModel]>.Continuation] = [:]
@@ -30,12 +31,14 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 		localUserNameId: String = "USER_SWIFT_DEVICE",
 		localDisplayAlias: String = "Swift Mock Device",
 		localAvatarEmoji: String = TransferProtocolConstants.defaultAvatarEmoji,
+		localDeviceName: String = "Swift Mock Device",
 		localFingerprint: String = "abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890",
 		initialPeers: [PeerBridgeModel] = []
 	) {
 		self.localUserNameId = localUserNameId
 		self.localDisplayAlias = localDisplayAlias
 		self.localAvatarEmoji = resolvedPeerAvatarEmoji(localAvatarEmoji)
+		self.localDeviceName = resolvedPeerDeviceName(localDeviceName)
 		self.localFingerprint = localFingerprint
 		self.discoveredPeers = initialPeers
 	}
@@ -50,6 +53,10 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 
 	public func getLocalAvatarEmoji() -> String {
 		lock.withLock { localAvatarEmoji }
+	}
+
+	public func getLocalDeviceName() -> String {
+		lock.withLock { localDeviceName }
 	}
 
 	public func getLocalFingerprint() -> String {
@@ -73,6 +80,14 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 		guard !trimmed.isEmpty else { return }
 		lock.withLock {
 			localAvatarEmoji = trimmed
+		}
+	}
+
+	public func updateLocalDeviceName(_ updatedDeviceName: String) async throws {
+		let trimmed = resolvedPeerDeviceName(updatedDeviceName)
+		guard !trimmed.isEmpty else { return }
+		lock.withLock {
+			localDeviceName = trimmed
 		}
 	}
 
@@ -172,14 +187,16 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 		alias: String,
 		fingerprintHex: String,
 		isTrusted: Bool,
-		avatarEmoji: String
+		avatarEmoji: String,
+		deviceName: String
 	) async throws {
 		let updatedPeer = PeerBridgeModel(
 			id: identifier,
 			displayAlias: alias,
 			fingerprintHex: fingerprintHex,
 			isTrusted: isTrusted,
-			avatarEmoji: avatarEmoji
+			avatarEmoji: avatarEmoji,
+			deviceName: deviceName
 		)
 
 		lock.withLock {
@@ -416,7 +433,9 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 			displayAlias: peer.displayAlias,
 			fingerprintHex: peer.fingerprintHex,
 			isTrusted: isTrusted,
-			avatarEmoji: peer.avatarEmoji
+			avatarEmoji: peer.avatarEmoji,
+			deviceName: peer.deviceName,
+			isOwnAccountDevice: peer.isOwnAccountDevice
 		)
 	}
 
@@ -427,8 +446,19 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 		)
 
 		return discoveredPeers.map { peer in
-			let isTrusted = storedById[peer.id]?.isTrusted ?? peer.isTrusted
-			return withTrustFlag(peer, isTrusted: isTrusted)
+			let stored = storedById[peer.id]
+			let isTrusted = stored?.isTrusted ?? peer.isTrusted
+			let deviceName =
+				peer.deviceName.isEmpty ? (stored?.deviceName ?? "") : peer.deviceName
+			return PeerBridgeModel(
+				id: peer.id,
+				displayAlias: peer.displayAlias,
+				fingerprintHex: peer.fingerprintHex,
+				isTrusted: isTrusted,
+				avatarEmoji: peer.avatarEmoji,
+				deviceName: deviceName,
+				isOwnAccountDevice: peer.isOwnAccountDevice || (stored?.isOwnAccountDevice ?? false)
+			)
 		}
 	}
 

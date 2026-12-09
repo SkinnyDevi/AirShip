@@ -9,6 +9,7 @@ public protocol RustCoreControlling: Sendable {
 	func getLocalIdentity() throws -> LocalDeviceIdentity
 	func updateLocalAlias(_ updatedAlias: String) throws -> LocalDeviceIdentity
 	func updateLocalAvatarEmoji(_ updatedEmoji: String) throws -> LocalDeviceIdentity
+	func updateLocalDeviceName(_ updatedDeviceName: String) throws -> LocalDeviceIdentity
 	func resetLocalIdentity(defaultAlias: String) throws -> LocalDeviceIdentity
 	func startListening(
 		bindHost: String,
@@ -22,7 +23,8 @@ public protocol RustCoreControlling: Sendable {
 		alias: String,
 		fingerprintHex: String,
 		isTrusted: Bool,
-		avatarEmoji: String
+		avatarEmoji: String,
+		deviceName: String
 	) throws
 	func setPeerTrustStatus(peerIdentifier: String, isTrusted: Bool) throws
 	func removePeer(identifier: String) throws -> Bool
@@ -62,6 +64,18 @@ public func defaultRustDeviceAlias() -> String {
 	#endif
 }
 
+public func defaultRustDeviceName() -> String {
+	#if canImport(UIKit)
+		let rawModel = resolveCurrentDeviceModel()
+		let trimmedModel = rawModel.trimmingCharacters(in: .whitespacesAndNewlines)
+		return trimmedModel.isEmpty ? "iPhone" : trimmedModel
+	#else
+		let hostName = Host.current().localizedName ?? "Mac"
+		let trimmedHost = hostName.trimmingCharacters(in: .whitespacesAndNewlines)
+		return trimmedHost.isEmpty ? "Mac" : trimmedHost
+	#endif
+}
+
 #if canImport(UIKit)
 	private func resolveCurrentDeviceName() -> String {
 		if Thread.isMainThread {
@@ -69,6 +83,15 @@ public func defaultRustDeviceAlias() -> String {
 		}
 		return DispatchQueue.main.sync {
 			UIDevice.current.name
+		}
+	}
+
+	private func resolveCurrentDeviceModel() -> String {
+		if Thread.isMainThread {
+			return MainActor.assumeIsolated { UIDevice.current.model }
+		}
+		return DispatchQueue.main.sync {
+			UIDevice.current.model
 		}
 	}
 #endif
@@ -116,6 +139,14 @@ public final class RustCoreControllerAdapter: RustCoreControlling, @unchecked Se
 		}
 	}
 
+	public func updateLocalDeviceName(_ updatedDeviceName: String) throws -> LocalDeviceIdentity {
+		return try executeMapped {
+			mapFfiIdentity(
+				try controller.updateLocalDeviceName(updatedDeviceName: updatedDeviceName)
+			)
+		}
+	}
+
 	public func resetLocalIdentity(defaultAlias: String) throws -> LocalDeviceIdentity {
 		return try executeMapped {
 			mapFfiIdentity(try controller.resetLocalIdentity(defaultAlias: defaultAlias))
@@ -154,7 +185,8 @@ public final class RustCoreControllerAdapter: RustCoreControlling, @unchecked Se
 		alias: String,
 		fingerprintHex: String,
 		isTrusted: Bool,
-		avatarEmoji: String
+		avatarEmoji: String,
+		deviceName: String
 	) throws {
 		try executeMapped {
 			try controller.addPeer(
@@ -163,7 +195,7 @@ public final class RustCoreControllerAdapter: RustCoreControlling, @unchecked Se
 				fingerprintHex: fingerprintHex,
 				isTrusted: isTrusted,
 				avatarEmoji: avatarEmoji,
-				deviceName: ""
+				deviceName: deviceName
 			)
 		}
 	}
@@ -251,6 +283,9 @@ internal final class FallbackUnavailableRustCore: RustCoreControlling, @unchecke
 	func updateLocalAvatarEmoji(_ updatedEmoji: String) throws -> LocalDeviceIdentity {
 		throw initializationError
 	}
+	func updateLocalDeviceName(_ updatedDeviceName: String) throws -> LocalDeviceIdentity {
+		throw initializationError
+	}
 	func resetLocalIdentity(defaultAlias: String) throws -> LocalDeviceIdentity {
 		throw initializationError
 	}
@@ -268,7 +303,8 @@ internal final class FallbackUnavailableRustCore: RustCoreControlling, @unchecke
 		alias: String,
 		fingerprintHex: String,
 		isTrusted: Bool,
-		avatarEmoji: String
+		avatarEmoji: String,
+		deviceName: String
 	) throws {
 		throw initializationError
 	}

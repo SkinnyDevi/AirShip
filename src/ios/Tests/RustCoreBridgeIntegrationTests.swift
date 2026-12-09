@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import XCTest
+import dnssd
 
 @testable import AirShipKit
 
@@ -585,5 +586,190 @@ final class RustCoreBridgeIntegrationTests: XCTestCase {
 			bindHost: "127.0.0.1"
 		)
 		XCTAssertEqual(reloadedBridge.getLocalAvatarEmoji(), "🦊")
+	}
+
+	func testBonjourTxtRecordEncodesTruncatesAndParsesDeviceName() throws {
+		let longName = String(repeating: "🚀", count: 20)
+		let truncated = truncatedUtf8Prefix(
+			longName,
+			maxBytes: TransferProtocolConstants.maxTxtDeviceNameUtf8Bytes
+		)
+		XCTAssertLessThanOrEqual(
+			truncated.utf8.count,
+			TransferProtocolConstants.maxTxtDeviceNameUtf8Bytes
+		)
+		XCTAssertEqual(truncated, String(repeating: "🚀", count: 16))
+
+		let identity = LocalDeviceIdentity(
+			userNameId: "USER_DEVTXT1",
+			displayAlias: "Felix",
+			fingerprintHex: String(repeating: "d", count: 64),
+			publicKeyBytes: Data([0x01, 0x02]),
+			avatarEmoji: "🦊",
+			deviceName: "  Felix's iPhone 16 Pro  "
+		)
+		let txtData = buildEncodedTxtRecord(for: identity)
+		let decodedDeviceName = txtData.withUnsafeBytes { buffer -> String? in
+			var valueLength: UInt8 = 0
+			guard
+				let valuePointer = TXTRecordGetValuePtr(
+					UInt16(buffer.count),
+					buffer.baseAddress,
+					TransferProtocolConstants.txtDeviceNameKey,
+					&valueLength
+				)
+			else {
+				return nil
+			}
+			let valueData = Data(bytes: valuePointer, count: Int(valueLength))
+			return String(data: valueData, encoding: .utf8)
+		}
+		XCTAssertEqual(decodedDeviceName, "Felix's iPhone 16 Pro")
+
+		let txtRecord = NWTXTRecord([
+			TransferProtocolConstants.txtPeerIdKey: "USER_DEVTXT1",
+			TransferProtocolConstants.txtAliasKey: "Felix",
+			TransferProtocolConstants.txtAvatarEmojiKey: "🦊",
+			TransferProtocolConstants.txtDeviceNameKey: "Felix's iPhone 16 Pro",
+			TransferProtocolConstants.txtFingerprintKey: String(repeating: "d", count: 64),
+		])
+		let parsedPeer = parsePeerModel(
+			serviceName: "USER_DEVTXT1",
+			txtRecord: txtRecord,
+			localUserNameId: "USER_LOCAL"
+		)
+		XCTAssertEqual(parsedPeer?.deviceName, "Felix's iPhone 16 Pro")
+		XCTAssertEqual(parsedPeer?.displayAlias, "Felix")
+		XCTAssertEqual(parsedPeer?.avatarEmoji, "🦊")
+	}
+
+	func testUpdateLocalDeviceNameSeedsPersistsAndAdvertisesOnRestart() async throws {
+		let storageURL = try makeTempDirectoryURL(label: "devname_storage")
+		let downloadsURL = try makeTempDirectoryURL(label: "devname_downloads")
+		let advertiser = RecordingPortAdvertiser()
+		let bridge = try RustAirShipCoreBridge(
+			storageDirectoryURL: storageURL,
+			downloadsDirectoryURL: downloadsURL,
+			defaultAlias: "Felix",
+			defaultDeviceName: "iPhone",
+			portAdvertiser: advertiser,
+			browser: LoopbackPeerBrowser(),
+			backgroundAssertion: NoopBackgroundAssertion(),
+			bindHost: "127.0.0.1"
+		)
+
+		XCTAssertEqual(bridge.getLocalDeviceName(), "iPhone")
+		try await bridge.startBroadcasting()
+		let initialAdvertised = await advertiser.lastIdentity
+		XCTAssertEqual(initialAdvertised?.deviceName, "iPhone")
+
+		try await bridge.updateLocalDeviceName("  Felix's iPhone  ")
+		XCTAssertEqual(bridge.getLocalDeviceName(), "Felix's iPhone")
+		let updatedAdvertised = await advertiser.lastIdentity
+		XCTAssertEqual(updatedAdvertised?.deviceName, "Felix's iPhone")
+
+		try await bridge.updateLocalAlias("Felix Account")
+		try await bridge.updateLocalAvatarEmoji("🚀")
+		XCTAssertEqual(bridge.getLocalDeviceName(), "Felix's iPhone")
+
+		try await bridge.stopBroadcasting()
+		let reloadedBridge = try RustAirShipCoreBridge(
+			storageDirectoryURL: storageURL,
+			downloadsDirectoryURL: downloadsURL,
+			defaultAlias: "Ignored",
+			defaultDeviceName: "ShouldNotOverwrite",
+			portAdvertiser: RecordingPortAdvertiser(),
+			browser: LoopbackPeerBrowser(),
+			backgroundAssertion: NoopBackgroundAssertion(),
+			bindHost: "127.0.0.1"
+		)
+		XCTAssertEqual(reloadedBridge.getLocalDeviceName(), "Felix's iPhone")
+		XCTAssertEqual(reloadedBridge.getLocalDisplayAlias(), "Felix Account")
+
+		try await reloadedBridge.resetLocalIdentity()
+		XCTAssertEqual(reloadedBridge.getLocalDeviceName(), "Felix's iPhone")
+	}
+
+	func testDiscoveredDeviceNameRefreshesAndPreservesStoredPeerMetadata() async throws {
+		let storageURL = try makeTempDirectoryURL(label: "devname_peer_storage")
+		let downloadsURL = try makeTempDirectoryURL(label: "devname_peer_downloads")
+		let browser = LoopbackPeerBrowser()
+		let bridge = try RustAirShipCoreBridge(
+			storageDirectoryURL: storageURL,
+			downloadsDirectoryURL: downloadsURL,
+			defaultAlias: "Local",
+			defaultDeviceName: "Local Mac",
+			portAdvertiser: RecordingPortAdvertiser(),
+			browser: browser,
+			backgroundAssertion: NoopBackgroundAssertion(),
+			bindHost: "127.0.0.1"
+		)
+
+		let matchingFingerprint = String(repeating: "e", count: 64)
+		try await bridge.addPeer(
+			identifier: "USER_PEER_DEV1",
+			alias: "Alice",
+			fingerprintHex: matchingFingerprint,
+			isTrusted: true,
+			avatarEmoji: "😊",
+			deviceName: "Alice's iPad"
+		)
+
+		let discoveredWithEmptyDeviceName = PeerBridgeModel(
+			id: "USER_PEER_DEV1",
+			displayAlias: "Alice",
+			fingerprintHex: matchingFingerprint,
+			isTrusted: false,
+			avatarEmoji: "😊",
+			deviceName: ""
+		)
+		await browser.setTargetPeer(discoveredWithEmptyDeviceName, port: 53322)
+
+		var discoveredIterator = bridge.observeDiscoveredPeers().makeAsyncIterator()
+		_ = await discoveredIterator.next()
+		try await bridge.startBroadcasting()
+		let preservedDiscovered = await discoveredIterator.next()
+		XCTAssertEqual(preservedDiscovered?.first?.deviceName, "Alice's iPad")
+
+		let discoveredWithUpdatedDeviceName = PeerBridgeModel(
+			id: "USER_PEER_DEV1",
+			displayAlias: "Alice",
+			fingerprintHex: matchingFingerprint,
+			isTrusted: false,
+			avatarEmoji: "😊",
+			deviceName: "Alice's iPhone 16"
+		)
+		await browser.setTargetPeer(discoveredWithUpdatedDeviceName, port: 53323)
+		try await bridge.restartNetworkInterface()
+		let refreshedDiscovered = await discoveredIterator.next()
+		XCTAssertEqual(refreshedDiscovered?.first?.deviceName, "Alice's iPhone 16")
+
+		try await bridge.stopBroadcasting()
+		let storedAfterStop = try await bridge.listPeers()
+		XCTAssertEqual(storedAfterStop.first?.deviceName, "Alice's iPhone 16")
+	}
+
+	func testMockCoreBridgeDeviceNameLifecycle() async throws {
+		let mockBridge = MockCoreBridge(localDeviceName: "Mock iPhone")
+		XCTAssertEqual(mockBridge.getLocalDeviceName(), "Mock iPhone")
+
+		try await mockBridge.updateLocalDeviceName("  Mock iPad  ")
+		XCTAssertEqual(mockBridge.getLocalDeviceName(), "Mock iPad")
+
+		try await mockBridge.addPeer(
+			identifier: "USER_MOCK_1",
+			alias: "Bob",
+			fingerprintHex: String(repeating: "1", count: 64),
+			isTrusted: false,
+			avatarEmoji: "🦊",
+			deviceName: "Bob's Mac"
+		)
+		let peers = try await mockBridge.listPeers()
+		XCTAssertEqual(peers.first?.deviceName, "Bob's Mac")
+
+		try await mockBridge.setPeerTrust(peerIdentifier: "USER_MOCK_1", isTrusted: true)
+		let trustedPeers = try await mockBridge.listPeers()
+		XCTAssertEqual(trustedPeers.first?.isTrusted, true)
+		XCTAssertEqual(trustedPeers.first?.deviceName, "Bob's Mac")
 	}
 }

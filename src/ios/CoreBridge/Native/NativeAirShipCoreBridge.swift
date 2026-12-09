@@ -196,7 +196,9 @@ private actor NativeCoreBridgeCoordinator {
 				displayAlias: stored.displayAlias,
 				fingerprintHex: stored.fingerprintHex,
 				isTrusted: isTrusted,
-				avatarEmoji: stored.avatarEmoji
+				avatarEmoji: stored.avatarEmoji,
+				deviceName: stored.deviceName,
+				isOwnAccountDevice: stored.isOwnAccountDevice
 			)
 		} else if let discovered = discoveredPeers.first(where: { $0.id == peerIdentifier }) {
 			storedTrustPeersById[peerIdentifier] = PeerBridgeModel(
@@ -204,7 +206,9 @@ private actor NativeCoreBridgeCoordinator {
 				displayAlias: discovered.displayAlias,
 				fingerprintHex: discovered.fingerprintHex,
 				isTrusted: isTrusted,
-				avatarEmoji: discovered.avatarEmoji
+				avatarEmoji: discovered.avatarEmoji,
+				deviceName: discovered.deviceName,
+				isOwnAccountDevice: discovered.isOwnAccountDevice
 			)
 		} else {
 			throw CoreBridgeError.peerNotFound(peerIdentifier)
@@ -219,7 +223,9 @@ private actor NativeCoreBridgeCoordinator {
 				displayAlias: peer.displayAlias,
 				fingerprintHex: peer.fingerprintHex,
 				isTrusted: false,
-				avatarEmoji: peer.avatarEmoji
+				avatarEmoji: peer.avatarEmoji,
+				deviceName: peer.deviceName,
+				isOwnAccountDevice: peer.isOwnAccountDevice
 			)
 		}
 
@@ -231,14 +237,16 @@ private actor NativeCoreBridgeCoordinator {
 		alias: String,
 		fingerprintHex: String,
 		isTrusted: Bool,
-		avatarEmoji: String
+		avatarEmoji: String,
+		deviceName: String
 	) {
 		storedTrustPeersById[identifier] = PeerBridgeModel(
 			id: identifier,
 			displayAlias: alias,
 			fingerprintHex: fingerprintHex,
 			isTrusted: isTrusted,
-			avatarEmoji: avatarEmoji
+			avatarEmoji: avatarEmoji,
+			deviceName: deviceName
 		)
 		broadcastCurrentPeers()
 	}
@@ -443,13 +451,17 @@ private actor NativeCoreBridgeCoordinator {
 	private func resolvedDiscoveredPeersById() -> [String: PeerBridgeModel] {
 		var peersById: [String: PeerBridgeModel] = [:]
 		for peer in discoveredPeers {
-			let trustFlag = storedTrustPeersById[peer.id]?.isTrusted ?? peer.isTrusted
+			let stored = storedTrustPeersById[peer.id]
+			let trustFlag = stored?.isTrusted ?? peer.isTrusted
+			let deviceName = peer.deviceName.isEmpty ? (stored?.deviceName ?? "") : peer.deviceName
 			peersById[peer.id] = PeerBridgeModel(
 				id: peer.id,
 				displayAlias: peer.displayAlias,
 				fingerprintHex: peer.fingerprintHex,
 				isTrusted: trustFlag,
-				avatarEmoji: peer.avatarEmoji
+				avatarEmoji: peer.avatarEmoji,
+				deviceName: deviceName,
+				isOwnAccountDevice: peer.isOwnAccountDevice || (stored?.isOwnAccountDevice ?? false)
 			)
 		}
 		return peersById
@@ -584,6 +596,10 @@ public final class NativeAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecke
 		cachedIdentityLock.withLock { cachedIdentity.avatarEmoji }
 	}
 
+	public func getLocalDeviceName() -> String {
+		cachedIdentityLock.withLock { cachedIdentity.deviceName }
+	}
+
 	public func getLocalFingerprint() -> String {
 		cachedIdentityLock.withLock { cachedIdentity.fingerprintHex }
 	}
@@ -603,6 +619,8 @@ public final class NativeAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecke
 		let refreshed = await coordinator.currentIdentity()
 		cachedIdentityLock.withLock { cachedIdentity = refreshed }
 	}
+
+	public func updateLocalDeviceName(_ updatedDeviceName: String) async throws {}
 
 	public func resetLocalIdentity() async throws {
 		try await coordinator.resetIdentity()
@@ -673,14 +691,16 @@ public final class NativeAirShipCoreBridge: AirShipCoreBridgeProtocol, @unchecke
 		alias: String,
 		fingerprintHex: String,
 		isTrusted: Bool,
-		avatarEmoji: String
+		avatarEmoji: String,
+		deviceName: String
 	) async throws {
 		await coordinator.addPeer(
 			identifier: identifier,
 			alias: alias,
 			fingerprintHex: fingerprintHex,
 			isTrusted: isTrusted,
-			avatarEmoji: avatarEmoji
+			avatarEmoji: avatarEmoji,
+			deviceName: deviceName
 		)
 	}
 

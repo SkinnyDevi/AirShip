@@ -40,15 +40,37 @@ private func classifyDnsRegistrationError(_ errorCode: DNSServiceErrorType) -> N
 	return .failed(reason: "Bonjour registration failed (\(errorCode))", isRecoverable: true)
 }
 
-private func buildEncodedTxtRecord(for identity: LocalDeviceIdentity) -> Data {
+internal func truncatedUtf8Prefix(_ rawValue: String, maxBytes: Int) -> String {
+	guard rawValue.utf8.count > maxBytes else {
+		return rawValue
+	}
+
+	var endIndex = rawValue.startIndex
+	var byteCount = 0
+	for character in rawValue {
+		let charBytes = String(character).utf8.count
+		guard byteCount + charBytes <= maxBytes else { break }
+		byteCount += charBytes
+		endIndex = rawValue.index(after: endIndex)
+	}
+
+	return String(rawValue[..<endIndex])
+}
+
+internal func buildEncodedTxtRecord(for identity: LocalDeviceIdentity) -> Data {
 	var txtRecord = TXTRecordRef()
 	TXTRecordCreate(&txtRecord, 0, nil)
 	defer { TXTRecordDeallocate(&txtRecord) }
 
+	let deviceNameValue = truncatedUtf8Prefix(
+		identity.deviceName,
+		maxBytes: TransferProtocolConstants.maxTxtDeviceNameUtf8Bytes
+	)
 	let entries: [(String, String)] = [
 		(TransferProtocolConstants.txtPeerIdKey, identity.userNameId),
 		(TransferProtocolConstants.txtAliasKey, identity.displayAlias),
 		(TransferProtocolConstants.txtAvatarEmojiKey, identity.avatarEmoji),
+		(TransferProtocolConstants.txtDeviceNameKey, deviceNameValue),
 		(TransferProtocolConstants.txtFingerprintKey, identity.fingerprintHex),
 		(TransferProtocolConstants.txtVersionKey, TransferProtocolConstants.protocolVersion),
 	]
