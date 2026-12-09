@@ -114,7 +114,8 @@ impl TrustWriteStore for InMemoryStorageEngine {
             peer_entry.fingerprint().clone(),
             new_level,
         )
-        .with_avatar_emoji(peer_entry.avatar_emoji());
+        .with_avatar_emoji(peer_entry.avatar_emoji())
+        .with_device_name(peer_entry.device_name());
 
         *peer_entry = updated_peer;
         Ok(())

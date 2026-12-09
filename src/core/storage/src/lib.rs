@@ -31,21 +31,30 @@ mod tests {
             "Alice Phone".to_string(),
             fingerprint,
             TrustLevel::UntrustedPrompt,
-        );
+        )
+        .with_device_name("iPhone 15");
 
         store.save_peer(peer)?;
         let retrieved = store.find_peer_by_identifier(&peer_id)?;
         assert!(retrieved.is_some());
         assert_eq!(
-            retrieved.map(|entity| entity.trust_level()),
+            retrieved.as_ref().map(|entity| entity.trust_level()),
             Some(TrustLevel::UntrustedPrompt)
+        );
+        assert_eq!(
+            retrieved.as_ref().map(|entity| entity.device_name()),
+            Some("iPhone 15")
         );
 
         store.update_trust_level(&peer_id, TrustLevel::TrustedAutoDownload)?;
         let updated = store.find_peer_by_identifier(&peer_id)?;
         assert_eq!(
-            updated.map(|entity| entity.trust_level()),
+            updated.as_ref().map(|entity| entity.trust_level()),
             Some(TrustLevel::TrustedAutoDownload)
+        );
+        assert_eq!(
+            updated.as_ref().map(|entity| entity.device_name()),
+            Some("iPhone 15")
         );
 
         let deleted = store.delete_peer(&peer_id)?;
@@ -89,7 +98,8 @@ mod tests {
             CryptoHash::from_hex("a".repeat(64))?,
             TrustLevel::UntrustedPrompt,
         )
-        .with_avatar_emoji("🦊");
+        .with_avatar_emoji("🦊")
+        .with_device_name("Alice's iPad");
         let peer_bob = PeerEntity::new(
             PeerId::new("USER_BOB".to_string())?,
             "Bob".to_string(),
@@ -115,12 +125,37 @@ mod tests {
         assert_eq!(peers.len(), 2);
         assert_eq!(peers[0].display_alias(), "Alice");
         assert_eq!(peers[0].avatar_emoji(), "🦊");
+        assert_eq!(peers[0].device_name(), "Alice's iPad");
         assert!(peers[0].is_trusted());
         assert_eq!(reopened.list_transfer_records()?.len(), 1);
 
         assert!(reopened.delete_peer(&PeerId::new("USER_BOB".to_string())?)?);
         let reopened_again = FileStorageEngine::open(temp_dir.clone())?;
         assert_eq!(reopened_again.list_all_peers()?.len(), 1);
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
+        Ok(())
+    }
+
+    #[test]
+    fn test_legacy_peers_json_without_device_name_migrates_cleanly() -> Result<(), AirShipError> {
+        let temp_dir =
+            std::env::temp_dir().join(format!("airship_legacy_peers_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&temp_dir);
+        std::fs::create_dir_all(&temp_dir).expect("create temp dir");
+
+        let legacy_json = format!(
+            "[{{\"peerIdentifier\":\"USER_LEGACY\",\"displayAlias\":\"Legacy User\",\"fingerprintHex\":\"{}\",\"isTrusted\":true,\"avatarEmoji\":\"🚀\"}}]",
+            "d".repeat(64)
+        );
+        std::fs::write(temp_dir.join("peers.json"), legacy_json).expect("write legacy peers");
+
+        let engine = FileStorageEngine::open(temp_dir.clone())?;
+        let peers = engine.list_all_peers()?;
+        assert_eq!(peers.len(), 1);
+        assert_eq!(peers[0].display_alias(), "Legacy User");
+        assert_eq!(peers[0].avatar_emoji(), "🚀");
+        assert_eq!(peers[0].device_name(), "");
 
         let _ = std::fs::remove_dir_all(&temp_dir);
         Ok(())

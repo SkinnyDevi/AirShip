@@ -31,6 +31,8 @@ struct StoredPeerRecord {
     is_trusted: bool,
     #[serde(default = "default_avatar_emoji")]
     avatar_emoji: String,
+    #[serde(default)]
+    device_name: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -56,6 +58,7 @@ fn peer_entity_to_record(entity: &PeerEntity) -> StoredPeerRecord {
         fingerprint_hex: entity.fingerprint().as_str().to_string(),
         is_trusted: entity.is_trusted(),
         avatar_emoji: entity.avatar_emoji().to_string(),
+        device_name: entity.device_name().to_string(),
     }
 }
 
@@ -70,7 +73,8 @@ fn record_to_peer_entity(record: StoredPeerRecord) -> Result<PeerEntity, AirShip
 
     Ok(
         PeerEntity::new(peer_id, record.display_alias, fingerprint, trust_level)
-            .with_avatar_emoji(record.avatar_emoji),
+            .with_avatar_emoji(record.avatar_emoji)
+            .with_device_name(record.device_name),
     )
 }
 
@@ -265,7 +269,8 @@ impl TrustWriteStore for FileStorageEngine {
             existing.fingerprint().clone(),
             new_level,
         )
-        .with_avatar_emoji(existing.avatar_emoji());
+        .with_avatar_emoji(existing.avatar_emoji())
+        .with_device_name(existing.device_name());
 
         guard.insert(peer_identifier.clone(), updated);
         self.persist_peers(&guard)

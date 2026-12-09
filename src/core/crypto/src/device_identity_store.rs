@@ -18,6 +18,11 @@ pub trait DeviceIdentityStore: Send + Sync {
         updated_emoji: &str,
     ) -> Result<PersistentDeviceIdentity, AirShipError>;
 
+    fn update_device_name(
+        &self,
+        updated_device_name: &str,
+    ) -> Result<PersistentDeviceIdentity, AirShipError>;
+
     fn regenerate_identity(
         &self,
         default_alias: &str,

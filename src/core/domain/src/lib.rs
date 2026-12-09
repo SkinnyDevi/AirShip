@@ -82,4 +82,19 @@ mod tests {
 
         Ok(())
     }
+
+    #[test]
+    fn test_peer_entity_device_name_normalization() -> Result<(), AirShipError> {
+        let peer_id = PeerId::new("CAROL_NODE".to_string())?;
+        let hash = CryptoHash::from_hex("c".repeat(64))?;
+        let peer = PeerEntity::new(
+            peer_id,
+            "Carol".to_string(),
+            hash,
+            TrustLevel::UntrustedPrompt,
+        )
+        .with_device_name("  Carol's iPhone  ");
+        assert_eq!(peer.device_name(), "Carol's iPhone");
+        Ok(())
+    }
 }

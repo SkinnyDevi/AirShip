@@ -17,6 +17,10 @@ fn normalize_avatar_emoji(raw_emoji: impl Into<String>) -> String {
     }
 }
 
+fn normalize_device_name(raw_name: impl Into<String>) -> String {
+    raw_name.into().trim().to_string()
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IdentityKeypair {
     public_key_bytes: Vec<u8>,
@@ -68,6 +72,7 @@ pub struct PersistentDeviceIdentity {
     keypair: IdentityKeypair,
     display_alias: String,
     avatar_emoji: String,
+    device_name: String,
 }
 
 impl PersistentDeviceIdentity {
@@ -76,11 +81,17 @@ impl PersistentDeviceIdentity {
             keypair,
             display_alias,
             avatar_emoji: DEFAULT_AVATAR_EMOJI.to_string(),
+            device_name: String::new(),
         }
     }
 
     pub fn with_avatar_emoji(mut self, avatar_emoji: impl Into<String>) -> Self {
         self.avatar_emoji = normalize_avatar_emoji(avatar_emoji);
+        self
+    }
+
+    pub fn with_device_name(mut self, device_name: impl Into<String>) -> Self {
+        self.device_name = normalize_device_name(device_name);
         self
     }
 
@@ -98,6 +109,10 @@ impl PersistentDeviceIdentity {
 
     pub fn avatar_emoji(&self) -> &str {
         &self.avatar_emoji
+    }
+
+    pub fn device_name(&self) -> &str {
+        &self.device_name
     }
 
     pub fn fingerprint_hex(&self) -> &str {

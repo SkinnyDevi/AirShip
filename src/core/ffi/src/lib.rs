@@ -71,15 +71,23 @@ mod tests {
         assert_eq!(controller.get_local_fingerprint()?.len(), 64);
         assert_eq!(controller.get_local_display_alias()?, "My Device");
         assert_eq!(controller.get_local_avatar_emoji()?, "😊");
+        assert_eq!(controller.get_local_device_name()?, "");
+
+        let with_device_name =
+            controller.update_local_device_name("  Felix's iPhone  ".to_string())?;
+        assert_eq!(with_device_name.device_name, "Felix's iPhone");
+        assert_eq!(controller.get_local_device_name()?, "Felix's iPhone");
 
         let renamed = controller.update_local_alias("Updated Mac".to_string())?;
         assert_eq!(renamed.display_alias, "Updated Mac");
         assert_eq!(renamed.avatar_emoji, "😊");
+        assert_eq!(renamed.device_name, "Felix's iPhone");
         assert_eq!(renamed.user_name_id, initial_id);
 
         let with_emoji = controller.update_local_avatar_emoji("🚀".to_string())?;
         assert_eq!(with_emoji.avatar_emoji, "🚀");
         assert_eq!(with_emoji.display_alias, "Updated Mac");
+        assert_eq!(with_emoji.device_name, "Felix's iPhone");
 
         let reloaded = AirShipCoreController::new(
             storage_dir.to_string_lossy().to_string(),
@@ -89,11 +97,13 @@ mod tests {
         assert_eq!(reloaded.get_local_user_name_id()?, initial_id);
         assert_eq!(reloaded.get_local_display_alias()?, "Updated Mac");
         assert_eq!(reloaded.get_local_avatar_emoji()?, "🚀");
+        assert_eq!(reloaded.get_local_device_name()?, "Felix's iPhone");
 
         let reset = reloaded.reset_local_identity("Fallback".to_string())?;
         assert_ne!(reset.user_name_id, initial_id);
         assert_eq!(reset.display_alias, "Updated Mac");
         assert_eq!(reset.avatar_emoji, "😊");
+        assert_eq!(reset.device_name, "Felix's iPhone");
 
         let _ = std::fs::remove_dir_all(&storage_dir);
         Ok(())
@@ -115,10 +125,12 @@ mod tests {
             test_fingerprint.clone(),
             false,
             "🦊".to_string(),
+            "Remote iPhone".to_string(),
         )?;
         let listed = controller.list_all_peers()?;
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].avatar_emoji, "🦊");
+        assert_eq!(listed[0].device_name, "Remote iPhone");
 
         assert_eq!(
             controller.evaluate_sender_trust(

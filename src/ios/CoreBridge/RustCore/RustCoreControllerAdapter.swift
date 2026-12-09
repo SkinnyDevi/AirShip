@@ -162,7 +162,8 @@ public final class RustCoreControllerAdapter: RustCoreControlling, @unchecked Se
 				displayAlias: alias,
 				fingerprintHex: fingerprintHex,
 				isTrusted: isTrusted,
-				avatarEmoji: avatarEmoji
+				avatarEmoji: avatarEmoji,
+				deviceName: ""
 			)
 		}
 	}
