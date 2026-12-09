@@ -213,7 +213,7 @@ public final class TrustListViewModel: ObservableObject {
 				alias: resolvedAlias,
 				fingerprintHex: directoryEntry.fingerprintHex,
 				isTrusted: false,
-				avatarEmoji: directoryEntry.avatarEmoji,
+				avatarEmoji: TransferProtocolConstants.defaultAvatarEmoji,
 				deviceName: directoryEntry.deviceName
 			)
 			return

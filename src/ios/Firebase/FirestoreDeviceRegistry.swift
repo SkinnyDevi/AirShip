@@ -10,7 +10,6 @@ private enum FirestoreDeviceRegistrySchema {
 	static let userNameIdField = "userNameId"
 	static let deviceNameField = "deviceName"
 	static let displayAliasField = "displayAlias"
-	static let avatarEmojiField = "avatarEmoji"
 	static let fingerprintHexField = "fingerprintHex"
 	static let publicKeyBase64Field = "publicKeyBase64"
 	static let platformField = "platform"
@@ -23,7 +22,6 @@ private func buildDeviceDocumentPayload(from record: RegisteredDeviceRecord) -> 
 		FirestoreDeviceRegistrySchema.userNameIdField: record.userNameId,
 		FirestoreDeviceRegistrySchema.deviceNameField: record.deviceName,
 		FirestoreDeviceRegistrySchema.displayAliasField: record.displayAlias,
-		FirestoreDeviceRegistrySchema.avatarEmojiField: record.avatarEmoji,
 		FirestoreDeviceRegistrySchema.fingerprintHexField: record.fingerprintHex,
 		FirestoreDeviceRegistrySchema.publicKeyBase64Field: record.publicKeyBase64,
 		FirestoreDeviceRegistrySchema.platformField: record.platform,
@@ -40,7 +38,6 @@ private func buildDirectoryDocumentPayload(
 		FirestoreDeviceRegistrySchema.userNameIdField: record.userNameId,
 		FirestoreDeviceRegistrySchema.displayAliasField: record.displayAlias,
 		FirestoreDeviceRegistrySchema.deviceNameField: record.deviceName,
-		FirestoreDeviceRegistrySchema.avatarEmojiField: record.avatarEmoji,
 		FirestoreDeviceRegistrySchema.fingerprintHexField: record.fingerprintHex,
 		FirestoreDeviceRegistrySchema.updatedAtField: FieldValue.serverTimestamp(),
 	]
@@ -58,7 +55,6 @@ private func decodeRegisteredDevice(
 		userNameId: userNameId,
 		deviceName: data[FirestoreDeviceRegistrySchema.deviceNameField] as? String ?? "",
 		displayAlias: data[FirestoreDeviceRegistrySchema.displayAliasField] as? String ?? userNameId,
-		avatarEmoji: data[FirestoreDeviceRegistrySchema.avatarEmojiField] as? String ?? "",
 		fingerprintHex: data[FirestoreDeviceRegistrySchema.fingerprintHexField] as? String ?? "",
 		publicKeyBase64: data[FirestoreDeviceRegistrySchema.publicKeyBase64Field] as? String ?? "",
 		platform: data[FirestoreDeviceRegistrySchema.platformField] as? String ?? "ios",
@@ -82,7 +78,6 @@ private func decodePeerDirectoryEntry(
 		userNameId: userNameId,
 		displayAlias: data[FirestoreDeviceRegistrySchema.displayAliasField] as? String ?? userNameId,
 		deviceName: data[FirestoreDeviceRegistrySchema.deviceNameField] as? String ?? "",
-		avatarEmoji: data[FirestoreDeviceRegistrySchema.avatarEmojiField] as? String ?? "",
 		fingerprintHex: fingerprintHex
 	)
 }

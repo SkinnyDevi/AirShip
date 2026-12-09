@@ -55,7 +55,6 @@ final class DeviceRegistryTests: XCTestCase {
 			userNameId: "USER_IPHONE_1",
 			deviceName: "Felix's iPhone 18 Pro Max",
 			displayAlias: "Felix",
-			avatarEmoji: "🦊",
 			fingerprintHex: String(repeating: "a", count: 64),
 			publicKeyBase64: "pk1",
 			ownerUid: "uid-felix"
@@ -83,7 +82,6 @@ final class DeviceRegistryTests: XCTestCase {
 			userNameId: "USER_IPAD_1",
 			deviceName: "Felix's iPad Pro",
 			displayAlias: "Felix",
-			avatarEmoji: "🦊",
 			fingerprintHex: String(repeating: "b", count: 64),
 			publicKeyBase64: "pk2",
 			ownerUid: "uid-felix"
@@ -119,7 +117,6 @@ final class DeviceRegistryTests: XCTestCase {
 			userNameId: "USER_OTHER_MAC",
 			deviceName: "MacBook Pro",
 			displayAlias: "FelixCloud",
-			avatarEmoji: "🚀",
 			fingerprintHex: String(repeating: "2", count: 64),
 			publicKeyBase64: "pk_mac",
 			ownerUid: "uid-felix"
@@ -197,7 +194,6 @@ final class DeviceRegistryTests: XCTestCase {
 		let selfRecord = syncedDevices.first { $0.userNameId == "USER_THIS_IPHONE" }
 		XCTAssertEqual(selfRecord?.deviceName, "Felix's iPhone 18 Pro Max")
 		XCTAssertEqual(selfRecord?.displayAlias, "FelixCloud")
-		XCTAssertEqual(selfRecord?.avatarEmoji, "🚀")
 
 		await coordinator.unregisterCurrentDeviceAndClear()
 		try await Task.sleep(for: .milliseconds(30))
@@ -217,7 +213,6 @@ final class DeviceRegistryTests: XCTestCase {
 				userNameId: "USER_DIR_BOB",
 				deviceName: "Bob's iPhone 17 Pro",
 				displayAlias: "Bob",
-				avatarEmoji: "🛸",
 				fingerprintHex: String(repeating: "f", count: 64),
 				publicKeyBase64: "pk_bob",
 				ownerUid: "uid-bob"
@@ -237,7 +232,7 @@ final class DeviceRegistryTests: XCTestCase {
 		let addedPeer = try XCTUnwrap(viewModel.peers.first { $0.id == "USER_DIR_BOB" })
 		XCTAssertEqual(addedPeer.displayAlias, "Bob")
 		XCTAssertEqual(addedPeer.deviceName, "Bob's iPhone 17 Pro")
-		XCTAssertEqual(addedPeer.avatarEmoji, "🛸")
+		XCTAssertEqual(addedPeer.avatarEmoji, TransferProtocolConstants.defaultAvatarEmoji)
 		XCTAssertEqual(addedPeer.fingerprintHex, String(repeating: "f", count: 64))
 		XCTAssertFalse(addedPeer.isTrusted)
 	}

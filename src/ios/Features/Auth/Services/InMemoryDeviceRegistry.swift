@@ -25,7 +25,6 @@ public final class InMemoryDeviceRegistry: DeviceRegistrySyncing, PeerDirectoryL
 			userNameId: record.userNameId,
 			displayAlias: record.displayAlias,
 			deviceName: record.deviceName,
-			avatarEmoji: record.avatarEmoji,
 			fingerprintHex: record.fingerprintHex
 		)
 		lock.withLock {

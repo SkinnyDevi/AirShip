@@ -23,7 +23,8 @@ public func annotatingOwnAccountDevices(
 	}
 }
 
-public final class AccountDeviceRegistryCoordinator: OwnAccountDeviceProviding, @unchecked Sendable {
+public final class AccountDeviceRegistryCoordinator: OwnAccountDeviceProviding, @unchecked Sendable
+{
 	private let coreBridge: any AirShipCoreBridgeProtocol
 	private let authSessionProvider: any AuthSessionProviding
 	private let accountReader: (any UserAccountReading)?
@@ -123,14 +124,10 @@ public final class AccountDeviceRegistryCoordinator: OwnAccountDeviceProviding, 
 			nonEmptyTrimmed(profile?.username)
 			?? nonEmptyTrimmed(account.displayName)
 			?? coreBridge.getLocalDisplayAlias()
-		let resolvedEmoji =
-			nonEmptyTrimmed(profile?.avatarEmoji)
-			?? coreBridge.getLocalAvatarEmoji()
 		return RegisteredDeviceRecord(
 			userNameId: coreBridge.getLocalUserNameId(),
 			deviceName: coreBridge.getLocalDeviceName(),
 			displayAlias: resolvedAlias,
-			avatarEmoji: resolvedEmoji,
 			fingerprintHex: coreBridge.getLocalFingerprint(),
 			publicKeyBase64: coreBridge.getLocalPublicKeyBase64(),
 			platform: platform,
