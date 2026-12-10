@@ -347,7 +347,7 @@ private fun ChangePasswordDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
         containerColor = AirShipColors.SecondaryCardBackground,
-        title = { Text("Change Password", color = AirShipColors.TextPrimary, fontWeight = FontWeight.Bold) },
+        title = { Text("Reset Password", color = AirShipColors.TextPrimary, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SecurePasswordTextField(
@@ -444,8 +444,7 @@ private fun CloudAccountSection(
     authSession: AuthSessionState,
     onRequestSignIn: () -> Unit,
     onSignOut: () -> Unit,
-    onOpenChangePassword: () -> Unit,
-    onOpenDeleteCloudAccount: () -> Unit
+    onOpenResetPassword: () -> Unit
 ) {
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -467,18 +466,12 @@ private fun CloudAccountSection(
             )
             when (authSession) {
                 is AuthSessionState.SignedIn -> {
-                    Text(
-                        text = authSession.account.email,
-                        color = AirShipColors.TextPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium
-                    )
                     FilledTonalButton(
-                        onClick = onOpenChangePassword,
+                        onClick = onOpenResetPassword,
                         shape = CircleShape,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Change Password", fontWeight = FontWeight.SemiBold)
+                        Text("Reset Password", fontWeight = FontWeight.SemiBold)
                     }
                     OutlinedButton(
                         onClick = onSignOut,
@@ -486,15 +479,6 @@ private fun CloudAccountSection(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Sign Out", color = AirShipColors.TextPrimary, fontWeight = FontWeight.SemiBold)
-                    }
-                    OutlinedButton(
-                        onClick = onOpenDeleteCloudAccount,
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, AirShipColors.DestructiveRed.copy(alpha = 0.6f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AirShipColors.DestructiveRed),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Delete Account", fontWeight = FontWeight.SemiBold)
                     }
                 }
                 AuthSessionState.SignedOut -> {
@@ -624,17 +608,31 @@ internal fun UserSettingsSubScreen(
                 authSession = uiState.authSession,
                 onRequestSignIn = onRequestSignIn,
                 onSignOut = onSignOut,
-                onOpenChangePassword = { isChangePasswordVisible = true },
-                onOpenDeleteCloudAccount = { isDeleteCloudAccountVisible = true }
+                onOpenResetPassword = { isChangePasswordVisible = true }
             )
         }
+        val syncFootnote = if (uiState.authSession.isAuthenticated) {
+            "Synced with your AirShip account. Device identity keys stay stored locally on this device."
+        } else {
+            "Device identity keys stay stored locally on this device. LAN transfers never leave your Wi-Fi network."
+        }
         Text(
-            text = "Device identity keys stay stored locally on this device. LAN transfers never leave your Wi-Fi network.",
+            text = syncFootnote,
             color = AirShipColors.TextSecondary,
             fontSize = 12.sp,
             modifier = Modifier.padding(horizontal = 4.dp)
         )
-        if (!uiState.hasCloudAuthEnabled) {
+        if (uiState.hasCloudAuthEnabled && uiState.authSession.isAuthenticated) {
+            OutlinedButton(
+                onClick = { isDeleteCloudAccountVisible = true },
+                modifier = Modifier.fillMaxWidth(),
+                shape = CircleShape,
+                border = BorderStroke(1.dp, AirShipColors.DestructiveRed.copy(alpha = 0.6f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = AirShipColors.DestructiveRed)
+            ) {
+                Text(text = "Delete Account", fontWeight = FontWeight.SemiBold)
+            }
+        } else if (!uiState.hasCloudAuthEnabled) {
             OutlinedButton(
                 onClick = { isDeleteDialogVisible = true },
                 modifier = Modifier.fillMaxWidth(),
