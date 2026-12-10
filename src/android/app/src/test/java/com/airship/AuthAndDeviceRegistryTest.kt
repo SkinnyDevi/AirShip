@@ -11,7 +11,10 @@ import com.airship.features.auth.AuthViewModel
 import com.airship.features.auth.DeviceRegistryResult
 import com.airship.features.auth.InMemoryAuthService
 import com.airship.features.auth.InMemoryDeviceRegistry
+import com.airship.features.auth.InMemoryTrustedContactsStore
 import com.airship.features.auth.RegisteredDeviceRecord
+import com.airship.features.auth.TrustedContactsSyncCoordinator
+import com.airship.corebridge.BridgeResult
 import com.airship.features.settings.InMemoryUserAccountStore
 import com.airship.features.settings.SettingsViewModel
 import com.airship.features.trustlist.TrustListViewModel
@@ -192,12 +195,20 @@ class AuthAndDeviceRegistryTest {
         )
         val authService = InMemoryAuthService()
         val registry = InMemoryDeviceRegistry()
+        val contactsStore = InMemoryTrustedContactsStore()
         val coordinator = AccountDeviceRegistryCoordinator(mockBridge, registry)
+        val contactsCoordinator = TrustedContactsSyncCoordinator(mockBridge, authService, contactsStore)
         val settingsViewModel = SettingsViewModel(
             coreBridge = mockBridge,
             userAccountStore = InMemoryUserAccountStore(),
             authService = authService,
-            deviceRegistryCoordinator = coordinator
+            deviceRegistryCoordinator = coordinator,
+            trustedContactsCoordinator = contactsCoordinator
+        )
+        val trustListViewModel = TrustListViewModel(
+            coreBridge = mockBridge,
+            authSessionProvider = authService,
+            trustedContactsCoordinator = contactsCoordinator
         )
 
         assertFalse(mockBridge.isAuthenticatedSession)
@@ -206,12 +217,17 @@ class AuthAndDeviceRegistryTest {
         assertTrue(settingsViewModel.uiState.value.authSession.isAuthenticated)
         assertNotNull((registry.lookupPeer("USER_ANDROID_9") as DeviceRegistryResult.Success).value)
 
+        trustListViewModel.updateNewUserId("USER_TRUSTED_1")
+        trustListViewModel.submitNewUser()
+        assertEquals(1, (mockBridge.listPeers() as BridgeResult.Success).value.size)
+
         settingsViewModel.changePassword("StrongPass1!", "NewStrong2!", "NewStrong2!")
         assertEquals("Password updated", settingsViewModel.uiState.value.feedbackMessage)
 
         settingsViewModel.signOut()
         assertFalse(mockBridge.isAuthenticatedSession)
         assertNull((registry.lookupPeer("USER_ANDROID_9") as DeviceRegistryResult.Success).value)
+        assertTrue((mockBridge.listPeers() as BridgeResult.Success).value.isEmpty())
 
         authService.signIn("cris@airship.app", "NewStrong2!")
         assertTrue(mockBridge.isAuthenticatedSession)
@@ -225,5 +241,136 @@ class AuthAndDeviceRegistryTest {
         assertFalse(settingsViewModel.uiState.value.authSession.isAuthenticated)
         assertFalse(mockBridge.isAuthenticatedSession)
         assertNull((registry.lookupPeer("USER_ANDROID_9") as DeviceRegistryResult.Success).value)
+        assertTrue((mockBridge.listPeers() as BridgeResult.Success).value.isEmpty())
+    }
+
+    @Test
+    fun testTrustedContactsSyncAcrossDevicesAndRevokeOnSignOut() = runTest(UnconfinedTestDispatcher()) {
+        val sharedCloudContacts = InMemoryTrustedContactsStore()
+        val authService = InMemoryAuthService()
+
+        val deviceABridge = MockCoreBridge(localUserNameId = "USER_DEVICE_A")
+        val deviceBBridge = MockCoreBridge(localUserNameId = "USER_DEVICE_B")
+
+        val coordinatorA = TrustedContactsSyncCoordinator(
+            coreBridge = deviceABridge,
+            authSessionProvider = authService,
+            trustedContactsStore = sharedCloudContacts
+        )
+        val coordinatorB = TrustedContactsSyncCoordinator(
+            coreBridge = deviceBBridge,
+            authSessionProvider = authService,
+            trustedContactsStore = sharedCloudContacts
+        )
+        coordinatorA.startObserving(backgroundScope)
+        coordinatorB.startObserving(backgroundScope)
+
+        val trustListA = TrustListViewModel(
+            coreBridge = deviceABridge,
+            authSessionProvider = authService,
+            trustedContactsCoordinator = coordinatorA
+        )
+
+        authService.createAccount("cris@airship.app", "StrongPass1!", "Cris")
+        testScheduler.advanceUntilIdle()
+        trustListA.updateNewUserId("USER_FRIEND_1")
+        trustListA.submitNewUser()
+        testScheduler.advanceUntilIdle()
+
+        val deviceBPeersAfterAdd = (deviceBBridge.listPeers() as BridgeResult.Success).value
+        assertEquals(1, deviceBPeersAfterAdd.size)
+        assertEquals("USER_FRIEND_1", deviceBPeersAfterAdd[0].identifier)
+        assertTrue(deviceBPeersAfterAdd[0].isTrusted)
+
+        authService.signOut()
+        testScheduler.advanceUntilIdle()
+        val deviceBPeersAfterSignOut = (deviceBBridge.listPeers() as BridgeResult.Success).value
+        assertTrue(deviceBPeersAfterSignOut.isEmpty())
+
+        authService.signIn("cris@airship.app", "StrongPass1!")
+        testScheduler.advanceUntilIdle()
+        val deviceBPeersAfterRelogin = (deviceBBridge.listPeers() as BridgeResult.Success).value
+        assertEquals(1, deviceBPeersAfterRelogin.size)
+        assertEquals("USER_FRIEND_1", deviceBPeersAfterRelogin[0].identifier)
+
+        trustListA.toggleTrust(trustListA.uiState.value.peers.first())
+        testScheduler.advanceUntilIdle()
+        val deviceBPeersAfterRemove = (deviceBBridge.listPeers() as BridgeResult.Success).value
+        assertTrue(deviceBPeersAfterRemove.isEmpty())
+
+        coordinatorA.stopObserving()
+        coordinatorB.stopObserving()
+    }
+
+    @Test
+    fun testDeleteAccountAndRecreateAccountDoesNotKeepPreviousTrustedPeers() = runTest(UnconfinedTestDispatcher()) {
+        val authService = InMemoryAuthService()
+        val deviceRegistry = InMemoryDeviceRegistry()
+        val contactsStore = InMemoryTrustedContactsStore()
+        val mockBridge = MockCoreBridge(
+            localUserNameId = "USER_ANDROID_1",
+            initialPeers = listOf(
+                PeerBridgeModel(
+                    identifier = "USER_NEARBY_1",
+                    displayAlias = "Felix",
+                    fingerprintHex = "a".repeat(64),
+                    isTrusted = false,
+                    isNearby = true,
+                    isSaved = false
+                )
+            )
+        )
+        val deviceCoordinator = AccountDeviceRegistryCoordinator(mockBridge, deviceRegistry)
+        val contactsCoordinator = TrustedContactsSyncCoordinator(mockBridge, authService, contactsStore)
+        contactsCoordinator.startObserving(backgroundScope)
+
+        val trustListViewModel = TrustListViewModel(
+            coreBridge = mockBridge,
+            authSessionProvider = authService,
+            trustedContactsCoordinator = contactsCoordinator
+        )
+        val settingsViewModel = SettingsViewModel(
+            coreBridge = mockBridge,
+            userAccountStore = InMemoryUserAccountStore(),
+            authService = authService,
+            deviceRegistryCoordinator = deviceCoordinator,
+            trustedContactsCoordinator = contactsCoordinator
+        )
+
+        authService.createAccount("cris@airship.app", "StrongPass1!", "Cris")
+        testScheduler.advanceUntilIdle()
+
+        trustListViewModel.toggleTrust(trustListViewModel.uiState.value.peers.first())
+        testScheduler.advanceUntilIdle()
+        assertTrue((mockBridge.listPeers() as BridgeResult.Success).value.first().isTrusted)
+
+        settingsViewModel.deleteCloudAccount("StrongPass1!")
+        testScheduler.advanceUntilIdle()
+        assertFalse(authService.currentSession.isAuthenticated)
+        assertTrue((mockBridge.listPeers() as BridgeResult.Success).value.none { it.isTrusted })
+
+        authService.createAccount("cris@airship.app", "StrongPass1!", "Cris")
+        testScheduler.advanceUntilIdle()
+        assertTrue((mockBridge.listPeers() as BridgeResult.Success).value.none { it.isTrusted })
+
+        trustListViewModel.updateNewUserId("USER_ANDROID_1")
+        trustListViewModel.requestAddUserConfirmation()
+        assertNull(trustListViewModel.uiState.value.pendingConfirmation)
+        assertNotNull(trustListViewModel.uiState.value.errorMessage)
+
+        val currentUid = authService.currentSession.currentAccount?.uid.orEmpty()
+        contactsStore.upsertTrustedContact(
+            uid = currentUid,
+            contact = com.airship.features.auth.TrustedContactRecord(
+                peerIdentifier = "USER_ANDROID_1",
+                displayAlias = "My Own Phone",
+                fingerprintHex = "a".repeat(64),
+                isTrusted = true
+            )
+        )
+        testScheduler.advanceUntilIdle()
+        assertTrue(trustListViewModel.uiState.value.filteredPeers.none { it.identifier == "USER_ANDROID_1" })
+
+        contactsCoordinator.stopObserving()
     }
 }

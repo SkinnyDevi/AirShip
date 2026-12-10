@@ -11,6 +11,9 @@ import com.airship.features.auth.AuthResult
 import com.airship.features.auth.AuthService
 import com.airship.features.auth.AuthSessionState
 import com.airship.features.auth.AuthValidation
+import com.airship.features.auth.DeviceRegistryResult
+import com.airship.features.auth.TrustedContactsResult
+import com.airship.features.auth.TrustedContactsSyncCoordinator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -78,6 +81,7 @@ class SettingsViewModel(
     private val permissionInspector: PermissionInspector = MockPermissionInspector(),
     private val authService: AuthService? = null,
     private val deviceRegistryCoordinator: AccountDeviceRegistryCoordinator? = null,
+    private val trustedContactsCoordinator: TrustedContactsSyncCoordinator? = null,
     appVersionDescription: String = formattedAppVersionDescription(AppVersionDefaults.FallbackShortVersion, null),
     private val onLocalIdentityChanged: () -> Unit = {}
 ) : ViewModel() {
@@ -276,6 +280,7 @@ class SettingsViewModel(
             if (activeUid != null) {
                 deviceRegistryCoordinator?.unregisterCurrentDevice(activeUid)
             }
+            trustedContactsCoordinator?.revokeLocalSavedPeers()
             when (val result = service.signOut()) {
                 is AuthResult.Success -> emitFeedback("Signed out")
                 is AuthResult.Failure -> emitFeedback(result.error.message)
@@ -307,12 +312,20 @@ class SettingsViewModel(
         val activeUid = service.currentSession.currentAccount?.uid ?: return
         viewModelScope.launch {
             val result = service.deleteAccount(currentPassword) {
-                deviceRegistryCoordinator?.deleteAllDevicesForAccount(activeUid)
+                val contactsResult = trustedContactsCoordinator?.deleteAllContactsForAccount(activeUid)
+                if (contactsResult is TrustedContactsResult.Failure) {
+                    error(contactsResult.message)
+                }
+                val devicesResult = deviceRegistryCoordinator?.deleteAllDevicesForAccount(activeUid)
+                if (devicesResult is DeviceRegistryResult.Failure) {
+                    error(devicesResult.message)
+                }
             }
             when (result) {
                 is AuthResult.Success -> {
                     coreBridge.setAuthenticatedSession(false)
                     deviceRegistryCoordinator?.clearLocalDeviceCache()
+                    trustedContactsCoordinator?.revokeLocalSavedPeers()
                     _uiState.update {
                         it.copy(
                             authSession = AuthSessionState.SignedOut,
