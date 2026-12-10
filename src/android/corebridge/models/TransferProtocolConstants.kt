@@ -8,6 +8,8 @@ object TransferProtocolConstants {
     const val TxtFingerprintKey = "fp"
     const val TxtAvatarKey = "emoji"
     const val TxtVersionKey = "ver"
+    const val TxtDeviceNameKey = "dev"
+    const val MaxTxtDeviceNameUtf8Bytes = 64
     const val DefaultAvatarEmoji = "😊"
     const val ReceivedFolderName = "AirShip"
     const val DefaultBindHost = "0.0.0.0"

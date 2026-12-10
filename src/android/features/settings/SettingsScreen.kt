@@ -243,6 +243,7 @@ fun SettingsScreen(
                         onBack = viewModel::navigateBack,
                         onOpenEmojiPicker = { isEmojiPickerVisible = true },
                         onSaveUsername = viewModel::updateUsername,
+                        onSaveDeviceName = viewModel::updateDeviceName,
                         onSaveEmail = viewModel::updateEmail,
                         onDeleteAccount = viewModel::deleteLocalAccount
                     )

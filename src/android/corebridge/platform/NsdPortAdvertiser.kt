@@ -5,6 +5,26 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import com.airship.corebridge.LocalDeviceIdentity
 import com.airship.corebridge.TransferProtocolConstants
+import com.airship.corebridge.resolvedPeerDeviceName
+
+fun truncatedUtf8Prefix(rawValue: String, maxBytes: Int): String {
+    if (maxBytes <= 0 || rawValue.isEmpty()) return ""
+    if (rawValue.toByteArray(Charsets.UTF_8).size <= maxBytes) return rawValue
+
+    val builder = StringBuilder()
+    var accumulatedBytes = 0
+    var index = 0
+    while (index < rawValue.length) {
+        val codePoint = rawValue.codePointAt(index)
+        val charString = String(Character.toChars(codePoint))
+        val charBytes = charString.toByteArray(Charsets.UTF_8).size
+        if (accumulatedBytes + charBytes > maxBytes) break
+        builder.append(charString)
+        accumulatedBytes += charBytes
+        index += Character.charCount(codePoint)
+    }
+    return builder.toString()
+}
 
 interface NsdPortAdvertising {
     fun startAdvertising(
@@ -28,6 +48,11 @@ private fun buildNsdServiceInfo(
     setAttribute(TransferProtocolConstants.TxtFingerprintKey, identity.fingerprintHex)
     setAttribute(TransferProtocolConstants.TxtAvatarKey, identity.avatarEmoji)
     setAttribute(TransferProtocolConstants.TxtVersionKey, TransferProtocolConstants.ProtocolVersion)
+    val truncatedDeviceName = truncatedUtf8Prefix(
+        rawValue = resolvedPeerDeviceName(identity.deviceName),
+        maxBytes = TransferProtocolConstants.MaxTxtDeviceNameUtf8Bytes
+    )
+    setAttribute(TransferProtocolConstants.TxtDeviceNameKey, truncatedDeviceName)
 }
 
 class NsdPortAdvertiser(

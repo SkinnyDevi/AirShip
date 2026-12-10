@@ -41,7 +41,8 @@ data class TrustListUiState(
             } else {
                 byFilter.filter { peer ->
                     peer.displayAlias.contains(searchQuery, ignoreCase = true) ||
-                            peer.identifier.contains(searchQuery, ignoreCase = true)
+                        peer.identifier.contains(searchQuery, ignoreCase = true) ||
+                        peer.deviceName.contains(searchQuery, ignoreCase = true)
                 }
             }
             return matchingQuery.sortedBy { it.displayAlias.lowercase() }

@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.PI
 import kotlin.math.sin
 import com.airship.corebridge.PeerBridgeModel
+import com.airship.corebridge.formattedPeerSubtitle
 import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AirShipDimens
 import com.airship.designsystem.AppNavigationTab
@@ -427,7 +428,7 @@ private fun PeerListRow(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = peer.identifier,
+                text = formattedPeerSubtitle(peer),
                 color = AirShipColors.TextSecondary,
                 fontSize = 12.sp,
                 maxLines = 1,

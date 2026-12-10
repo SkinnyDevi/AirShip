@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import com.airship.corebridge.PeerBridgeModel
 import com.airship.corebridge.TransferProgressPhase
 import com.airship.corebridge.TransferProgressUpdate
+import com.airship.corebridge.formattedPeerSubtitle
 import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AirShipDimens
 import com.airship.designsystem.AirShipIcon
@@ -337,7 +338,7 @@ private fun NearbyPeerOptionRow(
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(text = displayLabel, color = AirShipColors.TextPrimary, fontWeight = FontWeight.SemiBold)
-            Text(text = peer.identifier, color = AirShipColors.TextSecondary, fontSize = 12.sp)
+            Text(text = formattedPeerSubtitle(peer), color = AirShipColors.TextSecondary, fontSize = 12.sp)
         }
         if (peer.isTrusted) {
             Icon(

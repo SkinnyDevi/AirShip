@@ -278,7 +278,9 @@ private fun AccountFieldCard(
     label: String,
     value: String,
     onValueChange: (String) -> Unit,
-    onSave: () -> Unit
+    onSave: () -> Unit,
+    placeholder: String? = null,
+    footnote: String? = null
 ) {
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -296,10 +298,18 @@ private fun AccountFieldCard(
                 value = value,
                 onValueChange = onValueChange,
                 label = { Text(label) },
+                placeholder = placeholder?.let { hint -> { Text(hint) } },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
+            if (!footnote.isNullOrBlank()) {
+                Text(
+                    text = footnote,
+                    color = AirShipColors.TextSecondary,
+                    fontSize = 12.sp
+                )
+            }
             Button(
                 onClick = onSave,
                 shape = CircleShape,
@@ -321,11 +331,13 @@ internal fun UserSettingsSubScreen(
     onBack: () -> Unit,
     onOpenEmojiPicker: () -> Unit,
     onSaveUsername: (String) -> Unit,
+    onSaveDeviceName: (String) -> Unit,
     onSaveEmail: (String) -> Unit,
     onDeleteAccount: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var usernameDraft by remember(uiState.profile.username) { mutableStateOf(uiState.profile.username) }
+    var deviceNameDraft by remember(uiState.deviceName) { mutableStateOf(uiState.deviceName) }
     var emailDraft by remember(uiState.profile.email) { mutableStateOf(uiState.profile.email) }
     var isDeleteDialogVisible by remember { mutableStateOf(false) }
 
@@ -385,6 +397,14 @@ internal fun UserSettingsSubScreen(
             value = usernameDraft,
             onValueChange = { usernameDraft = it },
             onSave = { onSaveUsername(usernameDraft) }
+        )
+        AccountFieldCard(
+            label = "Device Name",
+            value = deviceNameDraft,
+            onValueChange = { deviceNameDraft = it },
+            onSave = { onSaveDeviceName(deviceNameDraft) },
+            placeholder = "e.g. Pixel 9",
+            footnote = "Shown alongside your name to nearby AirShip devices."
         )
         AccountFieldCard(
             label = "Email (Optional)",

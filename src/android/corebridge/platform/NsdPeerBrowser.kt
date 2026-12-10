@@ -8,6 +8,7 @@ import androidx.annotation.RequiresApi
 import com.airship.corebridge.PeerBridgeModel
 import com.airship.corebridge.TransferProtocolConstants
 import com.airship.corebridge.resolvedPeerAvatarEmoji
+import com.airship.corebridge.resolvedPeerDeviceName
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +40,7 @@ interface NsdPeerBrowsing {
         localServiceNameProvider: () -> String?,
         onDiscoveryFailed: (reason: String, isRecoverable: Boolean) -> Unit
     )
+
     fun refreshBrowsing()
     fun stopBrowsing()
     fun findPeerEndpoint(peerIdentifier: String): DiscoveredLanPeer?
@@ -74,6 +76,9 @@ private fun mapResolvedServiceToPeer(
     val avatarEmoji = resolvedPeerAvatarEmoji(
         resolved.readTxtAttribute(TransferProtocolConstants.TxtAvatarKey)
     )
+    val deviceName = resolvedPeerDeviceName(
+        resolved.readTxtAttribute(TransferProtocolConstants.TxtDeviceNameKey)
+    )
     return DiscoveredLanPeer(
         peer = PeerBridgeModel(
             identifier = peerId,
@@ -81,7 +86,8 @@ private fun mapResolvedServiceToPeer(
             fingerprintHex = fingerprint,
             isTrusted = false,
             isNearby = true,
-            avatarEmoji = avatarEmoji
+            avatarEmoji = avatarEmoji,
+            deviceName = deviceName
         ),
         hostAddress = hostAddress,
         port = resolved.port
@@ -105,10 +111,13 @@ class NsdPeerBrowser(
 
     @Volatile
     private var discoveryListener: NsdManager.DiscoveryListener? = null
+
     @Volatile
     private var activeLocalPeerId: String = ""
+
     @Volatile
     private var localServiceNameLookup: () -> String? = { null }
+
     @Volatile
     private var failureCallback: (String, Boolean) -> Unit = { _, _ -> }
 
@@ -179,6 +188,7 @@ class NsdPeerBrowser(
                 stopDiscoverySession()
                 failureCallback("NSD discovery failed (code $errorCode)", true)
             }
+
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
         }
 

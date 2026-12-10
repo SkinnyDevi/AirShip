@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airship.corebridge.PeerBridgeModel
+import com.airship.corebridge.resolvedPeerDeviceName
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -91,6 +92,14 @@ fun radarPeerDisplayLabel(peer: PeerBridgeModel): String {
     val isUnresolvedAlias = trimmedAlias.isEmpty() ||
         trimmedAlias.equals(trimmedIdentifier, ignoreCase = true)
     return if (isUnresolvedAlias) PeerRadarMetrics.LoadingPeerLabel else trimmedAlias
+}
+
+fun radarPeerDeviceLabel(peer: PeerBridgeModel): String? {
+    val trimmedDeviceName = resolvedPeerDeviceName(peer.deviceName)
+    if (trimmedDeviceName.isEmpty()) return null
+    val primaryLabel = radarPeerDisplayLabel(peer)
+    if (trimmedDeviceName.equals(primaryLabel, ignoreCase = true)) return null
+    return trimmedDeviceName
 }
 
 private fun radialOffset(angleRadians: Double, radiusDp: Float): OrbitalPeerOffset =
@@ -222,7 +231,13 @@ private fun OrbitalPeerNode(
     onPeerSelected: ((PeerBridgeModel) -> Unit)?
 ) {
     val displayLabel = radarPeerDisplayLabel(peer)
-    val accessibilityText = if (peer.isTrusted) "$displayLabel, trusted" else displayLabel
+    val deviceLabel = radarPeerDeviceLabel(peer)
+    val accessibilityParts = buildList {
+        add(displayLabel)
+        if (deviceLabel != null) add(deviceLabel)
+        if (peer.isTrusted) add("trusted")
+    }
+    val accessibilityText = accessibilityParts.joinToString(", ")
     val animatedOffsetX by animateDpAsState(
         targetValue = offset.horizontalDp.dp,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessLow),
@@ -279,6 +294,15 @@ private fun OrbitalPeerNode(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        if (deviceLabel != null) {
+            Text(
+                text = deviceLabel,
+                color = AirShipColors.TextSecondary,
+                fontSize = 9.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 

@@ -10,6 +10,7 @@ object UserAccountDefaults {
     const val DefaultAvatarEmoji = "🚀"
     const val MinUsernameLength = 2
     const val MaxUsernameLength = 32
+    const val MaxDeviceNameUtf8Bytes = 64
     val CuratedAvatarEmojis: List<String> = listOf(
         "🚀", "🎈", "🛸", "✈️", "⛵️", "🛰️",
         "🦊", "🐙", "🦉", "🐝", "🐳", "🦁",
@@ -40,6 +41,19 @@ fun validateAccountUsername(rawUsername: String): ValidationOutcome {
     }
     if (trimmed.length > UserAccountDefaults.MaxUsernameLength) {
         return ValidationOutcome.Invalid("Username must be ${UserAccountDefaults.MaxUsernameLength} characters or fewer.")
+    }
+    return ValidationOutcome.Valid(trimmed)
+}
+
+fun validateDeviceName(rawDeviceName: String): ValidationOutcome {
+    val trimmed = rawDeviceName.trim()
+    if (trimmed.isEmpty()) {
+        return ValidationOutcome.Invalid("Device name cannot be empty.")
+    }
+    if (trimmed.toByteArray(Charsets.UTF_8).size > UserAccountDefaults.MaxDeviceNameUtf8Bytes) {
+        return ValidationOutcome.Invalid(
+            "Device name cannot exceed ${UserAccountDefaults.MaxDeviceNameUtf8Bytes} bytes."
+        )
     }
     return ValidationOutcome.Valid(trimmed)
 }

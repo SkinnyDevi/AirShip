@@ -9,6 +9,7 @@ import com.airship.features.settings.formattedAppVersionDescription
 import com.airship.features.settings.validateAccountEmail
 import com.airship.features.settings.validateAccountUsername
 import com.airship.features.settings.validateAvatarEmoji
+import com.airship.features.settings.validateDeviceName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -47,6 +48,11 @@ class UserSettingsTest {
 
         assertTrue(validateAvatarEmoji(" ") is ValidationOutcome.Invalid)
         assertEquals(ValidationOutcome.Valid("🌊"), validateAvatarEmoji("🌊"))
+
+        assertTrue(validateDeviceName("   ") is ValidationOutcome.Invalid)
+        assertTrue(validateDeviceName("a".repeat(65)) is ValidationOutcome.Invalid)
+        assertTrue(validateDeviceName("🚀".repeat(17)) is ValidationOutcome.Invalid)
+        assertEquals(ValidationOutcome.Valid("Pixel 9"), validateDeviceName("  Pixel 9  "))
     }
 
     @Test
@@ -81,5 +87,25 @@ class UserSettingsTest {
         assertNotEquals(previousFingerprint, viewModel.uiState.value.certificateFingerprint)
         assertEquals("", viewModel.uiState.value.profile.email)
         assertEquals(UserAccountDefaults.DefaultAvatarEmoji, viewModel.uiState.value.profile.avatarEmoji)
+    }
+
+    @Test
+    fun testUpdateDeviceNamePersistsToBridgeAndUpdatesUiState() = runTest {
+        val mockBridge = MockCoreBridge(localDeviceName = "Pixel 8")
+        val viewModel = SettingsViewModel(
+            coreBridge = mockBridge,
+            userAccountStore = InMemoryUserAccountStore()
+        )
+
+        assertEquals("Pixel 8", viewModel.uiState.value.deviceName)
+
+        viewModel.updateDeviceName("   ")
+        assertEquals("Pixel 8", viewModel.uiState.value.deviceName)
+        assertEquals("Device name cannot be empty.", viewModel.uiState.value.feedbackMessage)
+
+        viewModel.updateDeviceName("  Cris's Pixel 9  ")
+        assertEquals("Cris's Pixel 9", viewModel.uiState.value.deviceName)
+        assertEquals("Cris's Pixel 9", mockBridge.getLocalDeviceName())
+        assertEquals("Device name saved", viewModel.uiState.value.feedbackMessage)
     }
 }

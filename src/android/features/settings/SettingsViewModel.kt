@@ -46,6 +46,7 @@ fun formattedAppVersionDescription(
 data class SettingsUiState(
     val destination: SettingsDestination = SettingsDestination.Root,
     val profile: UserAccountProfile = UserAccountProfile(username = ""),
+    val deviceName: String = "",
     val appearanceMode: AppearanceMode = AppearanceMode.Auto,
     val permissionItems: List<AppPermissionItem> = emptyList(),
     val destinationFolderPath: String = "Downloads/AirShip",
@@ -78,6 +79,7 @@ class SettingsViewModel(
     private val _uiState = MutableStateFlow(
         SettingsUiState(
             profile = initialProfile,
+            deviceName = coreBridge.getLocalDeviceName(),
             appearanceMode = appearanceStore.loadAppearanceMode(),
             permissionItems = permissionInspector.inspectPermissions(initialNetworkState),
             networkState = initialNetworkState,
@@ -128,6 +130,13 @@ class SettingsViewModel(
         }
     }
 
+    fun updateDeviceName(rawDeviceName: String) {
+        when (val validation = validateDeviceName(rawDeviceName)) {
+            is ValidationOutcome.Invalid -> emitFeedback(validation.message)
+            is ValidationOutcome.Valid -> persistUpdatedDeviceName(validation.normalizedValue)
+        }
+    }
+
     fun updateEmail(rawEmail: String) {
         when (val validation = validateAccountEmail(rawEmail)) {
             is ValidationOutcome.Invalid -> emitFeedback(validation.message)
@@ -166,6 +175,7 @@ class SettingsViewModel(
             _uiState.update {
                 it.copy(
                     profile = freshProfile,
+                    deviceName = coreBridge.getLocalDeviceName(),
                     certificateFingerprint = nextFingerprint,
                     feedbackMessage = "Local account cleared and identity regenerated"
                 )
@@ -237,6 +247,23 @@ class SettingsViewModel(
         viewModelScope.launch {
             coreBridge.updateLocalAlias(normalizedUsername)
             onLocalIdentityChanged()
+        }
+    }
+
+    private fun persistUpdatedDeviceName(normalizedDeviceName: String) {
+        viewModelScope.launch {
+            when (val result = coreBridge.updateLocalDeviceName(normalizedDeviceName)) {
+                is BridgeResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            deviceName = coreBridge.getLocalDeviceName(),
+                            feedbackMessage = "Device name saved"
+                        )
+                    }
+                    onLocalIdentityChanged()
+                }
+                is BridgeResult.Failure -> emitFeedback(result.message)
+            }
         }
     }
 

@@ -9,6 +9,7 @@ import com.airship.corebridge.OutgoingAttachmentBridgeModel
 import com.airship.corebridge.PeerBridgeModel
 import com.airship.corebridge.TransferProgressPhase
 import com.airship.corebridge.TransferProgressUpdate
+import com.airship.corebridge.formattedPeerSubtitle
 import com.airship.corebridge.platform.DiscoveredLanPeer
 import com.airship.corebridge.platform.ForegroundTransferGuarding
 import com.airship.corebridge.platform.NsdPeerBrowsing
@@ -16,6 +17,8 @@ import com.airship.corebridge.platform.NsdPortAdvertising
 import com.airship.corebridge.platform.ReceivedFileExporting
 import com.airship.corebridge.platform.isGenericFallbackDeviceName
 import com.airship.corebridge.platform.resolveAndroidDeviceModelName
+import com.airship.corebridge.platform.truncatedUtf8Prefix
+import com.airship.designsystem.radarPeerDeviceLabel
 import com.airship.corebridge.rustcore.RustAirShipCoreBridge
 import com.airship.corebridge.rustcore.RustCoreControlling
 import com.airship.corebridge.rustcore.RustDownloadedItem
@@ -447,6 +450,32 @@ class RustCoreBridgeTest {
         val listed = (bridge.listPeers() as BridgeResult.Success).value
         assertEquals("iPhone 16 Pro", listed[0].deviceName)
         assertEquals("iPhone 16 Pro", fakeCore.storedPeers["USER_IOS2"]?.deviceName)
+    }
+
+    @Test
+    fun testTruncatedUtf8PrefixAndPeerDeviceFormatting() {
+        val truncatedAscii = truncatedUtf8Prefix("a".repeat(80), maxBytes = 64)
+        assertEquals(64, truncatedAscii.toByteArray(Charsets.UTF_8).size)
+
+        val truncatedEmoji = truncatedUtf8Prefix("🚀".repeat(20), maxBytes = 10)
+        assertEquals("🚀🚀", truncatedEmoji)
+        assertEquals(8, truncatedEmoji.toByteArray(Charsets.UTF_8).size)
+
+        val peerWithDevice = PeerBridgeModel(
+            identifier = "USER_ABCD",
+            displayAlias = "Felix",
+            fingerprintHex = "a".repeat(64),
+            isTrusted = false,
+            deviceName = "iPhone 16"
+        )
+        assertEquals("iPhone 16", radarPeerDeviceLabel(peerWithDevice))
+        assertEquals("iPhone 16 · USER_ABCD", formattedPeerSubtitle(peerWithDevice))
+
+        val duplicateDevicePeer = peerWithDevice.copy(deviceName = "felix")
+        assertEquals(null, radarPeerDeviceLabel(duplicateDevicePeer))
+
+        val emptyDevicePeer = peerWithDevice.copy(deviceName = "")
+        assertEquals("USER_ABCD", formattedPeerSubtitle(emptyDevicePeer))
     }
 }
 
