@@ -14,6 +14,7 @@ class MockCoreBridge(
     private var localUserNameId: String = "USER_KOTLIN_DEVICE",
     private var localDisplayAlias: String = localUserNameId,
     private var localAvatarEmoji: String = TransferProtocolConstants.DefaultAvatarEmoji,
+    private var localDeviceName: String = "Kotlin Mock Device",
     private var localFingerprint: String = "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef",
     initialPeers: List<PeerBridgeModel> = emptyList(),
     initialNetworkState: NetworkInterfaceState = NetworkInterfaceState.Active
@@ -57,6 +58,8 @@ class MockCoreBridge(
     override fun getLocalDisplayAlias(): String = localDisplayAlias
 
     override fun getLocalAvatarEmoji(): String = localAvatarEmoji
+
+    override fun getLocalDeviceName(): String = localDeviceName
 
     override fun getLocalFingerprint(): String = localFingerprint
 
@@ -107,7 +110,8 @@ class MockCoreBridge(
         alias: String,
         fingerprintHex: String,
         isTrusted: Boolean,
-        avatarEmoji: String
+        avatarEmoji: String,
+        deviceName: String
     ): BridgeResult<Unit> {
         val newPeer = PeerBridgeModel(
             identifier = identifier,
@@ -116,7 +120,8 @@ class MockCoreBridge(
             isTrusted = isTrusted,
             isNearby = false,
             isSaved = true,
-            avatarEmoji = avatarEmoji
+            avatarEmoji = avatarEmoji,
+            deviceName = resolvedPeerDeviceName(deviceName)
         )
         peerStateFlow.value = peerStateFlow.value + newPeer
         return BridgeResult.Success(Unit)
@@ -138,6 +143,11 @@ class MockCoreBridge(
 
     override suspend fun updateLocalAvatarEmoji(updatedEmoji: String): BridgeResult<Unit> {
         localAvatarEmoji = resolvedPeerAvatarEmoji(updatedEmoji)
+        return BridgeResult.Success(Unit)
+    }
+
+    override suspend fun updateLocalDeviceName(updatedDeviceName: String): BridgeResult<Unit> {
+        localDeviceName = resolvedPeerDeviceName(updatedDeviceName)
         return BridgeResult.Success(Unit)
     }
 

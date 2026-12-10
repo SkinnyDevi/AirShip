@@ -13,6 +13,7 @@ import com.airship.corebridge.TransferCancellationConstants
 import com.airship.corebridge.TransferProgressPhase
 import com.airship.corebridge.TransferProgressUpdate
 import com.airship.corebridge.resolvedPeerAvatarEmoji
+import com.airship.corebridge.resolvedPeerDeviceName
 import com.airship.corebridge.platform.ContentUriStreamAdapter
 import uniffi.airship_ffi.FfiAirShipException
 import uniffi.airship_ffi.FfiDownloadedItemResult
@@ -56,6 +57,7 @@ fun mapFfiIdentity(identity: FfiLocalIdentity): LocalDeviceIdentity = LocalDevic
     userNameId = identity.userNameId,
     displayAlias = identity.displayAlias,
     avatarEmoji = resolvedPeerAvatarEmoji(identity.avatarEmoji),
+    deviceName = resolvedPeerDeviceName(identity.deviceName),
     fingerprintHex = identity.fingerprintHex,
     publicKeyBytes = identity.publicKeyBytes
 )
@@ -67,7 +69,8 @@ fun mapFfiPeer(peer: FfiPeerInfo): PeerBridgeModel = PeerBridgeModel(
     isTrusted = peer.isTrusted,
     isNearby = false,
     isSaved = true,
-    avatarEmoji = resolvedPeerAvatarEmoji(peer.avatarEmoji)
+    avatarEmoji = resolvedPeerAvatarEmoji(peer.avatarEmoji),
+    deviceName = resolvedPeerDeviceName(peer.deviceName)
 )
 
 private fun resolveOutgoingPayloadSource(

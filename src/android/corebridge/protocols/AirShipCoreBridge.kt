@@ -10,6 +10,7 @@ interface AirShipCoreBridge {
     fun getLocalUserNameId(): String
     fun getLocalDisplayAlias(): String
     fun getLocalAvatarEmoji(): String = TransferProtocolConstants.DefaultAvatarEmoji
+    fun getLocalDeviceName(): String = ""
     fun getLocalFingerprint(): String
     fun getNetworkStatusDescription(): String = getNetworkState().statusDescription
     fun getNetworkState(): NetworkInterfaceState
@@ -30,36 +31,48 @@ interface AirShipCoreBridge {
         alias: String,
         fingerprintHex: String,
         isTrusted: Boolean,
-        avatarEmoji: String = TransferProtocolConstants.DefaultAvatarEmoji
+        avatarEmoji: String = TransferProtocolConstants.DefaultAvatarEmoji,
+        deviceName: String = ""
     ): BridgeResult<Unit>
+
     suspend fun removePeer(identifier: String): BridgeResult<Boolean>
     suspend fun updateLocalAlias(updatedAlias: String): BridgeResult<Unit> =
         updateLocalDeviceAlias(updatedAlias)
+
     suspend fun updateLocalDeviceAlias(newAlias: String): BridgeResult<Unit>
+    suspend fun updateLocalDeviceName(updatedDeviceName: String): BridgeResult<Unit> =
+        BridgeResult.Success(Unit)
+
     suspend fun updateLocalAvatarEmoji(updatedEmoji: String): BridgeResult<Unit> =
         BridgeResult.Success(Unit)
+
     suspend fun resetLocalIdentity(): BridgeResult<String>
     suspend fun sendPackage(
         targetPeerId: String,
         items: List<OutgoingAttachmentBridgeModel>,
         onProgress: (TransferProgressUpdate) -> Unit = {}
     ): BridgeResult<Unit>
+
     suspend fun cancelOutgoingTransfer(): BridgeResult<Unit>
     suspend fun acceptIncomingPackage(
         packageId: String,
         itemIds: List<String>,
         onProgress: (TransferProgressUpdate) -> Unit = {}
     ): BridgeResult<List<IncomingItemBridgeModel>>
+
     suspend fun downloadIncomingItems(
         packageId: String,
         itemIds: List<String>,
         onProgress: (TransferProgressUpdate) -> Unit = {}
     ): BridgeResult<List<IncomingItemBridgeModel>> =
         acceptIncomingPackage(packageId, itemIds, onProgress)
+
     suspend fun finishIncomingPackage(packageId: String): BridgeResult<Unit> =
         BridgeResult.Success(Unit)
+
     suspend fun rejectIncomingPackage(packageId: String, reason: String): BridgeResult<Unit> =
         declineIncomingPackage(packageId)
+
     suspend fun declineIncomingPackage(packageId: String): BridgeResult<Unit>
 }
 

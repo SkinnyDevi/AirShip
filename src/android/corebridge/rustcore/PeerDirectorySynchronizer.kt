@@ -4,6 +4,7 @@ import com.airship.corebridge.CoreBridgeError
 import com.airship.corebridge.PeerBridgeModel
 import com.airship.corebridge.platform.NsdPeerBrowsing
 import com.airship.corebridge.resolvedPeerAvatarEmoji
+import com.airship.corebridge.resolvedPeerDeviceName
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -13,7 +14,8 @@ private val PLACEHOLDER_FINGERPRINT_HEX = "0".repeat(64)
 internal data class StoredPeerMetadataUpdate(
     val alias: String,
     val fingerprintHex: String,
-    val avatarEmoji: String
+    val avatarEmoji: String,
+    val deviceName: String
 )
 
 // -----------------------------------------------------------------------------
@@ -45,7 +47,11 @@ internal fun resolvedPeerMetadataUpdate(
         !trimmedAlias.equals(discoveredPeer.identifier, ignoreCase = true)
     val nextAlias = if (isMeaningfulAlias) trimmedAlias else storedPeer.displayAlias
     val nextEmoji = resolvedPeerAvatarEmoji(discoveredPeer.avatarEmoji)
-    val hasChanged = nextAlias != storedPeer.displayAlias || nextEmoji != storedPeer.avatarEmoji
+    val discoveredDeviceName = resolvedPeerDeviceName(discoveredPeer.deviceName)
+    val nextDeviceName = discoveredDeviceName.ifEmpty { storedPeer.deviceName }
+    val hasChanged = nextAlias != storedPeer.displayAlias ||
+        nextEmoji != storedPeer.avatarEmoji ||
+        nextDeviceName != storedPeer.deviceName
     if (!hasChanged) return null
 
     val resolvedFingerprint = refreshedStoredPeerFingerprint(
@@ -53,7 +59,7 @@ internal fun resolvedPeerMetadataUpdate(
         discoveredFingerprint = discoveredPeer.fingerprintHex
     ) ?: return null
 
-    return StoredPeerMetadataUpdate(nextAlias, resolvedFingerprint, nextEmoji)
+    return StoredPeerMetadataUpdate(nextAlias, resolvedFingerprint, nextEmoji, nextDeviceName)
 }
 
 internal fun mergeRustAndDiscoveredPeers(
@@ -64,11 +70,14 @@ internal fun mergeRustAndDiscoveredPeers(
     val merged = linkedMapOf<String, PeerBridgeModel>()
     discovered.forEach { peer ->
         val saved = storedById[peer.identifier]
+        val resolvedDeviceName = resolvedPeerDeviceName(peer.deviceName)
+            .ifEmpty { saved?.deviceName.orEmpty() }
         merged[peer.identifier] = peer.copy(
             isTrusted = saved?.isTrusted ?: peer.isTrusted,
             isNearby = true,
             isSaved = saved != null,
-            avatarEmoji = resolvedPeerAvatarEmoji(peer.avatarEmoji)
+            avatarEmoji = resolvedPeerAvatarEmoji(peer.avatarEmoji),
+            deviceName = resolvedDeviceName
         )
     }
     stored.forEach { savedPeer ->
@@ -115,7 +124,8 @@ internal class PeerDirectorySynchronizer(
                 alias = discovered.displayAlias,
                 fingerprintHex = discovered.fingerprintHex.ifBlank { PLACEHOLDER_FINGERPRINT_HEX },
                 isTrusted = isTrusted,
-                avatarEmoji = resolvedPeerAvatarEmoji(discovered.avatarEmoji)
+                avatarEmoji = resolvedPeerAvatarEmoji(discovered.avatarEmoji),
+                deviceName = resolvedPeerDeviceName(discovered.deviceName)
             )
         }
         storedPeersFlow.value = rustCore.listAllPeers()
@@ -126,14 +136,16 @@ internal class PeerDirectorySynchronizer(
         alias: String,
         fingerprintHex: String,
         isTrusted: Boolean,
-        avatarEmoji: String
+        avatarEmoji: String,
+        deviceName: String = ""
     ) {
         rustCore.addPeer(
             identifier = identifier,
             alias = alias,
             fingerprintHex = fingerprintHex,
             isTrusted = isTrusted,
-            avatarEmoji = resolvedPeerAvatarEmoji(avatarEmoji)
+            avatarEmoji = resolvedPeerAvatarEmoji(avatarEmoji),
+            deviceName = resolvedPeerDeviceName(deviceName)
         )
         storedPeersFlow.value = rustCore.listAllPeers()
     }
@@ -160,7 +172,8 @@ internal class PeerDirectorySynchronizer(
                     alias = update.alias,
                     fingerprintHex = update.fingerprintHex,
                     isTrusted = saved.isTrusted,
-                    avatarEmoji = update.avatarEmoji
+                    avatarEmoji = update.avatarEmoji,
+                    deviceName = update.deviceName
                 )
             }.isSuccess
             if (persisted) didUpdate = true

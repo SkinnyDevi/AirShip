@@ -1,9 +1,13 @@
 package com.airship.corebridge
 
+fun resolvedPeerDeviceName(rawDeviceName: String?): String =
+    rawDeviceName?.trim().orEmpty()
+
 data class LocalDeviceIdentity(
     val userNameId: String,
     val displayAlias: String,
     val avatarEmoji: String = TransferProtocolConstants.DefaultAvatarEmoji,
+    val deviceName: String = "",
     val fingerprintHex: String,
     val publicKeyBytes: ByteArray = ByteArray(0)
 ) {
@@ -13,6 +17,7 @@ data class LocalDeviceIdentity(
         return userNameId == other.userNameId &&
             displayAlias == other.displayAlias &&
             avatarEmoji == other.avatarEmoji &&
+            deviceName == other.deviceName &&
             fingerprintHex == other.fingerprintHex &&
             publicKeyBytes.contentEquals(other.publicKeyBytes)
     }
@@ -21,6 +26,7 @@ data class LocalDeviceIdentity(
         var result = userNameId.hashCode()
         result = 31 * result + displayAlias.hashCode()
         result = 31 * result + avatarEmoji.hashCode()
+        result = 31 * result + deviceName.hashCode()
         result = 31 * result + fingerprintHex.hashCode()
         result = 31 * result + publicKeyBytes.contentHashCode()
         return result

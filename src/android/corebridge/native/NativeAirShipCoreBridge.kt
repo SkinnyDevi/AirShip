@@ -19,6 +19,8 @@ import com.airship.corebridge.OutgoingAttachmentBridgeModel
 import com.airship.corebridge.PeerBridgeModel
 import com.airship.corebridge.TransferCancellationConstants
 import com.airship.corebridge.TransferProgressUpdate
+import com.airship.corebridge.platform.defaultAndroidDeviceName
+import com.airship.corebridge.resolvedPeerDeviceName
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -162,6 +164,8 @@ class NativeAirShipCoreBridge(
     @Volatile
     private var localDisplayAlias = localIdentity.second
     @Volatile
+    private var localDeviceName = defaultAndroidDeviceName()
+    @Volatile
     private var localFingerprint = localIdentity.third
 
     @Volatile
@@ -207,6 +211,8 @@ class NativeAirShipCoreBridge(
     override fun getLocalUserNameId(): String = localUserNameId
 
     override fun getLocalDisplayAlias(): String = localDisplayAlias
+
+    override fun getLocalDeviceName(): String = localDeviceName
 
     override fun getLocalFingerprint(): String = localFingerprint
 
@@ -311,7 +317,8 @@ class NativeAirShipCoreBridge(
         alias: String,
         fingerprintHex: String,
         isTrusted: Boolean,
-        avatarEmoji: String
+        avatarEmoji: String,
+        deviceName: String
     ): BridgeResult<Unit> {
         val peer = PeerBridgeModel(
             identifier = identifier,
@@ -320,7 +327,8 @@ class NativeAirShipCoreBridge(
             isTrusted = isTrusted,
             isNearby = false,
             isSaved = true,
-            avatarEmoji = avatarEmoji
+            avatarEmoji = avatarEmoji,
+            deviceName = resolvedPeerDeviceName(deviceName)
         )
         storedPeersFlow.update { it + (identifier to peer) }
         return BridgeResult.Success(Unit)
@@ -340,6 +348,12 @@ class NativeAirShipCoreBridge(
         restartDiscoveryWithUpdatedIdentity()
         BridgeResult.Success(Unit)
     }
+
+    override suspend fun updateLocalDeviceName(updatedDeviceName: String): BridgeResult<Unit> =
+        withContext(Dispatchers.IO) {
+            localDeviceName = resolvedPeerDeviceName(updatedDeviceName)
+            BridgeResult.Success(Unit)
+        }
 
     override suspend fun resetLocalIdentity(): BridgeResult<String> = withContext(Dispatchers.IO) {
         val regenerated = regenerateLocalIdentityPreference(appContext)

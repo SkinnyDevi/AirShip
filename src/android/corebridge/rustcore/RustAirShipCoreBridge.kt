@@ -25,6 +25,9 @@ import com.airship.corebridge.platform.NsdPeerBrowsing
 import com.airship.corebridge.platform.NsdPortAdvertiser
 import com.airship.corebridge.platform.NsdPortAdvertising
 import com.airship.corebridge.platform.ReceivedFileExporting
+import com.airship.corebridge.platform.defaultAndroidDeviceName
+import com.airship.corebridge.platform.isGenericFallbackDeviceName
+import com.airship.corebridge.resolvedPeerDeviceName
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +72,7 @@ class RustAirShipCoreBridge(
     fileExporter: ReceivedFileExporting,
     foregroundTransferGuard: ForegroundTransferGuarding,
     private val defaultAlias: String = defaultAndroidDeviceAlias(),
+    private val defaultDeviceName: String = defaultAndroidDeviceName(),
     private val bindHost: String = TransferProtocolConstants.DefaultBindHost,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     wifiMonitorFactory: ((onAvailable: () -> Unit, onLinkChanged: () -> Unit, onLost: () -> Unit) -> WifiConnectivityMonitoring)? = null
@@ -81,6 +85,7 @@ class RustAirShipCoreBridge(
         fileExporter = MediaStoreStorageExporter(appContext),
         foregroundTransferGuard = ForegroundTransferGuard(appContext),
         defaultAlias = defaultAndroidDeviceAlias(),
+        defaultDeviceName = defaultAndroidDeviceName(),
         wifiMonitorFactory = { onAvailable, onLinkChanged, onLost ->
             AndroidWifiConnectivityMonitor(
                 context = appContext,
@@ -122,6 +127,8 @@ class RustAirShipCoreBridge(
     override fun getLocalDisplayAlias(): String = cachedIdentity.displayAlias
 
     override fun getLocalAvatarEmoji(): String = cachedIdentity.avatarEmoji
+
+    override fun getLocalDeviceName(): String = cachedIdentity.deviceName
 
     override fun getLocalFingerprint(): String = cachedIdentity.fingerprintHex
 
@@ -199,9 +206,12 @@ class RustAirShipCoreBridge(
         alias: String,
         fingerprintHex: String,
         isTrusted: Boolean,
-        avatarEmoji: String
+        avatarEmoji: String,
+        deviceName: String
     ): BridgeResult<Unit> = withContext(ioDispatcher) {
-        runBridgeCall { peerDirectory.addPeer(identifier, alias, fingerprintHex, isTrusted, avatarEmoji) }
+        runBridgeCall {
+            peerDirectory.addPeer(identifier, alias, fingerprintHex, isTrusted, avatarEmoji, deviceName)
+        }
     }
 
     override suspend fun removePeer(identifier: String): BridgeResult<Boolean> = withContext(ioDispatcher) {
@@ -217,6 +227,11 @@ class RustAirShipCoreBridge(
     override suspend fun updateLocalAvatarEmoji(updatedEmoji: String): BridgeResult<Unit> =
         withContext(ioDispatcher) {
             mutateLocalIdentity { rustCore.updateLocalAvatarEmoji(updatedEmoji) }
+        }
+
+    override suspend fun updateLocalDeviceName(updatedDeviceName: String): BridgeResult<Unit> =
+        withContext(ioDispatcher) {
+            mutateLocalIdentity { rustCore.updateLocalDeviceName(resolvedPeerDeviceName(updatedDeviceName)) }
         }
 
     override suspend fun resetLocalIdentity(): BridgeResult<String> = withContext(ioDispatcher) {
@@ -300,12 +315,24 @@ class RustAirShipCoreBridge(
         )
     }
 
-    private fun loadIdentitySafely(): LocalDeviceIdentity =
-        runCatching { rustCore.getLocalIdentity() }.getOrElse {
-            LocalDeviceIdentity(
+    private fun loadIdentitySafely(): LocalDeviceIdentity {
+        val loaded = runCatching { rustCore.getLocalIdentity() }.getOrElse {
+            return LocalDeviceIdentity(
                 userNameId = "USER_UNAVAILABLE",
                 displayAlias = defaultAlias,
+                deviceName = resolvedPeerDeviceName(defaultDeviceName),
                 fingerprintHex = "0".repeat(64)
             )
         }
+        return seedDefaultDeviceNameIfNeeded(loaded)
+    }
+
+    private fun seedDefaultDeviceNameIfNeeded(identity: LocalDeviceIdentity): LocalDeviceIdentity {
+        val seedName = resolvedPeerDeviceName(defaultDeviceName)
+        val shouldSeed = isGenericFallbackDeviceName(identity.deviceName) &&
+            seedName.isNotEmpty() &&
+            seedName != identity.deviceName
+        if (!shouldSeed) return identity
+        return runCatching { rustCore.updateLocalDeviceName(seedName) }.getOrDefault(identity)
+    }
 }

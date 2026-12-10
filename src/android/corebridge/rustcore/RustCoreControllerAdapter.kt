@@ -32,6 +32,7 @@ interface RustCoreControlling {
     fun getLocalIdentity(): LocalDeviceIdentity
     fun updateLocalAlias(updatedAlias: String): LocalDeviceIdentity
     fun updateLocalAvatarEmoji(updatedEmoji: String): LocalDeviceIdentity
+    fun updateLocalDeviceName(updatedDeviceName: String): LocalDeviceIdentity
     fun resetLocalIdentity(defaultAlias: String): LocalDeviceIdentity
     fun setAuthenticatedSession(isAuthenticated: Boolean)
     fun startListening(
@@ -47,7 +48,8 @@ interface RustCoreControlling {
         alias: String,
         fingerprintHex: String,
         isTrusted: Boolean,
-        avatarEmoji: String
+        avatarEmoji: String,
+        deviceName: String = ""
     )
     fun setPeerTrustStatus(peerIdentifier: String, isTrusted: Boolean)
     fun removePeer(identifier: String): Boolean
@@ -104,6 +106,10 @@ class RustCoreControllerAdapter(
         mapFfiIdentity(controller.updateLocalAvatarEmoji(updatedEmoji))
     }
 
+    override fun updateLocalDeviceName(updatedDeviceName: String): LocalDeviceIdentity = executeMapped {
+        mapFfiIdentity(controller.updateLocalDeviceName(updatedDeviceName))
+    }
+
     override fun resetLocalIdentity(defaultAlias: String): LocalDeviceIdentity = executeMapped {
         mapFfiIdentity(controller.resetLocalIdentity(defaultAlias))
     }
@@ -140,10 +146,11 @@ class RustCoreControllerAdapter(
         alias: String,
         fingerprintHex: String,
         isTrusted: Boolean,
-        avatarEmoji: String
+        avatarEmoji: String,
+        deviceName: String
     ) {
         executeMapped {
-            controller.addPeer(identifier, alias, fingerprintHex, isTrusted, avatarEmoji)
+            controller.addPeer(identifier, alias, fingerprintHex, isTrusted, avatarEmoji, deviceName)
         }
     }
 
@@ -211,6 +218,7 @@ internal class FallbackUnavailableRustCore(
     override fun getLocalIdentity(): LocalDeviceIdentity = fallbackIdentity
     override fun updateLocalAlias(updatedAlias: String): LocalDeviceIdentity = throw initializationError
     override fun updateLocalAvatarEmoji(updatedEmoji: String): LocalDeviceIdentity = throw initializationError
+    override fun updateLocalDeviceName(updatedDeviceName: String): LocalDeviceIdentity = throw initializationError
     override fun resetLocalIdentity(defaultAlias: String): LocalDeviceIdentity = throw initializationError
     override fun setAuthenticatedSession(isAuthenticated: Boolean) = Unit
     override fun startListening(bindHost: String, port: Int, onEvent: (IncomingPackageEvent) -> Unit): Int =
@@ -223,7 +231,8 @@ internal class FallbackUnavailableRustCore(
         alias: String,
         fingerprintHex: String,
         isTrusted: Boolean,
-        avatarEmoji: String
+        avatarEmoji: String,
+        deviceName: String
     ) = throw initializationError
     override fun setPeerTrustStatus(peerIdentifier: String, isTrusted: Boolean) = throw initializationError
     override fun removePeer(identifier: String): Boolean = throw initializationError

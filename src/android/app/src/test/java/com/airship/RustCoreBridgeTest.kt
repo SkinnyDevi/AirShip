@@ -14,6 +14,8 @@ import com.airship.corebridge.platform.ForegroundTransferGuarding
 import com.airship.corebridge.platform.NsdPeerBrowsing
 import com.airship.corebridge.platform.NsdPortAdvertising
 import com.airship.corebridge.platform.ReceivedFileExporting
+import com.airship.corebridge.platform.isGenericFallbackDeviceName
+import com.airship.corebridge.platform.resolveAndroidDeviceModelName
 import com.airship.corebridge.rustcore.RustAirShipCoreBridge
 import com.airship.corebridge.rustcore.RustCoreControlling
 import com.airship.corebridge.rustcore.RustDownloadedItem
@@ -53,6 +55,11 @@ private class FakeRustCoreController : RustCoreControlling {
         return identity
     }
 
+    override fun updateLocalDeviceName(updatedDeviceName: String): LocalDeviceIdentity {
+        identity = identity.copy(deviceName = updatedDeviceName)
+        return identity
+    }
+
     override fun resetLocalIdentity(defaultAlias: String): LocalDeviceIdentity {
         identity = identity.copy(
             userNameId = "USER_11223344",
@@ -86,7 +93,8 @@ private class FakeRustCoreController : RustCoreControlling {
         alias: String,
         fingerprintHex: String,
         isTrusted: Boolean,
-        avatarEmoji: String
+        avatarEmoji: String,
+        deviceName: String
     ) {
         storedPeers[identifier] = PeerBridgeModel(
             identifier = identifier,
@@ -94,7 +102,8 @@ private class FakeRustCoreController : RustCoreControlling {
             fingerprintHex = fingerprintHex,
             isTrusted = isTrusted,
             isSaved = true,
-            avatarEmoji = avatarEmoji
+            avatarEmoji = avatarEmoji,
+            deviceName = deviceName
         )
     }
 
@@ -356,6 +365,88 @@ class RustCoreBridgeTest {
         assertTrue(listed[0].isTrusted)
         assertEquals(updatedFingerprint, fakeCore.storedPeers["USER_IOS1"]?.fingerprintHex)
         assertEquals("🦊", fakeCore.storedPeers["USER_IOS1"]?.avatarEmoji)
+    }
+
+    @Test
+    fun testResolveAndroidDeviceModelNameNormalizesManufacturerAndModel() {
+        assertEquals("Google Pixel 9", resolveAndroidDeviceModelName("google", "Pixel 9"))
+        assertEquals("OnePlus 12", resolveAndroidDeviceModelName("OnePlus", "OnePlus 12"))
+        assertEquals("Pixel 8", resolveAndroidDeviceModelName("unknown", "Pixel 8"))
+        assertEquals("Android Device", resolveAndroidDeviceModelName("Google", ""))
+        assertTrue(isGenericFallbackDeviceName(""))
+        assertTrue(isGenericFallbackDeviceName("Android Device"))
+    }
+
+    @Test
+    fun testBridgeSeedsDefaultDeviceNameAndUpdatesOnDemand() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val fakeCore = FakeRustCoreController()
+        val fakeAdvertiser = FakeNsdPortAdvertiser()
+        val bridge = RustAirShipCoreBridge(
+            rustCore = fakeCore,
+            portAdvertiser = fakeAdvertiser,
+            peerBrowser = FakeNsdPeerBrowser(),
+            fileExporter = FakeReceivedFileExporter(),
+            foregroundTransferGuard = FakeForegroundTransferGuard(),
+            defaultDeviceName = "Google Pixel 9",
+            ioDispatcher = dispatcher
+        )
+
+        assertEquals("Google Pixel 9", bridge.getLocalDeviceName())
+
+        bridge.startBroadcasting()
+        val updateResult = bridge.updateLocalDeviceName("  Cris's Pixel  ")
+        assertTrue(updateResult is BridgeResult.Success)
+        assertEquals("Cris's Pixel", bridge.getLocalDeviceName())
+        assertEquals("Cris's Pixel", fakeAdvertiser.advertisedHistory.last().first.deviceName)
+    }
+
+    @Test
+    fun testDiscoveredPeerSyncsDeviceNameIntoStore() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val fakeCore = FakeRustCoreController()
+        val fakeBrowser = FakeNsdPeerBrowser()
+        val fingerprint = "e".repeat(64)
+
+        fakeCore.addPeer(
+            identifier = "USER_IOS2",
+            alias = "Felix",
+            fingerprintHex = fingerprint,
+            isTrusted = true,
+            avatarEmoji = "😊",
+            deviceName = ""
+        )
+        fakeBrowser.setDiscoveredPeers(
+            listOf(
+                DiscoveredLanPeer(
+                    peer = PeerBridgeModel(
+                        identifier = "USER_IOS2",
+                        displayAlias = "Felix",
+                        fingerprintHex = fingerprint,
+                        isTrusted = false,
+                        isNearby = true,
+                        avatarEmoji = "😊",
+                        deviceName = "iPhone 16 Pro"
+                    ),
+                    hostAddress = "192.168.1.51",
+                    port = 53317
+                )
+            )
+        )
+
+        val bridge = RustAirShipCoreBridge(
+            rustCore = fakeCore,
+            portAdvertiser = FakeNsdPortAdvertiser(),
+            peerBrowser = fakeBrowser,
+            fileExporter = FakeReceivedFileExporter(),
+            foregroundTransferGuard = FakeForegroundTransferGuard(),
+            defaultDeviceName = "Google Pixel 9",
+            ioDispatcher = dispatcher
+        )
+
+        val listed = (bridge.listPeers() as BridgeResult.Success).value
+        assertEquals("iPhone 16 Pro", listed[0].deviceName)
+        assertEquals("iPhone 16 Pro", fakeCore.storedPeers["USER_IOS2"]?.deviceName)
     }
 }
 
