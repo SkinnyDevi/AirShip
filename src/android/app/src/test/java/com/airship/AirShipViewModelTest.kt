@@ -38,7 +38,9 @@ import com.airship.features.settings.ValidationOutcome
 import com.airship.features.settings.formattedAppVersionDescription
 import com.airship.features.settings.validateAccountEmail
 import com.airship.features.settings.validateAccountUsername
+import com.airship.features.trustlist.TrustListConfirmationAction
 import com.airship.features.trustlist.TrustListViewModel
+import com.airship.features.trustlist.shouldUseCompactNearbyBadge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -150,6 +152,31 @@ class AirShipViewModelTest {
 
         viewModel.updateSearchQuery("Unknown")
         assertEquals(0, viewModel.uiState.value.filteredPeers.size)
+
+        viewModel.updateSearchQuery("")
+        val trustedPeer = viewModel.uiState.value.peers[0]
+        viewModel.requestToggleTrustConfirmation(trustedPeer)
+        val pendingToggle = viewModel.uiState.value.pendingConfirmation
+        assertTrue(pendingToggle is TrustListConfirmationAction.ToggleTrust)
+        assertTrue(pendingToggle?.isDestructive == true)
+
+        viewModel.confirmPendingAction()
+        assertEquals(null, viewModel.uiState.value.pendingConfirmation)
+        assertEquals(0, viewModel.uiState.value.peers.size)
+
+        viewModel.updateNewUserId("USER_NEW_TRUSTED")
+        viewModel.updateNewUserAlias("Alice")
+        viewModel.requestAddUserConfirmation()
+        val pendingAdd = viewModel.uiState.value.pendingConfirmation
+        assertTrue(pendingAdd is TrustListConfirmationAction.AddUser)
+        viewModel.confirmPendingAction()
+        assertEquals(1, viewModel.uiState.value.peers.size)
+        assertTrue(viewModel.uiState.value.peers[0].isTrusted)
+        assertEquals("Alice", viewModel.uiState.value.peers[0].displayAlias)
+
+        assertTrue(shouldUseCompactNearbyBadge(containerWidthDp = 320f, fontScale = 1.0f))
+        assertFalse(shouldUseCompactNearbyBadge(containerWidthDp = 380f, fontScale = 1.0f))
+        assertTrue(shouldUseCompactNearbyBadge(containerWidthDp = 420f, fontScale = 1.35f))
     }
 
     // -------------------------------------------------------------------------

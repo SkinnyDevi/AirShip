@@ -18,6 +18,36 @@ enum class SocialFilterTab(val title: String) {
     Nearby("Nearby")
 }
 
+sealed class TrustListConfirmationAction {
+    data class AddUser(val identifier: String, val alias: String) : TrustListConfirmationAction()
+    data class ToggleTrust(val peer: PeerBridgeModel) : TrustListConfirmationAction()
+
+    val title: String
+        get() = when (this) {
+            is AddUser -> "Add User to Trust List"
+            is ToggleTrust -> if (peer.isTrusted) "Remove from Trust List?" else "Add to Trust List?"
+        }
+
+    val message: String
+        get() = when (this) {
+            is AddUser -> "Add $alias ($identifier) to your trust list?"
+            is ToggleTrust -> if (peer.isTrusted) {
+                "Incoming packages from ${peer.displayAlias} (${peer.identifier}) will require manual approval."
+            } else {
+                "Incoming packages from ${peer.displayAlias} (${peer.identifier}) will be downloaded automatically."
+            }
+        }
+
+    val confirmButtonTitle: String
+        get() = when (this) {
+            is AddUser -> "Add User"
+            is ToggleTrust -> if (peer.isTrusted) "Remove Trust" else "Trust"
+        }
+
+    val isDestructive: Boolean
+        get() = this is ToggleTrust && peer.isTrusted
+}
+
 data class TrustListUiState(
     val localSocialId: String = "",
     val peers: List<PeerBridgeModel> = emptyList(),
@@ -27,12 +57,13 @@ data class TrustListUiState(
     val isAddDrawerExpanded: Boolean = false,
     val newUserIdInput: String = "",
     val newUserAliasInput: String = "",
+    val pendingConfirmation: TrustListConfirmationAction? = null,
     val errorMessage: String? = null
 ) {
     val filteredPeers: List<PeerBridgeModel>
         get() {
             val byFilter = when (selectedFilter) {
-                SocialFilterTab.All -> peers.filter { it.isSaved || it.isTrusted }
+                SocialFilterTab.All -> peers
                 SocialFilterTab.Trusted -> peers.filter { it.isTrusted }
                 SocialFilterTab.Nearby -> peers.filter { it.isNearby }
             }
@@ -134,41 +165,42 @@ class TrustListViewModel(
         _uiState.value = _uiState.value.copy(newUserAliasInput = input)
     }
 
+    fun requestAddUserConfirmation() {
+        val trimmedId = _uiState.value.newUserIdInput.trim()
+        if (trimmedId.isEmpty()) return
+        val trimmedAlias = _uiState.value.newUserAliasInput.trim()
+        val resolvedAlias = trimmedAlias.ifEmpty { trimmedId }
+        _uiState.update {
+            it.copy(pendingConfirmation = TrustListConfirmationAction.AddUser(trimmedId, resolvedAlias))
+        }
+    }
+
+    fun requestToggleTrustConfirmation(peer: PeerBridgeModel) {
+        _uiState.update {
+            it.copy(pendingConfirmation = TrustListConfirmationAction.ToggleTrust(peer))
+        }
+    }
+
+    fun cancelPendingConfirmation() {
+        _uiState.update { it.copy(pendingConfirmation = null) }
+    }
+
+    fun confirmPendingAction() {
+        val action = _uiState.value.pendingConfirmation ?: return
+        _uiState.update { it.copy(pendingConfirmation = null) }
+        when (action) {
+            is TrustListConfirmationAction.AddUser -> submitNewUser()
+            is TrustListConfirmationAction.ToggleTrust -> toggleTrust(action.peer)
+        }
+    }
+
     fun toggleTrust(peer: PeerBridgeModel) {
-        val nextTrusted = !peer.isTrusted
         viewModelScope.launch {
-            coreBridge.setPeerTrust(peer.identifier, nextTrusted)
-            loadPeers()
-        }
-    }
-
-    fun removePeer(peer: PeerBridgeModel) {
-        viewModelScope.launch {
-            coreBridge.removePeer(peer.identifier)
-            loadPeers()
-        }
-    }
-
-    fun restorePeer(peer: PeerBridgeModel) {
-        viewModelScope.launch {
-            coreBridge.addPeer(
-                identifier = peer.identifier,
-                alias = peer.displayAlias,
-                fingerprintHex = peer.fingerprintHex.ifBlank { "0".repeat(64) },
-                isTrusted = peer.isTrusted
-            )
-            loadPeers()
-        }
-    }
-
-    fun addNearbyPeer(peer: PeerBridgeModel) {
-        viewModelScope.launch {
-            coreBridge.addPeer(
-                identifier = peer.identifier,
-                alias = peer.displayAlias,
-                fingerprintHex = peer.fingerprintHex.ifBlank { "0".repeat(64) },
-                isTrusted = false
-            )
+            if (peer.isTrusted) {
+                coreBridge.removePeer(peer.identifier)
+            } else {
+                coreBridge.setPeerTrust(peer.identifier, true)
+            }
             loadPeers()
         }
     }
@@ -182,7 +214,7 @@ class TrustListViewModel(
         val dummyFingerprint = "0".repeat(64)
 
         viewModelScope.launch {
-            coreBridge.addPeer(trimmedId, alias, dummyFingerprint, false)
+            coreBridge.addPeer(trimmedId, alias, dummyFingerprint, true)
             _uiState.value = _uiState.value.copy(
                 newUserIdInput = "",
                 newUserAliasInput = "",

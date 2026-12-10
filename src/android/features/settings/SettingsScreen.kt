@@ -145,7 +145,7 @@ private fun SettingsRootContent(
             Column(modifier = Modifier.fillMaxWidth()) {
                 SettingsListRow(
                     title = "User Settings",
-                    subtitle = "Username, email & local identity",
+                    subtitle = "Username, device name & local identity",
                     icon = Icons.Rounded.ManageAccounts,
                     onClick = onOpenUserSettings
                 )
@@ -244,7 +244,6 @@ fun SettingsScreen(
                         onOpenEmojiPicker = { isEmojiPickerVisible = true },
                         onSaveUsername = viewModel::updateUsername,
                         onSaveDeviceName = viewModel::updateDeviceName,
-                        onSaveEmail = viewModel::updateEmail,
                         onDeleteAccount = viewModel::deleteLocalAccount
                     )
                     SettingsDestination.Permissions -> PermissionsSubScreen(

@@ -332,13 +332,11 @@ internal fun UserSettingsSubScreen(
     onOpenEmojiPicker: () -> Unit,
     onSaveUsername: (String) -> Unit,
     onSaveDeviceName: (String) -> Unit,
-    onSaveEmail: (String) -> Unit,
     onDeleteAccount: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var usernameDraft by remember(uiState.profile.username) { mutableStateOf(uiState.profile.username) }
     var deviceNameDraft by remember(uiState.deviceName) { mutableStateOf(uiState.deviceName) }
-    var emailDraft by remember(uiState.profile.email) { mutableStateOf(uiState.profile.email) }
     var isDeleteDialogVisible by remember { mutableStateOf(false) }
 
     if (isDeleteDialogVisible) {
@@ -349,7 +347,7 @@ internal fun UserSettingsSubScreen(
             title = { Text("Delete Local Account?", color = AirShipColors.TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "This clears your local username, email, and emoji and regenerates your device identity.",
+                    "This clears your local username and emoji and regenerates your device identity.",
                     color = AirShipColors.TextSecondary
                 )
             },
@@ -405,12 +403,6 @@ internal fun UserSettingsSubScreen(
             onSave = { onSaveDeviceName(deviceNameDraft) },
             placeholder = "e.g. Pixel 9",
             footnote = "Shown alongside your name to nearby AirShip devices."
-        )
-        AccountFieldCard(
-            label = "Email (Optional)",
-            value = emailDraft,
-            onValueChange = { emailDraft = it },
-            onSave = { onSaveEmail(emailDraft) }
         )
         Text(
             text = "Stored locally on this device only. AirShip never uploads your profile to any server.",

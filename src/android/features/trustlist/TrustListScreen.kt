@@ -34,7 +34,6 @@ import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Group
@@ -78,7 +77,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -112,7 +113,17 @@ private object TrustListMetrics {
     val PeerAvatarSize = 32.dp
     val RowActionButtonSize = 38.dp
     val TrustIconSize = 22.dp
-    val DeleteIconSize = 18.dp
+    const val CompactNearbyContainerWidthDp = 350f
+    const val CompactNearbyFontScaleThreshold = 1.3f
+}
+
+fun shouldUseCompactNearbyBadge(
+    containerWidthDp: Float,
+    fontScale: Float
+): Boolean {
+    if (fontScale >= TrustListMetrics.CompactNearbyFontScaleThreshold) return true
+    if (containerWidthDp <= 0f) return false
+    return containerWidthDp < TrustListMetrics.CompactNearbyContainerWidthDp
 }
 
 private data class HeartParticleSpec(
@@ -267,13 +278,16 @@ private fun SocialFilterChipsRow(
 }
 
 @Composable
-private fun NearbyPeerBadge() {
+private fun NearbyPeerBadge(isCompact: Boolean = false) {
     Surface(
         shape = CircleShape,
         color = AirShipColors.AccentCyan.copy(alpha = 0.14f)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            modifier = Modifier.padding(
+                horizontal = if (isCompact) 7.dp else 9.dp,
+                vertical = 5.dp
+            ),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -283,12 +297,15 @@ private fun NearbyPeerBadge() {
                 tint = AirShipColors.AccentCyan,
                 modifier = Modifier.size(13.dp)
             )
-            Text(
-                text = "Nearby",
-                color = AirShipColors.AccentCyan,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold
-            )
+            if (!isCompact) {
+                Text(
+                    text = "Nearby",
+                    color = AirShipColors.AccentCyan,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
         }
     }
 }
@@ -368,35 +385,12 @@ private fun HeartBurstToggleButton(
 }
 
 @Composable
-private fun AddNearbyPeerButton(onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = AirShipColors.SecondaryCardBackground,
-        tonalElevation = 0.dp,
-        border = BorderStroke(1.dp, AirShipColors.AccentCyan.copy(alpha = 0.45f)),
-        modifier = Modifier.size(28.dp)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = Icons.Rounded.Add,
-                contentDescription = "Add nearby user",
-                tint = AirShipColors.AccentCyan,
-                modifier = Modifier.size(16.dp)
-            )
-        }
-    }
-}
-
-@Composable
 private fun PeerListRow(
     peer: PeerBridgeModel,
-    onAddNearbyPeer: (PeerBridgeModel) -> Unit,
+    useCompactNearbyBadge: Boolean,
     onToggleTrust: (PeerBridgeModel) -> Unit,
-    onRemovePeer: (PeerBridgeModel) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isKnownUser = peer.isSaved || peer.isTrusted
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -404,20 +398,10 @@ private fun PeerListRow(
         horizontalArrangement = Arrangement.spacedBy(TrustListMetrics.PeerRowSpacing),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(contentAlignment = Alignment.BottomEnd) {
-            PeerEmojiAvatar(
-                emoji = peer.avatarEmoji,
-                size = TrustListMetrics.PeerAvatarSize
-            )
-            if (peer.isNearby) {
-                Box(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .clip(CircleShape)
-                        .background(AirShipColors.StatusGreen)
-                )
-            }
-        }
+        PeerEmojiAvatar(
+            emoji = peer.avatarEmoji,
+            size = TrustListMetrics.PeerAvatarSize
+        )
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = peer.displayAlias,
@@ -435,32 +419,19 @@ private fun PeerListRow(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        if (isKnownUser) {
-            HeartBurstToggleButton(
-                isTrusted = peer.isTrusted,
-                onToggleTrust = { onToggleTrust(peer) }
-            )
-            IconButton(
-                onClick = { onRemovePeer(peer) },
-                modifier = Modifier.size(TrustListMetrics.RowActionButtonSize)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Delete,
-                    contentDescription = "Delete",
-                    tint = AirShipColors.DestructiveRed,
-                    modifier = Modifier.size(TrustListMetrics.DeleteIconSize)
-                )
-            }
-        } else {
-            NearbyPeerBadge()
-            AddNearbyPeerButton(onClick = { onAddNearbyPeer(peer) })
+        if (peer.isNearby) {
+            NearbyPeerBadge(isCompact = useCompactNearbyBadge)
         }
+        HeartBurstToggleButton(
+            isTrusted = peer.isTrusted,
+            onToggleTrust = { onToggleTrust(peer) }
+        )
     }
 }
 
 private fun emptySocialMessage(selectedFilter: SocialFilterTab): String = when (selectedFilter) {
-    SocialFilterTab.All -> "No known users yet. Add nearby users or tap +"
-    SocialFilterTab.Trusted -> "No trusted users yet. Tap the heart on a known user"
+    SocialFilterTab.All -> "No users yet. Pull down to search nearby or tap +"
+    SocialFilterTab.Trusted -> "No trusted users yet. Tap the heart on a user"
     SocialFilterTab.Nearby -> "Pull down to search for nearby users"
 }
 
@@ -471,12 +442,13 @@ private fun PeerList(
     selectedFilter: SocialFilterTab,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
-    onAddNearbyPeer: (PeerBridgeModel) -> Unit,
     onToggleTrust: (PeerBridgeModel) -> Unit,
-    onRemovePeer: (PeerBridgeModel) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val pullToRefreshState = rememberPullToRefreshState()
+    val density = LocalDensity.current
+    var containerWidthDp by remember { mutableStateOf(0f) }
+    val useCompactNearby = shouldUseCompactNearbyBadge(containerWidthDp, density.fontScale)
 
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -493,6 +465,9 @@ private fun PeerList(
         },
         modifier = modifier
             .fillMaxWidth()
+            .onSizeChanged { size ->
+                containerWidthDp = with(density) { size.width.toDp().value }
+            }
             .airShipGlassSurface(shape = RoundedCornerShape(AirShipDimens.CardCornerRadius))
     ) {
         LazyColumn(
@@ -517,9 +492,8 @@ private fun PeerList(
                 items(peers, key = { it.identifier }) { peer ->
                     PeerListRow(
                         peer = peer,
-                        onAddNearbyPeer = onAddNearbyPeer,
+                        useCompactNearbyBadge = useCompactNearby,
                         onToggleTrust = onToggleTrust,
-                        onRemovePeer = onRemovePeer,
                         modifier = Modifier.animateItem()
                     )
                 }
@@ -613,11 +587,17 @@ private fun LocalSocialIdCard(
 }
 
 @Composable
-private fun AddNearbyUserConfirmationDialog(
-    peer: PeerBridgeModel,
+private fun TrustListConfirmationDialog(
+    action: TrustListConfirmationAction,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val accentColor = if (action.isDestructive) AirShipColors.DestructiveRed else AirShipColors.AccentCyan
+    val headerIcon = when (action) {
+        is TrustListConfirmationAction.AddUser -> Icons.Rounded.PersonAdd
+        is TrustListConfirmationAction.ToggleTrust ->
+            if (action.peer.isTrusted) Icons.Rounded.FavoriteBorder else Icons.Rounded.Favorite
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
@@ -628,13 +608,13 @@ private fun AddNearbyUserConfirmationDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.PersonAdd,
+                    imageVector = headerIcon,
                     contentDescription = null,
-                    tint = AirShipColors.AccentCyan,
+                    tint = accentColor,
                     modifier = Modifier.size(24.dp)
                 )
                 Text(
-                    text = "Add Known User?",
+                    text = action.title,
                     color = AirShipColors.TextPrimary,
                     fontWeight = FontWeight.Bold
                 )
@@ -642,13 +622,17 @@ private fun AddNearbyUserConfirmationDialog(
         },
         text = {
             Text(
-                text = "Do you want to add ${peer.displayAlias} (${peer.identifier}) to your known users list?",
+                text = action.message,
                 color = AirShipColors.TextSecondary
             )
         },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text(text = "Add", color = AirShipColors.AccentCyan, fontWeight = FontWeight.Bold)
+                Text(
+                    text = action.confirmButtonTitle,
+                    color = accentColor,
+                    fontWeight = FontWeight.Bold
+                )
             }
         },
         dismissButton = {
@@ -659,51 +643,13 @@ private fun AddNearbyUserConfirmationDialog(
     )
 }
 
-@Composable
-private fun DeleteUserConfirmationDialog(
-    peer: PeerBridgeModel,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = AirShipColors.SecondaryCardBackground,
-        title = {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Delete,
-                    contentDescription = null,
-                    tint = AirShipColors.DestructiveRed,
-                    modifier = Modifier.size(24.dp)
-                )
-                Text(
-                    text = "Remove User?",
-                    color = AirShipColors.TextPrimary,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        },
-        text = {
-            Text(
-                text = "Do you want to remove ${peer.displayAlias} (${peer.identifier}) from your known users list?",
-                color = AirShipColors.TextSecondary
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(text = "Remove", color = AirShipColors.DestructiveRed, fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = "Cancel", color = AirShipColors.TextSecondary)
-            }
-        }
-    )
+private fun confirmationFeedbackMessage(action: TrustListConfirmationAction): String = when (action) {
+    is TrustListConfirmationAction.AddUser -> "${action.alias} added to trusted list"
+    is TrustListConfirmationAction.ToggleTrust -> if (action.peer.isTrusted) {
+        "${action.peer.displayAlias} removed from trusted list"
+    } else {
+        "${action.peer.displayAlias} added to trusted list"
+    }
 }
 
 @Composable
@@ -718,50 +664,27 @@ fun TrustListScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     var isSocialIdCopied by remember { mutableStateOf(false) }
-    var pendingAddNearbyPeer by remember { mutableStateOf<PeerBridgeModel?>(null) }
-    var pendingDeletePeer by remember { mutableStateOf<PeerBridgeModel?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.loadPeers()
     }
 
-    val peerToAdd = pendingAddNearbyPeer
-    if (peerToAdd != null) {
-        AddNearbyUserConfirmationDialog(
-            peer = peerToAdd,
+    val pendingConfirmation = uiState.pendingConfirmation
+    if (pendingConfirmation != null) {
+        TrustListConfirmationDialog(
+            action = pendingConfirmation,
             onConfirm = {
-                pendingAddNearbyPeer = null
-                viewModel.addNearbyPeer(peerToAdd)
+                val feedback = confirmationFeedbackMessage(pendingConfirmation)
+                viewModel.confirmPendingAction()
                 coroutineScope.launch {
+                    snackbarHostState.currentSnackbarData?.dismiss()
                     snackbarHostState.showSnackbar(
-                        "${peerToAdd.displayAlias} added to known users",
+                        message = feedback,
                         duration = SnackbarDuration.Short
                     )
                 }
             },
-            onDismiss = { pendingAddNearbyPeer = null }
-        )
-    }
-
-    val peerToDelete = pendingDeletePeer
-    if (peerToDelete != null) {
-        DeleteUserConfirmationDialog(
-            peer = peerToDelete,
-            onConfirm = {
-                pendingDeletePeer = null
-                viewModel.removePeer(peerToDelete)
-                coroutineScope.launch {
-                    val result = snackbarHostState.showSnackbar(
-                        message = "${peerToDelete.displayAlias} removed",
-                        actionLabel = "Undo",
-                        duration = SnackbarDuration.Long
-                    )
-                    if (result == SnackbarResult.ActionPerformed) {
-                        viewModel.restorePeer(peerToDelete)
-                    }
-                }
-            },
-            onDismiss = { pendingDeletePeer = null }
+            onDismiss = viewModel::cancelPendingConfirmation
         )
     }
 
@@ -807,7 +730,7 @@ fun TrustListScreen(
                     userAliasInput = uiState.newUserAliasInput,
                     onUserIdChanged = { viewModel.updateNewUserId(it) },
                     onUserAliasChanged = { viewModel.updateNewUserAlias(it) },
-                    onSubmit = { viewModel.submitNewUser() }
+                    onSubmit = { viewModel.requestAddUserConfirmation() }
                 )
             }
             PeerList(
@@ -815,29 +738,7 @@ fun TrustListScreen(
                 selectedFilter = uiState.selectedFilter,
                 isRefreshing = uiState.isRefreshingPeers,
                 onRefresh = viewModel::refreshPeers,
-                onAddNearbyPeer = { pendingAddNearbyPeer = it },
-                onToggleTrust = { peer ->
-                    val willBeTrusted = !peer.isTrusted
-                    viewModel.toggleTrust(peer)
-                    if (willBeTrusted) {
-                        coroutineScope.launch {
-                            snackbarHostState.currentSnackbarData?.dismiss()
-                            snackbarHostState.showSnackbar(
-                                message = "${peer.displayAlias} added to trusted list",
-                                duration = SnackbarDuration.Short
-                            )
-                        }
-                    } else {
-                        coroutineScope.launch {
-                            snackbarHostState.currentSnackbarData?.dismiss()
-                            snackbarHostState.showSnackbar(
-                                message = "${peer.displayAlias} removed from trusted list",
-                                duration = SnackbarDuration.Short
-                            )
-                        }
-                    }
-                },
-                onRemovePeer = { pendingDeletePeer = it },
+                onToggleTrust = viewModel::requestToggleTrustConfirmation,
                 modifier = Modifier.weight(1f)
             )
             FloatingBottomBar(currentTab = activeTab, onTabSelected = onTabSelected)
