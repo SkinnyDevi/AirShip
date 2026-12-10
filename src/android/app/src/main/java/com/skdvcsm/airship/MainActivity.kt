@@ -210,6 +210,7 @@ private fun AirShipRootContent(
 
 class MainActivity : ComponentActivity() {
     private var activeBridge: AirShipCoreBridge? = null
+    private var wasStoppedInBackground: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -314,7 +315,23 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         val bridge = activeBridge ?: return
-        lifecycleScope.launch { bridge.handleAppForegrounded() }
+        val shouldRestartFromBackground = wasStoppedInBackground
+        wasStoppedInBackground = false
+        lifecycleScope.launch {
+            if (shouldRestartFromBackground) {
+                bridge.startBroadcasting()
+            } else {
+                bridge.handleAppForegrounded()
+            }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (isChangingConfigurations) return
+        val bridge = activeBridge ?: return
+        wasStoppedInBackground = true
+        lifecycleScope.launch { bridge.stopBroadcasting() }
     }
 
     override fun onDestroy() {

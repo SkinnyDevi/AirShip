@@ -10,17 +10,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
@@ -32,12 +36,22 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalAutofillManager
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.password
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airship.designsystem.AirShipColors
@@ -112,6 +126,53 @@ private fun AuthModeSelector(
     }
 }
 
+@Composable
+fun SecurePasswordTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    autofillContentType: ContentType,
+    modifier: Modifier = Modifier,
+    imeAction: ImeAction = ImeAction.Done,
+    onImeDone: () -> Unit = {}
+) {
+    var isPasswordVisible by remember { mutableStateOf(false) }
+
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        singleLine = true,
+        visualTransformation = if (isPasswordVisible) {
+            VisualTransformation.None
+        } else {
+            PasswordVisualTransformation()
+        },
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Password,
+            autoCorrectEnabled = false,
+            imeAction = imeAction
+        ),
+        keyboardActions = KeyboardActions(onDone = { onImeDone() }),
+        trailingIcon = {
+            IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
+                Icon(
+                    imageVector = if (isPasswordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                    contentDescription = if (isPasswordVisible) "Hide password" else "Show password",
+                    tint = AirShipColors.TextSecondary
+                )
+            }
+        },
+        shape = RoundedCornerShape(14.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics {
+                password()
+                contentType = autofillContentType
+            }
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AuthFlowSheet(
@@ -120,6 +181,11 @@ fun AuthFlowSheet(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val autofillManager = LocalAutofillManager.current
+    val submitWithAutofillCommit: () -> Unit = {
+        autofillManager?.commit()
+        viewModel.submit()
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -162,30 +228,40 @@ fun AuthFlowSheet(
                 onValueChange = viewModel::updateEmail,
                 label = { Text("Email") },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Email,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Next
+                ),
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics {
+                        contentType = ContentType.EmailAddress + ContentType.Username
+                    }
             )
-            OutlinedTextField(
+            SecurePasswordTextField(
                 value = uiState.password,
                 onValueChange = viewModel::updatePassword,
-                label = { Text("Password") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
+                label = "Password",
+                autofillContentType = if (uiState.mode == AuthMode.CreateAccount) {
+                    ContentType.NewPassword
+                } else {
+                    ContentType.Password
+                },
+                imeAction = if (uiState.mode == AuthMode.CreateAccount) ImeAction.Next else ImeAction.Done,
+                onImeDone = {
+                    if (uiState.mode == AuthMode.SignIn) submitWithAutofillCommit()
+                }
             )
             if (uiState.mode == AuthMode.CreateAccount) {
-                OutlinedTextField(
+                SecurePasswordTextField(
                     value = uiState.confirmPassword,
                     onValueChange = viewModel::updateConfirmPassword,
-                    label = { Text("Confirm Password") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    label = "Confirm Password",
+                    autofillContentType = ContentType.NewPassword,
+                    imeAction = ImeAction.Done,
+                    onImeDone = submitWithAutofillCommit
                 )
                 PasswordRequirementsChecklist(status = uiState.passwordRequirements)
             }
@@ -196,7 +272,7 @@ fun AuthFlowSheet(
                 Text(text = info, color = AirShipColors.StatusGreen, fontSize = 13.sp)
             }
             Button(
-                onClick = viewModel::submit,
+                onClick = submitWithAutofillCommit,
                 enabled = !uiState.isSubmitting,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
