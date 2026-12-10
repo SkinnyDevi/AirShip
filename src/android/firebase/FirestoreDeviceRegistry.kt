@@ -58,10 +58,8 @@ class FirestoreDeviceRegistry(
         uid: String,
         userNameId: String
     ): DeviceRegistryResult<Unit> = runCatching {
-        val batch = firestore.batch()
-        batch.delete(deviceDocument(uid, userNameId))
-        batch.delete(peerDirectoryDocument(userNameId))
-        batch.commit().await()
+        deviceDocument(uid, userNameId).delete().await()
+        deleteOwnedPeerDirectoryEntrySafely(uid, userNameId)
         DeviceRegistryResult.Success(Unit)
     }.getOrElse { error ->
         DeviceRegistryResult.Failure(error.localizedMessage ?: "Failed to unregister device")
@@ -91,18 +89,29 @@ class FirestoreDeviceRegistry(
     override suspend fun deleteAllDevicesForAccount(uid: String): DeviceRegistryResult<Unit> =
         runCatching {
             val snapshot = userDevicesCollection(uid).get().await()
-            if (snapshot.isEmpty) return DeviceRegistryResult.Success(Unit)
-            val batch = firestore.batch()
-            snapshot.documents.forEach { doc ->
-                val userNameId = doc.getString("userNameId") ?: doc.id
-                batch.delete(doc.reference)
-                batch.delete(peerDirectoryDocument(userNameId))
+            val userNameIds = snapshot.documents.map { doc ->
+                doc.getString("userNameId")?.takeIf { it.isNotBlank() } ?: doc.id
             }
+            userNameIds.forEach { userNameId ->
+                deleteOwnedPeerDirectoryEntrySafely(uid, userNameId)
+            }
+            val batch = firestore.batch()
+            snapshot.documents.forEach { doc -> batch.delete(doc.reference) }
+            batch.delete(userDocument(uid))
             batch.commit().await()
             DeviceRegistryResult.Success(Unit)
         }.getOrElse { error ->
             DeviceRegistryResult.Failure(error.localizedMessage ?: "Failed to delete account devices")
         }
+
+    private suspend fun deleteOwnedPeerDirectoryEntrySafely(uid: String, userNameId: String) {
+        runCatching {
+            val directoryDoc = peerDirectoryDocument(userNameId).get().await()
+            if (directoryDoc.exists() && directoryDoc.getString("ownerUid") == uid) {
+                directoryDoc.reference.delete().await()
+            }
+        }
+    }
 
     override suspend fun lookupPeer(userNameId: String): DeviceRegistryResult<PeerDirectoryEntry?> =
         runCatching {
@@ -122,10 +131,12 @@ class FirestoreDeviceRegistry(
             DeviceRegistryResult.Failure(error.localizedMessage ?: "Failed to lookup peer")
         }
 
-    private fun userDevicesCollection(uid: String) = firestore
+    private fun userDocument(uid: String) = firestore
         .collection(FirestoreRegistryCollections.Users)
         .document(uid)
-        .collection(FirestoreRegistryCollections.Devices)
+
+    private fun userDevicesCollection(uid: String) =
+        userDocument(uid).collection(FirestoreRegistryCollections.Devices)
 
     private fun deviceDocument(uid: String, userNameId: String) =
         userDevicesCollection(uid).document(userNameId)

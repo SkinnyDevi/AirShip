@@ -165,14 +165,13 @@ class AirShipViewModelTest {
         assertEquals(0, viewModel.uiState.value.peers.size)
 
         viewModel.updateNewUserId("USER_NEW_TRUSTED")
-        viewModel.updateNewUserAlias("Alice")
         viewModel.requestAddUserConfirmation()
         val pendingAdd = viewModel.uiState.value.pendingConfirmation
         assertTrue(pendingAdd is TrustListConfirmationAction.AddUser)
         viewModel.confirmPendingAction()
         assertEquals(1, viewModel.uiState.value.peers.size)
         assertTrue(viewModel.uiState.value.peers[0].isTrusted)
-        assertEquals("Alice", viewModel.uiState.value.peers[0].displayAlias)
+        assertEquals("USER_NEW_TRUSTED", viewModel.uiState.value.peers[0].displayAlias)
 
         assertTrue(shouldUseCompactNearbyBadge(containerWidthDp = 320f, fontScale = 1.0f))
         assertFalse(shouldUseCompactNearbyBadge(containerWidthDp = 380f, fontScale = 1.0f))

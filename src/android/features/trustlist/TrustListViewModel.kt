@@ -9,6 +9,9 @@ import com.airship.features.auth.AuthSessionProvider
 import com.airship.features.auth.DeviceRegistryResult
 import com.airship.features.auth.OwnAccountDeviceProviding
 import com.airship.features.auth.PeerDirectoryLookingUp
+import com.airship.features.auth.TrustedContactRecord
+import com.airship.features.auth.TrustedContactsResult
+import com.airship.features.auth.TrustedContactsSyncCoordinator
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -61,16 +64,18 @@ data class TrustListUiState(
     val searchQuery: String = "",
     val isAddDrawerExpanded: Boolean = false,
     val newUserIdInput: String = "",
-    val newUserAliasInput: String = "",
     val pendingConfirmation: TrustListConfirmationAction? = null,
     val errorMessage: String? = null
 ) {
     val filteredPeers: List<PeerBridgeModel>
         get() {
+            val remotePeers = peers.filterNot { peer ->
+                localSocialId.isNotBlank() && peer.identifier.equals(localSocialId, ignoreCase = true)
+            }
             val byFilter = when (selectedFilter) {
-                SocialFilterTab.All -> peers
-                SocialFilterTab.Trusted -> peers.filter { it.isTrusted }
-                SocialFilterTab.Nearby -> peers.filter { it.isNearby }
+                SocialFilterTab.All -> remotePeers
+                SocialFilterTab.Trusted -> remotePeers.filter { it.isTrusted }
+                SocialFilterTab.Nearby -> remotePeers.filter { it.isNearby }
             }
             val matchingQuery = if (searchQuery.isBlank()) {
                 byFilter
@@ -89,7 +94,8 @@ class TrustListViewModel(
     private val coreBridge: AirShipCoreBridge,
     private val authSessionProvider: AuthSessionProvider? = null,
     private val peerDirectoryLookup: PeerDirectoryLookingUp? = null,
-    private val ownAccountDeviceProvider: OwnAccountDeviceProviding? = null
+    private val ownAccountDeviceProvider: OwnAccountDeviceProviding? = null,
+    private val trustedContactsCoordinator: TrustedContactsSyncCoordinator? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -213,16 +219,19 @@ class TrustListViewModel(
         _uiState.value = _uiState.value.copy(newUserIdInput = input)
     }
 
-    fun updateNewUserAlias(input: String) {
-        _uiState.value = _uiState.value.copy(newUserAliasInput = input)
-    }
-
     fun requestAddUserConfirmation() {
         if (!isSessionAuthenticated()) return
         val trimmedId = _uiState.value.newUserIdInput.trim()
         if (trimmedId.isEmpty()) return
-        val trimmedAlias = _uiState.value.newUserAliasInput.trim()
-        val resolvedAlias = trimmedAlias.ifEmpty { trimmedId }
+        if (trimmedId.equals(coreBridge.getLocalUserNameId(), ignoreCase = true)) {
+            _uiState.update { it.copy(errorMessage = "You cannot add your own device to the trust list.") }
+            return
+        }
+        val matchingPeerAlias = _uiState.value.peers
+            .firstOrNull { it.identifier.equals(trimmedId, ignoreCase = true) }
+            ?.displayAlias
+            ?.takeIf { it.isNotBlank() }
+        val resolvedAlias = matchingPeerAlias ?: trimmedId
         _uiState.update {
             it.copy(pendingConfirmation = TrustListConfirmationAction.AddUser(trimmedId, resolvedAlias))
         }
@@ -252,13 +261,31 @@ class TrustListViewModel(
         }
     }
 
+    fun consumeError() {
+        _uiState.update { it.copy(errorMessage = null) }
+    }
+
     fun toggleTrust(peer: PeerBridgeModel) {
         if (!isSessionAuthenticated()) return
         viewModelScope.launch {
-            if (peer.isTrusted) {
+            val syncResult = if (peer.isTrusted) {
                 coreBridge.removePeer(peer.identifier)
+                trustedContactsCoordinator?.syncDeleteContact(peer.identifier)
             } else {
                 coreBridge.setPeerTrust(peer.identifier, true)
+                trustedContactsCoordinator?.syncUpsertContact(
+                    TrustedContactRecord(
+                        peerIdentifier = peer.identifier,
+                        displayAlias = peer.displayAlias,
+                        deviceName = peer.deviceName,
+                        avatarEmoji = peer.avatarEmoji,
+                        fingerprintHex = peer.fingerprintHex.ifBlank { "0".repeat(64) },
+                        isTrusted = true
+                    )
+                )
+            }
+            if (syncResult is TrustedContactsResult.Failure) {
+                _uiState.update { it.copy(errorMessage = syncResult.message) }
             }
             loadPeers()
         }
@@ -267,14 +294,15 @@ class TrustListViewModel(
     fun submitNewUser() {
         if (!isSessionAuthenticated()) return
         val trimmedId = _uiState.value.newUserIdInput.trim()
-        val trimmedAlias = _uiState.value.newUserAliasInput.trim()
         if (trimmedId.isEmpty()) return
+        if (trimmedId.equals(coreBridge.getLocalUserNameId(), ignoreCase = true)) {
+            _uiState.update { it.copy(errorMessage = "You cannot add your own device to the trust list.") }
+            return
+        }
 
         viewModelScope.launch {
             val directoryEntry = lookupPeerDirectoryEntry(trimmedId)
-            val resolvedAlias = trimmedAlias.ifEmpty {
-                directoryEntry?.displayAlias?.takeIf { it.isNotBlank() } ?: trimmedId
-            }
+            val resolvedAlias = directoryEntry?.displayAlias?.takeIf { it.isNotBlank() } ?: trimmedId
             val resolvedFingerprint = directoryEntry?.fingerprintHex?.takeIf { it.length == 64 }
                 ?: "0".repeat(64)
             val resolvedDeviceName = directoryEntry?.deviceName.orEmpty()
@@ -286,9 +314,21 @@ class TrustListViewModel(
                 isTrusted = true,
                 deviceName = resolvedDeviceName
             )
+            val syncResult = trustedContactsCoordinator?.syncUpsertContact(
+                TrustedContactRecord(
+                    peerIdentifier = trimmedId,
+                    displayAlias = resolvedAlias,
+                    deviceName = resolvedDeviceName,
+                    fingerprintHex = resolvedFingerprint,
+                    isTrusted = true,
+                    linkedUid = directoryEntry?.ownerUid
+                )
+            )
+            if (syncResult is TrustedContactsResult.Failure) {
+                _uiState.update { it.copy(errorMessage = syncResult.message) }
+            }
             _uiState.value = _uiState.value.copy(
                 newUserIdInput = "",
-                newUserAliasInput = "",
                 isAddDrawerExpanded = false
             )
             loadPeers()

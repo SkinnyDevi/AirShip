@@ -39,6 +39,7 @@ import com.airship.designsystem.resolveAppearanceScheme
 import com.airship.features.auth.AccountDeviceRegistryCoordinator
 import com.airship.features.auth.AuthFlowSheet
 import com.airship.features.auth.AuthViewModel
+import com.airship.features.auth.TrustedContactsSyncCoordinator
 import com.airship.features.home.HomeViewModel
 import com.airship.features.receive.ReceiveScreen
 import com.airship.features.receive.ReceiveScreenStatus
@@ -210,6 +211,7 @@ private fun AirShipRootContent(
 
 class MainActivity : ComponentActivity() {
     private var activeBridge: AirShipCoreBridge? = null
+    private var trustedContactsCoordinator: TrustedContactsSyncCoordinator? = null
     private var wasStoppedInBackground: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -226,7 +228,15 @@ class MainActivity : ComponentActivity() {
             coreBridge = coreBridge,
             registry = cloudServices.deviceRegistry
         )
+        var onTrustContactsReconciled: () -> Unit = {}
+        val contactsSyncCoordinator = TrustedContactsSyncCoordinator(
+            coreBridge = coreBridge,
+            authSessionProvider = cloudServices.authService,
+            trustedContactsStore = cloudServices.trustedContactsStore,
+            onContactsReconciled = { onTrustContactsReconciled() }
+        )
         activeBridge = coreBridge
+        trustedContactsCoordinator = contactsSyncCoordinator
 
         val homeViewModel = HomeViewModel(coreBridge)
         val sendViewModel = SendViewModel(coreBridge)
@@ -235,8 +245,11 @@ class MainActivity : ComponentActivity() {
             coreBridge = coreBridge,
             authSessionProvider = cloudServices.authService,
             peerDirectoryLookup = cloudServices.peerDirectoryLookup,
-            ownAccountDeviceProvider = deviceRegistryCoordinator
+            ownAccountDeviceProvider = deviceRegistryCoordinator,
+            trustedContactsCoordinator = contactsSyncCoordinator
         )
+        onTrustContactsReconciled = { trustListViewModel.loadPeers() }
+        contactsSyncCoordinator.startObserving(lifecycleScope)
         val settingsViewModel = SettingsViewModel(
             coreBridge = coreBridge,
             appearanceStore = SharedPreferencesAppearanceStore(applicationContext),
@@ -244,6 +257,7 @@ class MainActivity : ComponentActivity() {
             permissionInspector = AndroidPermissionInspector(applicationContext),
             authService = cloudServices.authService,
             deviceRegistryCoordinator = deviceRegistryCoordinator,
+            trustedContactsCoordinator = contactsSyncCoordinator,
             appVersionDescription = formattedAppVersionDescription(
                 shortVersion = getString(R.string.app_version_name),
                 buildIdentifier = getString(R.string.app_build_hash)
@@ -335,6 +349,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        trustedContactsCoordinator?.stopObserving()
+        trustedContactsCoordinator = null
         val bridge = activeBridge
         activeBridge = null
         if (bridge != null) {

@@ -100,7 +100,11 @@ class InMemoryAuthService(
         if (stored.password != currentPassword) {
             return AuthResult.Failure(AuthError.InvalidCredentials)
         }
-        onBeforeDelete()
+        runCatching { onBeforeDelete() }.onFailure { error ->
+            return AuthResult.Failure(
+                AuthError.OperationFailed(error.message ?: "Failed to clean up account data.")
+            )
+        }
         accountsByEmail.remove(account.email.lowercase())
         _sessionFlow.value = AuthSessionState.SignedOut
         return AuthResult.Success(Unit)

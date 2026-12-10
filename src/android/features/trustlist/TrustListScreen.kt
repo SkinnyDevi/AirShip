@@ -190,9 +190,7 @@ private fun SearchAndAddBar(
 @Composable
 private fun AddUserDrawer(
     userIdInput: String,
-    userAliasInput: String,
     onUserIdChanged: (String) -> Unit,
-    onUserAliasChanged: (String) -> Unit,
     onSubmit: () -> Unit
 ) {
     Column(
@@ -206,12 +204,7 @@ private fun AddUserDrawer(
             value = userIdInput,
             onValueChange = onUserIdChanged,
             label = { Text("Remote USER_NAME_ID") },
-            modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedTextField(
-            value = userAliasInput,
-            onValueChange = onUserAliasChanged,
-            label = { Text("Display Alias (optional)") },
+            singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
         Button(
@@ -718,6 +711,16 @@ fun TrustListScreen(
         viewModel.loadPeers()
     }
 
+    LaunchedEffect(uiState.errorMessage) {
+        val error = uiState.errorMessage ?: return@LaunchedEffect
+        snackbarHostState.currentSnackbarData?.dismiss()
+        snackbarHostState.showSnackbar(
+            message = error,
+            duration = SnackbarDuration.Long
+        )
+        viewModel.consumeError()
+    }
+
     val pendingConfirmation = uiState.pendingConfirmation
     if (pendingConfirmation != null) {
         TrustListConfirmationDialog(
@@ -782,9 +785,7 @@ fun TrustListScreen(
                 ) {
                     AddUserDrawer(
                         userIdInput = uiState.newUserIdInput,
-                        userAliasInput = uiState.newUserAliasInput,
                         onUserIdChanged = { viewModel.updateNewUserId(it) },
-                        onUserAliasChanged = { viewModel.updateNewUserAlias(it) },
                         onSubmit = { viewModel.requestAddUserConfirmation() }
                     )
                 }
