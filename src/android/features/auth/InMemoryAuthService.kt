@@ -89,7 +89,10 @@ class InMemoryAuthService(
         return AuthResult.Success(Unit)
     }
 
-    override suspend fun deleteAccount(currentPassword: String): AuthResult<Unit> {
+    override suspend fun deleteAccount(
+        currentPassword: String,
+        onBeforeDelete: suspend () -> Unit
+    ): AuthResult<Unit> {
         val account = currentSession.currentAccount
             ?: return AuthResult.Failure(AuthError.NotAuthenticated)
         val stored = accountsByEmail[account.email.lowercase()]
@@ -97,6 +100,7 @@ class InMemoryAuthService(
         if (stored.password != currentPassword) {
             return AuthResult.Failure(AuthError.InvalidCredentials)
         }
+        onBeforeDelete()
         accountsByEmail.remove(account.email.lowercase())
         _sessionFlow.value = AuthSessionState.SignedOut
         return AuthResult.Success(Unit)
