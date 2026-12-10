@@ -64,15 +64,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalAutofillManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airship.corebridge.NetworkInterfaceState
@@ -82,6 +84,7 @@ import com.airship.designsystem.airShipGlassSurface
 import com.airship.features.auth.AuthSessionState
 import com.airship.features.auth.AuthValidation
 import com.airship.features.auth.PasswordRequirementsChecklist
+import com.airship.features.auth.SecurePasswordTextField
 
 // -----------------------------------------------------------------------------
 // 1. Shared Material 3 Settings Components
@@ -338,6 +341,7 @@ private fun ChangePasswordDialog(
     var newPassword by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     val requirements = AuthValidation.evaluatePasswordRequirements(newPassword)
+    val autofillManager = LocalAutofillManager.current
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -346,32 +350,26 @@ private fun ChangePasswordDialog(
         title = { Text("Change Password", color = AirShipColors.TextPrimary, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
+                SecurePasswordTextField(
                     value = currentPassword,
                     onValueChange = { currentPassword = it },
-                    label = { Text("Current Password") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    label = "Current Password",
+                    autofillContentType = ContentType.Password,
+                    imeAction = ImeAction.Next
                 )
-                OutlinedTextField(
+                SecurePasswordTextField(
                     value = newPassword,
                     onValueChange = { newPassword = it },
-                    label = { Text("New Password") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    label = "New Password",
+                    autofillContentType = ContentType.NewPassword,
+                    imeAction = ImeAction.Next
                 )
-                OutlinedTextField(
+                SecurePasswordTextField(
                     value = confirmPassword,
                     onValueChange = { confirmPassword = it },
-                    label = { Text("Confirm New Password") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    label = "Confirm New Password",
+                    autofillContentType = ContentType.NewPassword,
+                    imeAction = ImeAction.Done
                 )
                 PasswordRequirementsChecklist(status = requirements)
             }
@@ -379,6 +377,7 @@ private fun ChangePasswordDialog(
         confirmButton = {
             TextButton(
                 onClick = {
+                    autofillManager?.commit()
                     onConfirm(currentPassword, newPassword, confirmPassword)
                     onDismiss()
                 },
@@ -412,14 +411,12 @@ private fun DeleteCloudAccountDialog(
                     "Enter your password to permanently delete your AirShip account and unregister all devices.",
                     color = AirShipColors.TextSecondary
                 )
-                OutlinedTextField(
+                SecurePasswordTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("Current Password") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    label = "Current Password",
+                    autofillContentType = ContentType.Password,
+                    imeAction = ImeAction.Done
                 )
             }
         },
