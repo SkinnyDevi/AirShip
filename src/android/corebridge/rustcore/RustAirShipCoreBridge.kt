@@ -132,6 +132,12 @@ class RustAirShipCoreBridge(
 
     override fun getLocalFingerprint(): String = cachedIdentity.fingerprintHex
 
+    override fun getLocalPublicKeyBytes(): ByteArray = cachedIdentity.publicKeyBytes
+
+    override fun setAuthenticatedSession(isAuthenticated: Boolean) {
+        runCatching { rustCore.setAuthenticatedSession(isAuthenticated) }
+    }
+
     override fun getNetworkState(): NetworkInterfaceState = recoveryWorker.stateFlow.value
 
     override fun observeNetworkState(): Flow<NetworkInterfaceState> = recoveryWorker.stateFlow

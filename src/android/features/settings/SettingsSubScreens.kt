@@ -72,12 +72,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airship.corebridge.NetworkInterfaceState
 import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AppearanceMode
 import com.airship.designsystem.airShipGlassSurface
+import com.airship.features.auth.AuthSessionState
+import com.airship.features.auth.AuthValidation
+import com.airship.features.auth.PasswordRequirementsChecklist
 
 // -----------------------------------------------------------------------------
 // 1. Shared Material 3 Settings Components
@@ -326,6 +330,200 @@ private fun AccountFieldCard(
 }
 
 @Composable
+private fun ChangePasswordDialog(
+    onConfirm: (currentPassword: String, newPassword: String, confirmPassword: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var currentPassword by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    val requirements = AuthValidation.evaluatePasswordRequirements(newPassword)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = AirShipColors.SecondaryCardBackground,
+        title = { Text("Change Password", color = AirShipColors.TextPrimary, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = currentPassword,
+                    onValueChange = { currentPassword = it },
+                    label = { Text("Current Password") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = newPassword,
+                    onValueChange = { newPassword = it },
+                    label = { Text("New Password") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = confirmPassword,
+                    onValueChange = { confirmPassword = it },
+                    label = { Text("Confirm New Password") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                PasswordRequirementsChecklist(status = requirements)
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onConfirm(currentPassword, newPassword, confirmPassword)
+                    onDismiss()
+                },
+                enabled = currentPassword.isNotEmpty() && requirements.satisfiesAll && newPassword == confirmPassword
+            ) {
+                Text("Update", color = AirShipColors.AccentCyan, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = AirShipColors.TextSecondary)
+            }
+        }
+    )
+}
+
+@Composable
+private fun DeleteCloudAccountDialog(
+    onConfirm: (currentPassword: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var password by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = AirShipColors.SecondaryCardBackground,
+        title = { Text("Delete Account?", color = AirShipColors.TextPrimary, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Enter your password to permanently delete your AirShip account and unregister all devices.",
+                    color = AirShipColors.TextSecondary
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Current Password") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onConfirm(password)
+                    onDismiss()
+                },
+                enabled = password.isNotEmpty()
+            ) {
+                Text("Delete", color = AirShipColors.DestructiveRed, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = AirShipColors.TextSecondary)
+            }
+        }
+    )
+}
+
+@Composable
+private fun CloudAccountSection(
+    authSession: AuthSessionState,
+    onRequestSignIn: () -> Unit,
+    onSignOut: () -> Unit,
+    onOpenChangePassword: () -> Unit,
+    onOpenDeleteCloudAccount: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = AirShipColors.SecondaryCardBackground,
+        tonalElevation = 0.dp,
+        shadowElevation = 2.dp,
+        border = BorderStroke(1.dp, AirShipColors.CardBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "AirShip Account",
+                color = AirShipColors.AccentCyan,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            when (authSession) {
+                is AuthSessionState.SignedIn -> {
+                    Text(
+                        text = authSession.account.email,
+                        color = AirShipColors.TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    FilledTonalButton(
+                        onClick = onOpenChangePassword,
+                        shape = CircleShape,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Change Password", fontWeight = FontWeight.SemiBold)
+                    }
+                    OutlinedButton(
+                        onClick = onSignOut,
+                        shape = CircleShape,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Sign Out", color = AirShipColors.TextPrimary, fontWeight = FontWeight.SemiBold)
+                    }
+                    OutlinedButton(
+                        onClick = onOpenDeleteCloudAccount,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, AirShipColors.DestructiveRed.copy(alpha = 0.6f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AirShipColors.DestructiveRed),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Delete Account", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                AuthSessionState.SignedOut -> {
+                    Text(
+                        text = "Sign in to sync your Trust List and authorize automatic downloads across your devices.",
+                        color = AirShipColors.TextSecondary,
+                        fontSize = 13.sp
+                    )
+                    Button(
+                        onClick = onRequestSignIn,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AirShipColors.AccentCyan,
+                            contentColor = AirShipColors.OnAccentForeground
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Sign In / Create Account", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun UserSettingsSubScreen(
     uiState: SettingsUiState,
     onBack: () -> Unit,
@@ -333,11 +531,31 @@ internal fun UserSettingsSubScreen(
     onSaveUsername: (String) -> Unit,
     onSaveDeviceName: (String) -> Unit,
     onDeleteAccount: () -> Unit,
+    onRequestSignIn: () -> Unit = {},
+    onSignOut: () -> Unit = {},
+    onChangePassword: (String, String, String) -> Unit = { _, _, _ -> },
+    onDeleteCloudAccount: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var usernameDraft by remember(uiState.profile.username) { mutableStateOf(uiState.profile.username) }
     var deviceNameDraft by remember(uiState.deviceName) { mutableStateOf(uiState.deviceName) }
     var isDeleteDialogVisible by remember { mutableStateOf(false) }
+    var isChangePasswordVisible by remember { mutableStateOf(false) }
+    var isDeleteCloudAccountVisible by remember { mutableStateOf(false) }
+
+    if (isChangePasswordVisible) {
+        ChangePasswordDialog(
+            onConfirm = onChangePassword,
+            onDismiss = { isChangePasswordVisible = false }
+        )
+    }
+
+    if (isDeleteCloudAccountVisible) {
+        DeleteCloudAccountDialog(
+            onConfirm = onDeleteCloudAccount,
+            onDismiss = { isDeleteCloudAccountVisible = false }
+        )
+    }
 
     if (isDeleteDialogVisible) {
         AlertDialog(
@@ -404,20 +622,31 @@ internal fun UserSettingsSubScreen(
             placeholder = "e.g. Pixel 9",
             footnote = "Shown alongside your name to nearby AirShip devices."
         )
+        if (uiState.hasCloudAuthEnabled) {
+            CloudAccountSection(
+                authSession = uiState.authSession,
+                onRequestSignIn = onRequestSignIn,
+                onSignOut = onSignOut,
+                onOpenChangePassword = { isChangePasswordVisible = true },
+                onOpenDeleteCloudAccount = { isDeleteCloudAccountVisible = true }
+            )
+        }
         Text(
-            text = "Stored locally on this device only. AirShip never uploads your profile to any server.",
+            text = "Device identity keys stay stored locally on this device. LAN transfers never leave your Wi-Fi network.",
             color = AirShipColors.TextSecondary,
             fontSize = 12.sp,
             modifier = Modifier.padding(horizontal = 4.dp)
         )
-        OutlinedButton(
-            onClick = { isDeleteDialogVisible = true },
-            modifier = Modifier.fillMaxWidth(),
-            shape = CircleShape,
-            border = BorderStroke(1.dp, AirShipColors.DestructiveRed.copy(alpha = 0.6f)),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = AirShipColors.DestructiveRed)
-        ) {
-            Text(text = "Delete Local Account", fontWeight = FontWeight.SemiBold)
+        if (!uiState.hasCloudAuthEnabled) {
+            OutlinedButton(
+                onClick = { isDeleteDialogVisible = true },
+                modifier = Modifier.fillMaxWidth(),
+                shape = CircleShape,
+                border = BorderStroke(1.dp, AirShipColors.DestructiveRed.copy(alpha = 0.6f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = AirShipColors.DestructiveRed)
+            ) {
+                Text(text = "Delete Local Account", fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 }

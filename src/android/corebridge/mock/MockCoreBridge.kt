@@ -40,6 +40,8 @@ class MockCoreBridge(
         private set
     var lastSendProgressPhases: List<TransferProgressPhase> = emptyList()
         private set
+    var isAuthenticatedSession: Boolean = false
+        private set
 
     fun setNetworkState(state: NetworkInterfaceState) {
         networkStateFlow.value = state
@@ -62,6 +64,12 @@ class MockCoreBridge(
     override fun getLocalDeviceName(): String = localDeviceName
 
     override fun getLocalFingerprint(): String = localFingerprint
+
+    override fun getLocalPublicKeyBytes(): ByteArray = localFingerprint.toByteArray(Charsets.UTF_8)
+
+    override fun setAuthenticatedSession(isAuthenticated: Boolean) {
+        isAuthenticatedSession = isAuthenticated
+    }
 
     override fun getNetworkState(): NetworkInterfaceState = networkStateFlow.value
 

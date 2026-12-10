@@ -180,6 +180,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
     activeTab: AppNavigationTab,
     onTabSelected: (AppNavigationTab) -> Unit,
+    onRequestSignIn: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -244,7 +245,11 @@ fun SettingsScreen(
                         onOpenEmojiPicker = { isEmojiPickerVisible = true },
                         onSaveUsername = viewModel::updateUsername,
                         onSaveDeviceName = viewModel::updateDeviceName,
-                        onDeleteAccount = viewModel::deleteLocalAccount
+                        onDeleteAccount = viewModel::deleteLocalAccount,
+                        onRequestSignIn = onRequestSignIn,
+                        onSignOut = viewModel::signOut,
+                        onChangePassword = viewModel::changePassword,
+                        onDeleteCloudAccount = viewModel::deleteCloudAccount
                     )
                     SettingsDestination.Permissions -> PermissionsSubScreen(
                         uiState = uiState,

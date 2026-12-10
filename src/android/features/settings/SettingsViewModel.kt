@@ -6,6 +6,11 @@ import com.airship.corebridge.AirShipCoreBridge
 import com.airship.corebridge.BridgeResult
 import com.airship.corebridge.NetworkInterfaceState
 import com.airship.designsystem.AppearanceMode
+import com.airship.features.auth.AccountDeviceRegistryCoordinator
+import com.airship.features.auth.AuthResult
+import com.airship.features.auth.AuthService
+import com.airship.features.auth.AuthSessionState
+import com.airship.features.auth.AuthValidation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,6 +52,8 @@ data class SettingsUiState(
     val destination: SettingsDestination = SettingsDestination.Root,
     val profile: UserAccountProfile = UserAccountProfile(username = ""),
     val deviceName: String = "",
+    val authSession: AuthSessionState = AuthSessionState.SignedOut,
+    val hasCloudAuthEnabled: Boolean = false,
     val appearanceMode: AppearanceMode = AppearanceMode.Auto,
     val permissionItems: List<AppPermissionItem> = emptyList(),
     val destinationFolderPath: String = "Downloads/AirShip",
@@ -69,6 +76,8 @@ class SettingsViewModel(
     private val appearanceStore: AppearancePreferencesStore = InMemoryAppearancePreferencesStore(),
     private val userAccountStore: UserAccountStore = InMemoryUserAccountStore(),
     private val permissionInspector: PermissionInspector = MockPermissionInspector(),
+    private val authService: AuthService? = null,
+    private val deviceRegistryCoordinator: AccountDeviceRegistryCoordinator? = null,
     appVersionDescription: String = formattedAppVersionDescription(AppVersionDefaults.FallbackShortVersion, null),
     private val onLocalIdentityChanged: () -> Unit = {}
 ) : ViewModel() {
@@ -80,6 +89,8 @@ class SettingsViewModel(
         SettingsUiState(
             profile = initialProfile,
             deviceName = coreBridge.getLocalDeviceName(),
+            authSession = authService?.currentSession ?: AuthSessionState.SignedOut,
+            hasCloudAuthEnabled = authService != null,
             appearanceMode = appearanceStore.loadAppearanceMode(),
             permissionItems = permissionInspector.inspectPermissions(initialNetworkState),
             networkState = initialNetworkState,
@@ -90,6 +101,28 @@ class SettingsViewModel(
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
     private var isObservingNetwork = false
+
+    init {
+        observeAuthSession()
+    }
+
+    private fun observeAuthSession() {
+        val service = authService ?: return
+        viewModelScope.launch {
+            service.sessionFlow.collect { session ->
+                coreBridge.setAuthenticatedSession(session.isAuthenticated)
+                _uiState.update { it.copy(authSession = session) }
+                when (session) {
+                    is AuthSessionState.SignedIn -> {
+                        deviceRegistryCoordinator?.syncCurrentDeviceForAccount(session.account.uid)
+                    }
+                    AuthSessionState.SignedOut -> {
+                        deviceRegistryCoordinator?.clearLocalDeviceCache()
+                    }
+                }
+            }
+        }
+    }
 
     fun startObservingNetworkStatus() {
         if (isObservingNetwork) return
@@ -236,6 +269,51 @@ class SettingsViewModel(
         }
     }
 
+    fun signOut() {
+        val service = authService ?: return
+        val activeUid = service.currentSession.currentAccount?.uid
+        viewModelScope.launch {
+            if (activeUid != null) {
+                deviceRegistryCoordinator?.unregisterCurrentDevice(activeUid)
+            }
+            when (val result = service.signOut()) {
+                is AuthResult.Success -> emitFeedback("Signed out")
+                is AuthResult.Failure -> emitFeedback(result.error.message)
+            }
+        }
+    }
+
+    fun changePassword(
+        currentPassword: String,
+        newPassword: String,
+        confirmPassword: String
+    ) {
+        val service = authService ?: return
+        val policyCheck = AuthValidation.validateAuthPassword(newPassword, enforcePolicy = true)
+        if (policyCheck is AuthResult.Failure) return emitFeedback(policyCheck.error.message)
+        val confirmCheck = AuthValidation.validatePasswordConfirmation(newPassword, confirmPassword)
+        if (confirmCheck is AuthResult.Failure) return emitFeedback(confirmCheck.error.message)
+
+        viewModelScope.launch {
+            when (val result = service.changePassword(currentPassword, newPassword)) {
+                is AuthResult.Success -> emitFeedback("Password updated")
+                is AuthResult.Failure -> emitFeedback(result.error.message)
+            }
+        }
+    }
+
+    fun deleteCloudAccount(currentPassword: String) {
+        val service = authService ?: return
+        val activeUid = service.currentSession.currentAccount?.uid ?: return
+        viewModelScope.launch {
+            deviceRegistryCoordinator?.deleteAllDevicesForAccount(activeUid)
+            when (val result = service.deleteAccount(currentPassword)) {
+                is AuthResult.Success -> emitFeedback("Account deleted")
+                is AuthResult.Failure -> emitFeedback(result.error.message)
+            }
+        }
+    }
+
     fun consumeFeedback() {
         _uiState.update { it.copy(feedbackMessage = null) }
     }
@@ -246,6 +324,7 @@ class SettingsViewModel(
         _uiState.update { it.copy(profile = updatedProfile, feedbackMessage = "Username saved") }
         viewModelScope.launch {
             coreBridge.updateLocalAlias(normalizedUsername)
+            syncCurrentDeviceIfAuthenticated()
             onLocalIdentityChanged()
         }
     }
@@ -260,11 +339,17 @@ class SettingsViewModel(
                             feedbackMessage = "Device name saved"
                         )
                     }
+                    syncCurrentDeviceIfAuthenticated()
                     onLocalIdentityChanged()
                 }
                 is BridgeResult.Failure -> emitFeedback(result.message)
             }
         }
+    }
+
+    private suspend fun syncCurrentDeviceIfAuthenticated() {
+        val uid = authService?.currentSession?.currentAccount?.uid ?: return
+        deviceRegistryCoordinator?.syncCurrentDeviceForAccount(uid)
     }
 
     private fun emitFeedback(message: String) {
