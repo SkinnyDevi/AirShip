@@ -28,6 +28,7 @@ local.properties
 *.hprof
 src/android/corebridge/generated
 src/android/app/src/main/jniLibs
+src/android/app/src/google-services.json
 
 # OS Specific
 .DS_Store
