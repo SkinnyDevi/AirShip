@@ -212,5 +212,18 @@ class AuthAndDeviceRegistryTest {
         settingsViewModel.signOut()
         assertFalse(mockBridge.isAuthenticatedSession)
         assertNull((registry.lookupPeer("USER_ANDROID_9") as DeviceRegistryResult.Success).value)
+
+        authService.signIn("cris@airship.app", "NewStrong2!")
+        assertTrue(mockBridge.isAuthenticatedSession)
+        assertNotNull((registry.lookupPeer("USER_ANDROID_9") as DeviceRegistryResult.Success).value)
+
+        settingsViewModel.deleteCloudAccount("WrongPass1!")
+        assertTrue(settingsViewModel.uiState.value.authSession.isAuthenticated)
+        assertNotNull((registry.lookupPeer("USER_ANDROID_9") as DeviceRegistryResult.Success).value)
+
+        settingsViewModel.deleteCloudAccount("NewStrong2!")
+        assertFalse(settingsViewModel.uiState.value.authSession.isAuthenticated)
+        assertFalse(mockBridge.isAuthenticatedSession)
+        assertNull((registry.lookupPeer("USER_ANDROID_9") as DeviceRegistryResult.Success).value)
     }
 }

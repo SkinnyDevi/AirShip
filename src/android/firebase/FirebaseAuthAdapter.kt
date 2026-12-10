@@ -95,10 +95,15 @@ class FirebaseAuthAdapter(
         AuthResult.Success(Unit)
     }.getOrElse { AuthResult.Failure(mapFirebaseAuthError(it)) }
 
-    override suspend fun deleteAccount(currentPassword: String): AuthResult<Unit> = runCatching {
+    override suspend fun deleteAccount(
+        currentPassword: String,
+        onBeforeDelete: suspend () -> Unit
+    ): AuthResult<Unit> = runCatching {
         val user = reauthenticateCurrentUser(currentPassword)
             ?: return AuthResult.Failure(AuthError.NotAuthenticated)
+        onBeforeDelete()
         user.delete().await()
+        runCatching { firebaseAuth.signOut() }
         _sessionFlow.value = AuthSessionState.SignedOut
         AuthResult.Success(Unit)
     }.getOrElse { AuthResult.Failure(mapFirebaseAuthError(it)) }

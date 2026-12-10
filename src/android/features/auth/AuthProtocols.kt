@@ -25,5 +25,8 @@ interface AuthService : AuthSessionProvider {
         currentPassword: String,
         newPassword: String
     ): AuthResult<Unit>
-    suspend fun deleteAccount(currentPassword: String): AuthResult<Unit>
+    suspend fun deleteAccount(
+        currentPassword: String,
+        onBeforeDelete: suspend () -> Unit = {}
+    ): AuthResult<Unit>
 }

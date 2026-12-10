@@ -306,9 +306,21 @@ class SettingsViewModel(
         val service = authService ?: return
         val activeUid = service.currentSession.currentAccount?.uid ?: return
         viewModelScope.launch {
-            deviceRegistryCoordinator?.deleteAllDevicesForAccount(activeUid)
-            when (val result = service.deleteAccount(currentPassword)) {
-                is AuthResult.Success -> emitFeedback("Account deleted")
+            val result = service.deleteAccount(currentPassword) {
+                deviceRegistryCoordinator?.deleteAllDevicesForAccount(activeUid)
+            }
+            when (result) {
+                is AuthResult.Success -> {
+                    coreBridge.setAuthenticatedSession(false)
+                    deviceRegistryCoordinator?.clearLocalDeviceCache()
+                    _uiState.update {
+                        it.copy(
+                            authSession = AuthSessionState.SignedOut,
+                            feedbackMessage = "Account deleted"
+                        )
+                    }
+                    onLocalIdentityChanged()
+                }
                 is AuthResult.Failure -> emitFeedback(result.error.message)
             }
         }
