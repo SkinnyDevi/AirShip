@@ -2,6 +2,7 @@
 
 # Ignore the GoogleService-Info.plist file, which contains sensitive information for Firebase configuration.
 GoogleService-Info.plist 
+google-services.json
 
 # Rust / Cargo
 /target/
