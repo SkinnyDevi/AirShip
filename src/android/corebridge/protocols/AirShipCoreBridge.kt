@@ -12,6 +12,8 @@ interface AirShipCoreBridge {
     fun getLocalAvatarEmoji(): String = TransferProtocolConstants.DefaultAvatarEmoji
     fun getLocalDeviceName(): String = ""
     fun getLocalFingerprint(): String
+    fun getLocalPublicKeyBytes(): ByteArray = ByteArray(0)
+    fun setAuthenticatedSession(isAuthenticated: Boolean) {}
     fun getNetworkStatusDescription(): String = getNetworkState().statusDescription
     fun getNetworkState(): NetworkInterfaceState
     fun observeNetworkState(): Flow<NetworkInterfaceState>

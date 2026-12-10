@@ -1,0 +1,33 @@
+package com.airship.features.auth
+
+import com.airship.corebridge.resolvedPeerDeviceName
+
+// -----------------------------------------------------------------------------
+// Device Registry & Peer Directory Domain Models (Firestore Schema Parity)
+// -----------------------------------------------------------------------------
+
+data class RegisteredDeviceRecord(
+    val userNameId: String,
+    val deviceName: String,
+    val displayAlias: String,
+    val fingerprintHex: String,
+    val publicKeyBase64: String,
+    val platform: String = "android",
+    val ownerUid: String
+) {
+    val normalizedDeviceName: String
+        get() = resolvedPeerDeviceName(deviceName)
+}
+
+data class PeerDirectoryEntry(
+    val ownerUid: String,
+    val userNameId: String,
+    val displayAlias: String,
+    val deviceName: String = "",
+    val fingerprintHex: String
+)
+
+sealed class DeviceRegistryResult<out T> {
+    data class Success<T>(val value: T) : DeviceRegistryResult<T>()
+    data class Failure(val message: String) : DeviceRegistryResult<Nothing>()
+}

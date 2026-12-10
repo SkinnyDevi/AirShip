@@ -36,6 +36,9 @@ import com.airship.designsystem.AppNavigationTab
 import com.airship.designsystem.ResolvedAppearanceScheme
 import com.airship.designsystem.TransferModeOption
 import com.airship.designsystem.resolveAppearanceScheme
+import com.airship.features.auth.AccountDeviceRegistryCoordinator
+import com.airship.features.auth.AuthFlowSheet
+import com.airship.features.auth.AuthViewModel
 import com.airship.features.home.HomeViewModel
 import com.airship.features.receive.ReceiveScreen
 import com.airship.features.receive.ReceiveScreenStatus
@@ -50,6 +53,7 @@ import com.airship.features.settings.SharedPreferencesUserAccountStore
 import com.airship.features.settings.formattedAppVersionDescription
 import com.airship.features.trustlist.TrustListScreen
 import com.airship.features.trustlist.TrustListViewModel
+import com.airship.firebase.FirebaseAppBootstrap
 import com.skdvcsm.airship.R
 import kotlinx.coroutines.launch
 
@@ -84,6 +88,7 @@ private fun ActiveTabContent(
     receiveViewModel: ReceiveViewModel,
     trustListViewModel: TrustListViewModel,
     settingsViewModel: SettingsViewModel,
+    onRequestSignIn: () -> Unit,
     onTabSelected: (AppNavigationTab) -> Unit
 ) {
     when (activeTab) {
@@ -97,12 +102,14 @@ private fun ActiveTabContent(
         AppNavigationTab.TrustList -> TrustListScreen(
             viewModel = trustListViewModel,
             activeTab = activeTab,
-            onTabSelected = onTabSelected
+            onTabSelected = onTabSelected,
+            onRequestSignIn = onRequestSignIn
         )
         AppNavigationTab.Settings -> SettingsScreen(
             viewModel = settingsViewModel,
             activeTab = activeTab,
-            onTabSelected = onTabSelected
+            onTabSelected = onTabSelected,
+            onRequestSignIn = onRequestSignIn
         )
     }
 }
@@ -151,7 +158,11 @@ private fun AirShipRootContent(
     sendViewModel: SendViewModel,
     receiveViewModel: ReceiveViewModel,
     trustListViewModel: TrustListViewModel,
-    settingsViewModel: SettingsViewModel
+    settingsViewModel: SettingsViewModel,
+    authViewModel: AuthViewModel,
+    isAuthSheetVisible: Boolean,
+    onRequestSignIn: () -> Unit,
+    onDismissAuthSheet: () -> Unit
 ) {
     var activeTab by rememberSaveable { mutableStateOf(AppNavigationTab.Transfer) }
     val homeUiState by homeViewModel.uiState.collectAsState()
@@ -171,6 +182,13 @@ private fun AirShipRootContent(
         }
     }
 
+    if (isAuthSheetVisible) {
+        AuthFlowSheet(
+            viewModel = authViewModel,
+            onDismiss = onDismissAuthSheet
+        )
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -184,6 +202,7 @@ private fun AirShipRootContent(
             receiveViewModel = receiveViewModel,
             trustListViewModel = trustListViewModel,
             settingsViewModel = settingsViewModel,
+            onRequestSignIn = onRequestSignIn,
             onTabSelected = { activeTab = it }
         )
     }
@@ -201,17 +220,29 @@ class MainActivity : ComponentActivity() {
 
         val coreBridge = RustAirShipCoreBridge(applicationContext)
         val userAccountStore = SharedPreferencesUserAccountStore(applicationContext)
+        val cloudServices = FirebaseAppBootstrap.createCloudServices(applicationContext)
+        val deviceRegistryCoordinator = AccountDeviceRegistryCoordinator(
+            coreBridge = coreBridge,
+            registry = cloudServices.deviceRegistry
+        )
         activeBridge = coreBridge
 
         val homeViewModel = HomeViewModel(coreBridge)
         val sendViewModel = SendViewModel(coreBridge)
         val receiveViewModel = ReceiveViewModel(coreBridge)
-        val trustListViewModel = TrustListViewModel(coreBridge)
+        val trustListViewModel = TrustListViewModel(
+            coreBridge = coreBridge,
+            authSessionProvider = cloudServices.authService,
+            peerDirectoryLookup = cloudServices.peerDirectoryLookup,
+            ownAccountDeviceProvider = deviceRegistryCoordinator
+        )
         val settingsViewModel = SettingsViewModel(
             coreBridge = coreBridge,
             appearanceStore = SharedPreferencesAppearanceStore(applicationContext),
             userAccountStore = userAccountStore,
             permissionInspector = AndroidPermissionInspector(applicationContext),
+            authService = cloudServices.authService,
+            deviceRegistryCoordinator = deviceRegistryCoordinator,
             appVersionDescription = formattedAppVersionDescription(
                 shortVersion = getString(R.string.app_version_name),
                 buildIdentifier = getString(R.string.app_build_hash)
@@ -220,6 +251,17 @@ class MainActivity : ComponentActivity() {
                 homeViewModel.refreshIdentity()
                 receiveViewModel.refreshLocalIdentity()
                 trustListViewModel.loadPeers()
+            }
+        )
+        var isAuthSheetVisible by mutableStateOf(false)
+        val authViewModel = AuthViewModel(
+            authService = cloudServices.authService,
+            onAuthenticated = { account ->
+                isAuthSheetVisible = false
+                val displayName = account.displayName?.takeIf { it.isNotBlank() }
+                if (displayName != null) {
+                    settingsViewModel.updateUsername(displayName)
+                }
             }
         )
 
@@ -256,7 +298,14 @@ class MainActivity : ComponentActivity() {
                     sendViewModel = sendViewModel,
                     receiveViewModel = receiveViewModel,
                     trustListViewModel = trustListViewModel,
-                    settingsViewModel = settingsViewModel
+                    settingsViewModel = settingsViewModel,
+                    authViewModel = authViewModel,
+                    isAuthSheetVisible = isAuthSheetVisible,
+                    onRequestSignIn = {
+                        authViewModel.resetForm()
+                        isAuthSheetVisible = true
+                    },
+                    onDismissAuthSheet = { isAuthSheetVisible = false }
                 )
             }
         }

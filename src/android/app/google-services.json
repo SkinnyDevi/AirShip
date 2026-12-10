@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "169562176972",
+    "project_id": "airship-c31be",
+    "storage_bucket": "airship-c31be.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:169562176972:android:c6d2eabf349bffc03bb169",
+        "android_client_info": {
+          "package_name": "com.skdvcsm.airship"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCyhBEQ6aH6WEsE5cTLHTE_IaslJC5k8l0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

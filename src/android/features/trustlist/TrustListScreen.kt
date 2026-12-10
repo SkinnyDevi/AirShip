@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Wifi
@@ -653,10 +654,58 @@ private fun confirmationFeedbackMessage(action: TrustListConfirmationAction): St
 }
 
 @Composable
+private fun TrustListAuthGateCard(
+    onRequestSignIn: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .airShipGlassSurface(shape = RoundedCornerShape(AirShipDimens.CardCornerRadius))
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Lock,
+                contentDescription = "Sign in required",
+                tint = AirShipColors.AccentCyan,
+                modifier = Modifier.size(36.dp)
+            )
+            Text(
+                text = "Sign in to manage Trusted Users",
+                color = AirShipColors.TextPrimary,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Adding trusted peers and enabling automatic downloads requires an AirShip account. You can still send and receive manually without signing in.",
+                color = AirShipColors.TextSecondary,
+                fontSize = 13.sp
+            )
+            Button(
+                onClick = onRequestSignIn,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = AirShipColors.AccentCyan,
+                    contentColor = AirShipColors.OnAccentForeground
+                )
+            ) {
+                Text(text = "Sign In", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
 fun TrustListScreen(
     viewModel: TrustListViewModel,
     activeTab: AppNavigationTab,
     onTabSelected: (AppNavigationTab) -> Unit,
+    onRequestSignIn: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -710,37 +759,44 @@ fun TrustListScreen(
                     }
                 )
             }
-            SearchAndAddBar(
-                searchQuery = uiState.searchQuery,
-                isExpanded = uiState.isAddDrawerExpanded,
-                onSearchQueryChanged = { viewModel.updateSearchQuery(it) },
-                onToggleDrawer = { viewModel.toggleAddDrawer() }
-            )
-            SocialFilterChipsRow(
-                selectedFilter = uiState.selectedFilter,
-                onSelectFilter = viewModel::selectFilter
-            )
-            AnimatedVisibility(
-                visible = uiState.isAddDrawerExpanded,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
-            ) {
-                AddUserDrawer(
-                    userIdInput = uiState.newUserIdInput,
-                    userAliasInput = uiState.newUserAliasInput,
-                    onUserIdChanged = { viewModel.updateNewUserId(it) },
-                    onUserAliasChanged = { viewModel.updateNewUserAlias(it) },
-                    onSubmit = { viewModel.requestAddUserConfirmation() }
+            if (!uiState.isAuthenticated) {
+                TrustListAuthGateCard(
+                    onRequestSignIn = onRequestSignIn,
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                SearchAndAddBar(
+                    searchQuery = uiState.searchQuery,
+                    isExpanded = uiState.isAddDrawerExpanded,
+                    onSearchQueryChanged = { viewModel.updateSearchQuery(it) },
+                    onToggleDrawer = { viewModel.toggleAddDrawer() }
+                )
+                SocialFilterChipsRow(
+                    selectedFilter = uiState.selectedFilter,
+                    onSelectFilter = viewModel::selectFilter
+                )
+                AnimatedVisibility(
+                    visible = uiState.isAddDrawerExpanded,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    AddUserDrawer(
+                        userIdInput = uiState.newUserIdInput,
+                        userAliasInput = uiState.newUserAliasInput,
+                        onUserIdChanged = { viewModel.updateNewUserId(it) },
+                        onUserAliasChanged = { viewModel.updateNewUserAlias(it) },
+                        onSubmit = { viewModel.requestAddUserConfirmation() }
+                    )
+                }
+                PeerList(
+                    peers = uiState.filteredPeers,
+                    selectedFilter = uiState.selectedFilter,
+                    isRefreshing = uiState.isRefreshingPeers,
+                    onRefresh = viewModel::refreshPeers,
+                    onToggleTrust = viewModel::requestToggleTrustConfirmation,
+                    modifier = Modifier.weight(1f)
                 )
             }
-            PeerList(
-                peers = uiState.filteredPeers,
-                selectedFilter = uiState.selectedFilter,
-                isRefreshing = uiState.isRefreshingPeers,
-                onRefresh = viewModel::refreshPeers,
-                onToggleTrust = viewModel::requestToggleTrustConfirmation,
-                modifier = Modifier.weight(1f)
-            )
             FloatingBottomBar(currentTab = activeTab, onTabSelected = onTabSelected)
         }
         SnackbarHost(

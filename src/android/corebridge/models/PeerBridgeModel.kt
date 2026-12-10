@@ -18,5 +18,6 @@ data class PeerBridgeModel(
     val isNearby: Boolean = false,
     val isSaved: Boolean = false,
     val avatarEmoji: String = TransferProtocolConstants.DefaultAvatarEmoji,
-    val deviceName: String = ""
+    val deviceName: String = "",
+    val isOwnAccountDevice: Boolean = false
 )
