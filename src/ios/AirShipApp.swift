@@ -167,7 +167,7 @@ public struct AirShipApp: App {
 
 	private func tabLabel(for tab: NavigationTab) -> some View {
 		Label {
-			Text(tab.rawValue)
+			Text(tab.localizedTitle)
 		} icon: {
 			tab.iconImage
 		}

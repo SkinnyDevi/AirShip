@@ -2,7 +2,9 @@ import Combine
 import Foundation
 
 public enum AuthFlowDisplayCopy {
-	public static let passwordResetSentMessage = "Password reset email sent. Check your inbox."
+	public static var passwordResetSentMessage: String {
+		AirShipLocalization.string("Password reset email sent. Check your inbox.")
+	}
 }
 
 @MainActor

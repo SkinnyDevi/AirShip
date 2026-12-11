@@ -5,6 +5,15 @@ public enum ModeSwitchOption: String, CaseIterable, Identifiable {
 	case receive = "Receive"
 
 	public var id: String { rawValue }
+
+	public var localizedTitle: String {
+		switch self {
+		case .send:
+			return AirShipLocalization.string("Send")
+		case .receive:
+			return AirShipLocalization.string("Receive")
+		}
+	}
 }
 
 private enum SegmentedToggleMetrics {
@@ -71,7 +80,7 @@ public struct SegmentedToggleView: View {
 	}
 
 	private func optionButtonLabel(for option: ModeSwitchOption, isSelected: Bool) -> some View {
-		Text(option.rawValue)
+		Text(option.localizedTitle)
 			.font(.headline.weight(isSelected ? .semibold : .medium))
 			.foregroundStyle(isSelected ? AirShipTheme.textPrimary : AirShipTheme.textSecondary)
 			.frame(maxWidth: .infinity)

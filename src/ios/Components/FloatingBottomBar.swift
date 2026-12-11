@@ -12,6 +12,17 @@ public enum NavigationTab: String, CaseIterable, Identifiable {
 
 	public var id: String { rawValue }
 
+	public var localizedTitle: String {
+		switch self {
+		case .transfer:
+			return AirShipLocalization.string("Transfer")
+		case .trustList:
+			return AirShipLocalization.string("Users")
+		case .settings:
+			return AirShipLocalization.string("Settings")
+		}
+	}
+
 	public var icon: NavigationTabIcon {
 		switch self {
 		case .transfer:
@@ -103,7 +114,7 @@ public struct FloatingBottomBar: View {
 		VStack(spacing: FloatingBottomBarMetrics.iconLabelSpacing) {
 			tab.iconImage
 				.font(.system(size: FloatingBottomBarMetrics.iconFontSize, weight: .semibold))
-			Text(tab.rawValue)
+			Text(tab.localizedTitle)
 				.font(.caption2.weight(isSelected ? .semibold : .medium))
 		}
 		.foregroundStyle(isSelected ? AirShipTheme.textPrimary : AirShipTheme.textSecondary)
