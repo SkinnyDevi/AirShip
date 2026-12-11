@@ -63,3 +63,23 @@ swift test
 1. Compile `airship-ffi` from `src/core` for `aarch64-apple-ios` and `aarch64-apple-ios-sim` and bundle the static libraries into an `.xcframework`.
 2. Generate the Swift UniFFI bindings into `src/ios/CoreBridge/`.
 3. Add the `.xcframework` as a `.binaryTarget` in `Package.swift` (or link it in the Xcode iOS App target) and replace `MockCoreBridge` in `AirShipApp.swift`.
+
+## Localization (Multi-Language Support)
+
+AirShip supports **English (`en`)** and **Spanish (`es`)** natively via Apple String Catalogs:
+
+- **`src/ios/Localization/AirShipLocalization.swift`**: Provides `Bundle.module`-safe helpers (`AirShipLocalization.string(...)`, `AirShipLocalization.resource(...)`, and `Text(airshipLocalized:)`). Always use these inside `AirShipKit` instead of bare `Text("...")` so strings resolve from `Bundle.module` rather than `Bundle.main`.
+- **`src/ios/Resources/Localizable.xcstrings`**: Houses all `AirShipKit` UI copy, ViewModel status messages, plural rules, and `CoreBridgeError` / feature `LocalizedError` translations.
+- **`src/ios/InfoPlist.xcstrings`**: Localizes iOS system permission usage descriptions (`NSBluetoothAlwaysUsageDescription`, `NSCameraUsageDescription`, `NSLocalNetworkUsageDescription`, `NSPhotoLibraryUsageDescription`).
+- **Per-App Language & Firebase**: **Settings → Permissions → Language** opens iOS App Settings so users can switch AirShip's language independently, and `FirebaseAuthAdapter` calls `auth.useAppLanguage()` so Firebase Auth emails match the active locale.
+
+### Adding a New Language (e.g., `fr`, `de`, `ja`)
+
+1. Add the language code to `knownRegions` in `src/ios/AirShip.xcodeproj/project.pbxproj` (or via Xcode Project **Info → Localizations**).
+2. Add translations for all keys in `src/ios/Resources/Localizable.xcstrings` and `src/ios/InfoPlist.xcstrings` (using Xcode's String Catalog editor or **Product → Export Localizations...** / **Import Localizations...**).
+3. Add the language code to `supportedCatalogLocales` in `src/ios/Tests/AirShipLocalizationTests.swift` and run `swift test` + `xcodebuild`—zero Swift or Rust source changes are needed.
+
+### Testing Locales in Xcode & CLI
+
+- In Xcode, use **Product → Scheme → Edit Scheme → Run → Options → App Language** to test **Spanish** or **Double-Length Pseudolanguage**.
+- If SwiftPM incremental builds cache an older `.xcstrings` table during `swift test`, remove `src/ios/.build/out/Products/Debug/AirShipKitTests.xctest/Contents/Resources/AirShipKit_AirShipKit.bundle` and re-run `swift test`.

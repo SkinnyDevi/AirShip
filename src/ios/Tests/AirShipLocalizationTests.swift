@@ -4,6 +4,123 @@ import XCTest
 
 @testable import AirShipKit
 
+private let supportedCatalogLocales = ["en", "es"]
+
+private struct StringCatalogDocument: Decodable {
+	let sourceLanguage: String
+	let strings: [String: StringCatalogEntry]
+}
+
+private struct StringCatalogEntry: Decodable {
+	let localizations: [String: StringCatalogLocalization]?
+}
+
+private struct StringCatalogLocalization: Decodable {
+	let stringUnit: StringCatalogStringUnit?
+	let variations: StringCatalogVariations?
+}
+
+private struct StringCatalogStringUnit: Decodable {
+	let state: String
+	let value: String
+}
+
+private struct StringCatalogVariations: Decodable {
+	let plural: StringCatalogPluralVariations?
+}
+
+private struct StringCatalogLeafLocalization: Decodable {
+	let stringUnit: StringCatalogStringUnit?
+}
+
+private struct StringCatalogPluralVariations: Decodable {
+	let one: StringCatalogLeafLocalization?
+	let other: StringCatalogLeafLocalization?
+}
+
+private func iosSourceRootURL(fromTestFile testFilePath: StaticString = #filePath) -> URL {
+	URL(fileURLWithPath: "\(testFilePath)")
+		.deletingLastPathComponent()
+		.deletingLastPathComponent()
+}
+
+private func loadStringCatalog(at url: URL) throws -> StringCatalogDocument {
+	let data = try Data(contentsOf: url)
+	return try JSONDecoder().decode(StringCatalogDocument.self, from: data)
+}
+
+private func extractedFormatSpecifiers(from text: String) throws -> [String] {
+	let regex = try NSRegularExpression(pattern: #"%(\d+\$)?(ll[du]|@|%)"#)
+	let range = NSRange(text.startIndex..<text.endIndex, in: text)
+	return regex.matches(in: text, range: range).compactMap { match in
+		Range(match.range, in: text).map { String(text[$0]) }
+	}.sorted()
+}
+
+private func resolvedValues(
+	for localization: StringCatalogLocalization,
+	key: String,
+	locale: String,
+	catalogName: String
+) -> [String] {
+	if let unit = localization.stringUnit {
+		XCTAssertEqual(unit.state, "translated", "\(catalogName): \(key) [\(locale)]")
+		XCTAssertFalse(unit.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+		return [unit.value]
+	}
+	guard let plural = localization.variations?.plural,
+		let oneValue = plural.one?.stringUnit?.value,
+		let otherValue = plural.other?.stringUnit?.value
+	else {
+		XCTFail("\(catalogName): \(key) [\(locale)] missing stringUnit or plural forms")
+		return []
+	}
+	XCTAssertFalse(oneValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+	XCTAssertFalse(otherValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+	return [oneValue, otherValue]
+}
+
+private func assertFormatParity(
+	sourceValues: [String],
+	targetValues: [String],
+	key: String,
+	locale: String,
+	catalogName: String
+) throws {
+	XCTAssertEqual(sourceValues.count, targetValues.count, "\(catalogName): \(key) [\(locale)]")
+	for (sourceText, targetText) in zip(sourceValues, targetValues) {
+		let sourceSpecs = try extractedFormatSpecifiers(from: sourceText)
+		let targetSpecs = try extractedFormatSpecifiers(from: targetText)
+		XCTAssertEqual(sourceSpecs, targetSpecs, "\(catalogName): \(key) [\(locale)] specifiers")
+	}
+}
+
+private func assertCatalogCompleteness(
+	_ catalog: StringCatalogDocument,
+	supportedLocales: [String],
+	catalogName: String
+) throws {
+	XCTAssertEqual(catalog.sourceLanguage, "en")
+	for (key, entry) in catalog.strings {
+		let localizations = try XCTUnwrap(entry.localizations, "\(catalogName): \(key)")
+		let sourceLoc = try XCTUnwrap(localizations["en"], "\(catalogName): \(key) [en]")
+		let sourceValues = resolvedValues(
+			for: sourceLoc, key: key, locale: "en", catalogName: catalogName)
+		for locale in supportedLocales where locale != "en" {
+			let targetLoc = try XCTUnwrap(localizations[locale], "\(catalogName): \(key) [\(locale)]")
+			let targetValues = resolvedValues(
+				for: targetLoc, key: key, locale: locale, catalogName: catalogName)
+			try assertFormatParity(
+				sourceValues: sourceValues,
+				targetValues: targetValues,
+				key: key,
+				locale: locale,
+				catalogName: catalogName
+			)
+		}
+	}
+}
+
 final class AirShipLocalizationTests: XCTestCase {
 	private let englishLocale = Locale(identifier: "en")
 	private let spanishLocale = Locale(identifier: "es")
@@ -218,6 +335,52 @@ final class AirShipLocalizationTests: XCTestCase {
 				locale: spanishLocale
 			),
 			"¿Restablecer certificado de identidad?"
+		)
+	}
+
+	func testLocalizableCatalogCompletenessAndSpecifierParity() throws {
+		let catalogURL = iosSourceRootURL()
+			.appendingPathComponent("Resources")
+			.appendingPathComponent("Localizable.xcstrings")
+		let catalog = try loadStringCatalog(at: catalogURL)
+		XCTAssertFalse(catalog.strings.isEmpty)
+		try assertCatalogCompleteness(
+			catalog,
+			supportedLocales: supportedCatalogLocales,
+			catalogName: "Localizable.xcstrings"
+		)
+	}
+
+	func testInfoPlistCatalogCoversAllRequiredUsageDescriptions() throws {
+		let catalogURL = iosSourceRootURL().appendingPathComponent("InfoPlist.xcstrings")
+		let catalog = try loadStringCatalog(at: catalogURL)
+		let requiredKeys = [
+			"NSBluetoothAlwaysUsageDescription",
+			"NSCameraUsageDescription",
+			"NSLocalNetworkUsageDescription",
+			"NSPhotoLibraryUsageDescription",
+		]
+		for requiredKey in requiredKeys {
+			XCTAssertNotNil(catalog.strings[requiredKey], "Missing \(requiredKey)")
+		}
+		try assertCatalogCompleteness(
+			catalog,
+			supportedLocales: supportedCatalogLocales,
+			catalogName: "InfoPlist.xcstrings"
+		)
+	}
+
+	func testModuleBundleIncludesCompiledEnglishAndSpanishTables() {
+		let bundle = AirShipLocalization.bundle
+		XCTAssertTrue(bundle.localizations.contains("en"))
+		XCTAssertTrue(bundle.localizations.contains("es"))
+		XCTAssertNotNil(
+			bundle.path(
+				forResource: "Localizable", ofType: "strings", inDirectory: nil, forLocalization: "en")
+		)
+		XCTAssertNotNil(
+			bundle.path(
+				forResource: "Localizable", ofType: "strings", inDirectory: nil, forLocalization: "es")
 		)
 	}
 }
