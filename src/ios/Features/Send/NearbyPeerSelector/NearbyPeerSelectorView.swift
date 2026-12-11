@@ -336,6 +336,7 @@ public struct NearbyPeerSelectorView: View {
 				.font(.title2.bold())
 				.foregroundStyle(AirShipTheme.textPrimary)
 			doneButton
+			sendAgainButton
 			Spacer()
 		}
 	}
@@ -351,6 +352,21 @@ public struct NearbyPeerSelectorView: View {
 				.frame(maxWidth: .infinity)
 				.padding(.vertical, 14)
 				.glassEffect(.regular.tint(AirShipTheme.accentCyan).interactive(), in: .capsule)
+		}
+		.buttonStyle(.plain)
+		.padding(.horizontal, 32)
+	}
+
+	private var sendAgainButton: some View {
+		Button {
+			viewModel.sendAgain()
+		} label: {
+			Text(airshipLocalized: "Send Again")
+				.font(.headline)
+				.foregroundStyle(AirShipTheme.accentCyan)
+				.frame(maxWidth: .infinity)
+				.padding(.vertical, 14)
+				.glassEffect(.regular.interactive(), in: .capsule)
 		}
 		.buttonStyle(.plain)
 		.padding(.horizontal, 32)

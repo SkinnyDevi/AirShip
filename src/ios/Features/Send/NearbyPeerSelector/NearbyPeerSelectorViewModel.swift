@@ -180,6 +180,16 @@ public final class NearbyPeerSelectorViewModel: ObservableObject {
 		onTransferCompleted()
 	}
 
+	public func sendAgain() {
+		isCancellingTransfer = false
+		selectedRecipientPeerId = nil
+		transferProgressFraction = nil
+		transferStatusMessage = AirShipLocalization.string("Sending package...")
+		errorMessage = nil
+		displayMode = .radar
+		transferState = .ready
+	}
+
 	public func dismissError() {
 		errorMessage = nil
 	}

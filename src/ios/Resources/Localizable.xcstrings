@@ -2700,6 +2700,23 @@
         }
       }
     },
+    "Send Again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send Again"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar de nuevo"
+          }
+        }
+      }
+    },
     "Scan Again" : {
       "extractionState" : "manual",
       "localizations" : {
