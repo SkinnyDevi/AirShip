@@ -61,7 +61,8 @@ public struct AirShipApp: App {
 			coreBridge: bridge,
 			authSessionProvider: authAdapter,
 			accountReader: sessionAccountStore,
-			ownDeviceProvider: deviceCoordinator
+			ownDeviceProvider: deviceCoordinator,
+			hapticFeedbackPlayer: SystemHapticFeedbackPlayer()
 		)
 		let trustModel = TrustListViewModel(
 			coreBridge: bridge,
