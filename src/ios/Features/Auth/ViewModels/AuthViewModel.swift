@@ -41,14 +41,17 @@ public final class AuthViewModel: ObservableObject {
 	}
 
 	private let authService: any AuthAuthenticating
+	private let passwordResetService: any PasswordResetSending
 	private let onAuthenticated: @MainActor (AuthenticatedAccount) -> Void
 
 	public init(
 		authService: any AuthAuthenticating,
+		passwordResetService: (any PasswordResetSending)? = nil,
 		initialMode: AuthMode = .signIn,
 		onAuthenticated: @escaping @MainActor (AuthenticatedAccount) -> Void = { _ in }
 	) {
 		self.authService = authService
+		self.passwordResetService = passwordResetService ?? authService
 		self.mode = initialMode
 		self.onAuthenticated = onAuthenticated
 	}
@@ -73,6 +76,13 @@ public final class AuthViewModel: ObservableObject {
 		}
 	}
 
+	public func makeForgotPasswordViewModel() -> ForgotPasswordViewModel {
+		ForgotPasswordViewModel(
+			passwordResetService: passwordResetService,
+			initialEmail: emailInput
+		)
+	}
+
 	public func sendPasswordReset() async {
 		guard !isSubmitting else { return }
 		isSubmitting = true
@@ -80,7 +90,7 @@ public final class AuthViewModel: ObservableObject {
 
 		do {
 			let normalizedEmail = try AuthValidation.validateAuthEmail(emailInput).get()
-			try await authService.sendPasswordReset(email: normalizedEmail)
+			try await passwordResetService.sendPasswordReset(email: normalizedEmail)
 			errorMessage = nil
 			statusMessage = AuthFlowDisplayCopy.passwordResetSentMessage
 		} catch {

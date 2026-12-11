@@ -3,6 +3,8 @@ import SwiftUI
 public struct AuthFlowSheetView: View {
 	@Environment(\.dismiss) private var dismiss
 	@ObservedObject public var viewModel: AuthViewModel
+	@State private var isForgotPasswordPresented = false
+	@State private var forgotPasswordViewModel: ForgotPasswordViewModel?
 	private let onDismiss: (() -> Void)?
 
 	public init(
@@ -35,6 +37,9 @@ public struct AuthFlowSheetView: View {
 				closeSheet()
 			}
 		}
+		.sheet(isPresented: $isForgotPasswordPresented) {
+			forgotPasswordSheetContent
+		}
 	}
 
 	private var sheetScrollContent: some View {
@@ -60,9 +65,9 @@ public struct AuthFlowSheetView: View {
 				airshipLocalized:
 					"Sync your Trust List and enable auto-download from trusted devices."
 			)
-				.font(.subheadline)
-				.foregroundStyle(AirShipTheme.textSecondary)
-				.multilineTextAlignment(.center)
+			.font(.subheadline)
+			.foregroundStyle(AirShipTheme.textSecondary)
+			.multilineTextAlignment(.center)
 		}
 		.padding(.vertical, 4)
 	}
@@ -162,9 +167,9 @@ public struct AuthFlowSheetView: View {
 			AirShipLocalization.string("Confirm password"),
 			text: $viewModel.confirmPasswordInput
 		)
-			.foregroundStyle(AirShipTheme.textPrimary)
-			.padding(12)
-			.glassEffect(.regular, in: .rect(cornerRadius: 12))
+		.foregroundStyle(AirShipTheme.textPrimary)
+		.padding(12)
+		.glassEffect(.regular, in: .rect(cornerRadius: 12))
 	}
 
 	private var submitButton: some View {
@@ -199,12 +204,26 @@ public struct AuthFlowSheetView: View {
 	private var forgotPasswordButtonIfNeeded: some View {
 		if !viewModel.isCreateAccountMode {
 			Button(AirShipLocalization.string("Forgot Password?")) {
-				Task { await viewModel.sendPasswordReset() }
+				presentForgotPasswordSheet()
 			}
 			.font(.subheadline.weight(.medium))
 			.foregroundStyle(AirShipTheme.accentCyan)
 			.disabled(viewModel.isSubmitting)
 		}
+	}
+
+	@ViewBuilder
+	private var forgotPasswordSheetContent: some View {
+		if let forgotPasswordViewModel {
+			ForgotPasswordSheet(viewModel: forgotPasswordViewModel) {
+				isForgotPasswordPresented = false
+			}
+		}
+	}
+
+	private func presentForgotPasswordSheet() {
+		forgotPasswordViewModel = viewModel.makeForgotPasswordViewModel()
+		isForgotPasswordPresented = true
 	}
 
 	private func closeSheet() {

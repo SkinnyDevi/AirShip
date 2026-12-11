@@ -10,6 +10,7 @@ public struct ResetPasswordSheet: View {
 	public let canSubmit: Bool
 	public let errorMessage: String?
 	public let onConfirmReset: () -> Void
+	public let onSendResetEmail: (() -> Void)?
 	public let onCancel: () -> Void
 
 	public init(
@@ -22,6 +23,7 @@ public struct ResetPasswordSheet: View {
 		canSubmit: Bool,
 		errorMessage: String?,
 		onConfirmReset: @escaping () -> Void,
+		onSendResetEmail: (() -> Void)? = nil,
 		onCancel: @escaping () -> Void
 	) {
 		self._currentPasswordDraft = currentPasswordDraft
@@ -33,6 +35,7 @@ public struct ResetPasswordSheet: View {
 		self.canSubmit = canSubmit
 		self.errorMessage = errorMessage
 		self.onConfirmReset = onConfirmReset
+		self.onSendResetEmail = onSendResetEmail
 		self.onCancel = onCancel
 	}
 
@@ -61,6 +64,7 @@ public struct ResetPasswordSheet: View {
 				headerSection
 				errorBannerIfNeeded
 				passwordFormCard
+				forgotCurrentPasswordButtonIfNeeded
 			}
 			.padding()
 		}
@@ -125,6 +129,19 @@ public struct ResetPasswordSheet: View {
 			.foregroundStyle(AirShipTheme.textPrimary)
 			.padding(12)
 			.glassEffect(.regular, in: .rect(cornerRadius: 12))
+	}
+
+	@ViewBuilder
+	private var forgotCurrentPasswordButtonIfNeeded: some View {
+		if let onSendResetEmail {
+			Button(
+				AirShipLocalization.string("Forgot current password? Send reset email"),
+				action: onSendResetEmail
+			)
+			.font(.subheadline.weight(.medium))
+			.foregroundStyle(AirShipTheme.accentCyan)
+			.disabled(isSubmitting)
+		}
 	}
 
 	private var submitButton: some View {

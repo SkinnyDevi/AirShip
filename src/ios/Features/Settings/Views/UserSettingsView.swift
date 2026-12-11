@@ -136,9 +136,9 @@ public struct UserSettingsView: View {
 				AirShipLocalization.string("e.g. Felix's iPhone"),
 				text: $viewModel.deviceNameDraft
 			)
-				.foregroundStyle(AirShipTheme.textPrimary)
-				.padding(12)
-				.glassEffect(.regular, in: .rect(cornerRadius: 12))
+			.foregroundStyle(AirShipTheme.textPrimary)
+			.padding(12)
+			.glassEffect(.regular, in: .rect(cornerRadius: 12))
 
 			Text(UserSettingsDisplayCopy.deviceNameFootnote)
 				.font(.caption2)
@@ -261,6 +261,10 @@ public struct UserSettingsView: View {
 			errorMessage: viewModel.errorMessage,
 			onConfirmReset: {
 				Task { await viewModel.confirmPasswordChange() }
+			},
+			onSendResetEmail: {
+				isResetPasswordPresented = false
+				Task { await viewModel.sendPasswordReset() }
 			},
 			onCancel: {
 				viewModel.preparePasswordResetSheet()

@@ -18,6 +18,7 @@ public enum AuthError: Error, LocalizedError, Equatable, Sendable {
 	case invalidCredentials
 	case emailAlreadyInUse
 	case requiresRecentLogin
+	case tooManyRequests
 	case networkUnavailable
 	case operationFailed(String)
 
@@ -101,6 +102,8 @@ public enum AuthError: Error, LocalizedError, Equatable, Sendable {
 			return AirShipLocalization.string("An account with this email already exists.")
 		case .requiresRecentLogin:
 			return AirShipLocalization.string("Please re-enter your password to continue.")
+		case .tooManyRequests:
+			return AirShipLocalization.string("Too many requests. Please wait a moment and try again.")
 		case .networkUnavailable:
 			return AirShipLocalization.string(
 				"Network connection unavailable. Try again when online."

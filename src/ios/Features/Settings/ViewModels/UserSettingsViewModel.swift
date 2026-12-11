@@ -120,6 +120,7 @@ public final class UserSettingsViewModel: ObservableObject {
 	private let identitySynchronizer: any LocalIdentitySynchronizing
 	private let authSessionProvider: any AuthSessionProviding
 	private let authService: (any AuthAuthenticating)?
+	private let passwordResetService: (any PasswordResetSending)?
 	private let trustRevoker: (any CloudTrustRevoking)?
 	private let onProfileChanged: @MainActor (UserAccountProfile) -> Void
 	private let onDeviceNameChanged: @MainActor (String) -> Void
@@ -133,6 +134,7 @@ public final class UserSettingsViewModel: ObservableObject {
 		authSessionProvider: any AuthSessionProviding = InMemoryAuthSessionProvider(
 			initialSession: .signedOut),
 		authService: (any AuthAuthenticating)? = nil,
+		passwordResetService: (any PasswordResetSending)? = nil,
 		trustRevoker: (any CloudTrustRevoking)? = nil,
 		onProfileChanged: @escaping @MainActor (UserAccountProfile) -> Void = { _ in },
 		onDeviceNameChanged: @escaping @MainActor (String) -> Void = { _ in },
@@ -148,8 +150,10 @@ public final class UserSettingsViewModel: ObservableObject {
 		let initialDeviceName = identitySynchronizer.currentDeviceName()
 		self.accountStore = accountStore
 		self.identitySynchronizer = identitySynchronizer
+		let resolvedAuthService = authService ?? (authSessionProvider as? any AuthAuthenticating)
 		self.authSessionProvider = authSessionProvider
-		self.authService = authService ?? (authSessionProvider as? any AuthAuthenticating)
+		self.authService = resolvedAuthService
+		self.passwordResetService = passwordResetService ?? resolvedAuthService
 		self.trustRevoker = trustRevoker
 		self.onProfileChanged = onProfileChanged
 		self.onDeviceNameChanged = onDeviceNameChanged
@@ -253,13 +257,13 @@ public final class UserSettingsViewModel: ObservableObject {
 	}
 
 	public func sendPasswordReset() async {
-		guard requireAuthenticatedSession(), !isSaving, let authService else { return }
+		guard requireAuthenticatedSession(), !isSaving, let passwordResetService else { return }
 		isSaving = true
 		defer { isSaving = false }
 
 		do {
 			let validEmail = try validateAccountEmail(activeAccountEmail).get()
-			try await authService.sendPasswordReset(email: validEmail)
+			try await passwordResetService.sendPasswordReset(email: validEmail)
 			errorMessage = nil
 			statusMessage = UserSettingsDisplayCopy.passwordResetSentMessage
 		} catch {

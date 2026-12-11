@@ -115,6 +115,7 @@ final class AuthValidationTests: XCTestCase {
 			.invalidCredentials,
 			.emailAlreadyInUse,
 			.requiresRecentLogin,
+			.tooManyRequests,
 			.networkUnavailable,
 			.operationFailed("Timeout"),
 		]
@@ -420,5 +421,95 @@ final class AuthViewModelTests: XCTestCase {
 		viewModel.dismissFeedback()
 		XCTAssertNil(viewModel.statusMessage)
 		XCTAssertNil(viewModel.errorMessage)
+	}
+}
+
+// -----------------------------------------------------------------------------
+// 4. ForgotPasswordViewModel Decoupled Flow Tests
+// -----------------------------------------------------------------------------
+
+private final class StubPasswordResetSender: PasswordResetSending, @unchecked Sendable {
+	private let lock = NSLock()
+	private var recordedEmails: [String] = []
+	private var pendingError: Error?
+
+	func setError(_ error: Error?) {
+		lock.withLock { pendingError = error }
+	}
+
+	func sentEmails() -> [String] {
+		lock.withLock { recordedEmails }
+	}
+
+	func sendPasswordReset(email: String) async throws {
+		let errorToThrow = lock.withLock { pendingError }
+		if let errorToThrow {
+			throw errorToThrow
+		}
+		lock.withLock { recordedEmails.append(email) }
+	}
+}
+
+@MainActor
+final class ForgotPasswordViewModelTests: XCTestCase {
+	func testForgotPasswordViewModelDependsOnlyOnPasswordResetSendingAndNormalizesEmail() async {
+		let resetSender = StubPasswordResetSender()
+		let viewModel = ForgotPasswordViewModel(
+			passwordResetService: resetSender,
+			initialEmail: "  Alice@Example.com  "
+		)
+
+		XCTAssertEqual(viewModel.emailInput, "Alice@Example.com")
+		XCTAssertTrue(viewModel.canSubmit)
+		XCTAssertFalse(viewModel.didSendResetEmail)
+
+		await viewModel.sendResetEmail()
+
+		XCTAssertEqual(resetSender.sentEmails(), ["alice@example.com"])
+		XCTAssertEqual(viewModel.emailInput, "alice@example.com")
+		XCTAssertTrue(viewModel.didSendResetEmail)
+		XCTAssertEqual(viewModel.statusMessage, AuthFlowDisplayCopy.passwordResetSentMessage)
+		XCTAssertNil(viewModel.errorMessage)
+		XCTAssertFalse(viewModel.isSubmitting)
+	}
+
+	func testForgotPasswordViewModelRejectsInvalidEmailAndSurfacesRateLimitError() async {
+		let resetSender = StubPasswordResetSender()
+		let viewModel = ForgotPasswordViewModel(passwordResetService: resetSender)
+
+		XCTAssertFalse(viewModel.canSubmit)
+		await viewModel.sendResetEmail()
+		XCTAssertEqual(viewModel.errorMessage, AuthError.emptyEmail.errorDescription)
+		XCTAssertFalse(viewModel.didSendResetEmail)
+		XCTAssertTrue(resetSender.sentEmails().isEmpty)
+
+		viewModel.emailInput = "bad-email"
+		await viewModel.sendResetEmail()
+		XCTAssertEqual(viewModel.errorMessage, AuthError.invalidEmailFormat.errorDescription)
+		XCTAssertTrue(resetSender.sentEmails().isEmpty)
+
+		resetSender.setError(AuthError.tooManyRequests)
+		viewModel.emailInput = "alice@example.com"
+		await viewModel.sendResetEmail()
+		XCTAssertEqual(viewModel.errorMessage, AuthError.tooManyRequests.errorDescription)
+		XCTAssertNil(viewModel.statusMessage)
+		XCTAssertFalse(viewModel.didSendResetEmail)
+	}
+
+	func testAuthViewModelCreatesPrefilledForgotPasswordViewModelWithInjectedResetSender() async {
+		let authService = InMemoryAuthService()
+		let resetSender = StubPasswordResetSender()
+		let authViewModel = AuthViewModel(
+			authService: authService,
+			passwordResetService: resetSender
+		)
+		authViewModel.emailInput = "  Bob@Example.com "
+
+		let forgotViewModel = authViewModel.makeForgotPasswordViewModel()
+		await forgotViewModel.sendResetEmail()
+
+		XCTAssertEqual(resetSender.sentEmails(), ["bob@example.com"])
+		XCTAssertTrue(authService.recordedPasswordResetEmails().isEmpty)
+		XCTAssertTrue(forgotViewModel.didSendResetEmail)
 	}
 }
