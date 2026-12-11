@@ -11,6 +11,7 @@ import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.UserProfileChangeRequest
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,10 +38,12 @@ class FirebaseAuthAdapter(
     private val firebaseAuth: FirebaseAuth
 ) : AuthService {
 
+    private val isCreatingAccount = AtomicBoolean(false)
     private val _sessionFlow = MutableStateFlow(firebaseAuth.currentUser.toAuthSessionState())
     override val sessionFlow: StateFlow<AuthSessionState> = _sessionFlow.asStateFlow()
 
     private val authStateListener = FirebaseAuth.AuthStateListener { auth ->
+        if (isCreatingAccount.get()) return@AuthStateListener
         _sessionFlow.value = auth.currentUser.toAuthSessionState()
     }
 
@@ -61,18 +64,28 @@ class FirebaseAuthAdapter(
         email: String,
         password: String,
         username: String
-    ): AuthResult<AuthenticatedAccount> = runCatching {
-        val result = firebaseAuth.createUserWithEmailAndPassword(email, password).await()
-        val user = result.user
-            ?: return AuthResult.Failure(AuthError.OperationFailed("Account creation returned no user."))
-        val profileUpdate = UserProfileChangeRequest.Builder()
-            .setDisplayName(username)
-            .build()
-        user.updateProfile(profileUpdate).await()
-        val account = AuthenticatedAccount(user.uid, user.email.orEmpty(), username)
-        _sessionFlow.value = AuthSessionState.SignedIn(account)
-        AuthResult.Success(account)
-    }.getOrElse { AuthResult.Failure(mapFirebaseAuthError(it)) }
+    ): AuthResult<AuthenticatedAccount> {
+        isCreatingAccount.set(true)
+        return try {
+            val result = firebaseAuth.createUserWithEmailAndPassword(email, password).await()
+            val user = result.user
+                ?: return AuthResult.Failure(AuthError.OperationFailed("Account creation returned no user."))
+            val profileUpdate = UserProfileChangeRequest.Builder()
+                .setDisplayName(username)
+                .build()
+            user.updateProfile(profileUpdate).await()
+            val account = AuthenticatedAccount(user.uid, user.email ?: email, username)
+            _sessionFlow.value = AuthSessionState.SignedIn(account)
+            AuthResult.Success(account)
+        } catch (error: Throwable) {
+            firebaseAuth.currentUser?.let { currentUser ->
+                _sessionFlow.value = currentUser.toAuthSessionState()
+            }
+            AuthResult.Failure(mapFirebaseAuthError(error))
+        } finally {
+            isCreatingAccount.set(false)
+        }
+    }
 
     override suspend fun signOut(): AuthResult<Unit> = runCatching {
         firebaseAuth.signOut()

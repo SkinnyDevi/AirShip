@@ -263,6 +263,7 @@ class MainActivity : ComponentActivity() {
             coreBridge = coreBridge,
             appearanceStore = SharedPreferencesAppearanceStore(applicationContext),
             userAccountStore = userAccountStore,
+            cloudUserAccountStore = cloudServices.cloudUserAccountStore,
             permissionInspector = AndroidPermissionInspector(applicationContext),
             authService = cloudServices.authService,
             deviceRegistryCoordinator = deviceRegistryCoordinator,
@@ -280,12 +281,8 @@ class MainActivity : ComponentActivity() {
         var isAuthSheetVisible by mutableStateOf(false)
         val authViewModel = AuthViewModel(
             authService = cloudServices.authService,
-            onAuthenticated = { account ->
+            onAuthenticated = { _ ->
                 isAuthSheetVisible = false
-                val displayName = account.displayName?.takeIf { it.isNotBlank() }
-                if (displayName != null) {
-                    settingsViewModel.updateUsername(displayName)
-                }
             }
         )
 

@@ -11,6 +11,7 @@ import com.airship.features.auth.AuthResult
 import com.airship.features.auth.AuthService
 import com.airship.features.auth.AuthSessionState
 import com.airship.features.auth.AuthValidation
+import com.airship.features.auth.AuthenticatedAccount
 import com.airship.features.auth.DeviceRegistryResult
 import com.airship.features.auth.TrustedContactsResult
 import com.airship.features.auth.TrustedContactsSyncCoordinator
@@ -78,6 +79,7 @@ class SettingsViewModel(
     private val coreBridge: AirShipCoreBridge,
     private val appearanceStore: AppearancePreferencesStore = InMemoryAppearancePreferencesStore(),
     private val userAccountStore: UserAccountStore = InMemoryUserAccountStore(),
+    private val cloudUserAccountStore: CloudUserAccountStore? = null,
     private val permissionInspector: PermissionInspector = MockPermissionInspector(),
     private val authService: AuthService? = null,
     private val deviceRegistryCoordinator: AccountDeviceRegistryCoordinator? = null,
@@ -118,6 +120,7 @@ class SettingsViewModel(
                 _uiState.update { it.copy(authSession = session) }
                 when (session) {
                     is AuthSessionState.SignedIn -> {
+                        syncCloudProfileForSignedInAccount(session.account)
                         deviceRegistryCoordinator?.syncCurrentDeviceForAccount(session.account.uid)
                     }
                     AuthSessionState.SignedOut -> {
@@ -188,15 +191,7 @@ class SettingsViewModel(
     fun selectAvatarEmoji(rawEmoji: String) {
         when (val validation = validateAvatarEmoji(rawEmoji)) {
             is ValidationOutcome.Invalid -> emitFeedback(validation.message)
-            is ValidationOutcome.Valid -> {
-                val updated = _uiState.value.profile.copy(avatarEmoji = validation.normalizedValue)
-                userAccountStore.saveProfile(updated)
-                _uiState.update { it.copy(profile = updated, feedbackMessage = "Avatar updated") }
-                viewModelScope.launch {
-                    coreBridge.updateLocalAvatarEmoji(validation.normalizedValue)
-                    onLocalIdentityChanged()
-                }
-            }
+            is ValidationOutcome.Valid -> persistUpdatedAvatarEmoji(validation.normalizedValue)
         }
     }
 
@@ -320,6 +315,10 @@ class SettingsViewModel(
                 if (devicesResult is DeviceRegistryResult.Failure) {
                     error(devicesResult.message)
                 }
+                val accountDocResult = cloudUserAccountStore?.deleteAccountDocument(activeUid)
+                if (accountDocResult is CloudUserAccountResult.Failure) {
+                    error(accountDocResult.message)
+                }
             }
             when (result) {
                 is AuthResult.Success -> {
@@ -349,9 +348,54 @@ class SettingsViewModel(
         _uiState.update { it.copy(profile = updatedProfile, feedbackMessage = "Username saved") }
         viewModelScope.launch {
             coreBridge.updateLocalAlias(normalizedUsername)
+            syncCloudUsernameIfAuthenticated(normalizedUsername, updatedProfile.email)
             syncCurrentDeviceIfAuthenticated()
             onLocalIdentityChanged()
         }
+    }
+
+    private fun persistUpdatedAvatarEmoji(normalizedEmoji: String) {
+        val updatedProfile = _uiState.value.profile.copy(avatarEmoji = normalizedEmoji)
+        userAccountStore.saveProfile(updatedProfile)
+        _uiState.update { it.copy(profile = updatedProfile, feedbackMessage = "Avatar updated") }
+        viewModelScope.launch {
+            coreBridge.updateLocalAvatarEmoji(normalizedEmoji)
+            syncCloudAvatarEmojiIfAuthenticated(normalizedEmoji)
+            onLocalIdentityChanged()
+        }
+    }
+
+    private suspend fun syncCloudProfileForSignedInAccount(account: AuthenticatedAccount) {
+        val cloudStore = cloudUserAccountStore ?: return
+        val result = cloudStore.fetchOrBootstrapProfile(
+            account = account,
+            fallbackUsername = coreBridge.getLocalDisplayAlias()
+        )
+        if (result !is CloudUserAccountResult.Success) return
+        applyCloudProfileLocally(result.value)
+    }
+
+    private suspend fun applyCloudProfileLocally(cloudProfile: UserAccountProfile) {
+        userAccountStore.saveProfile(cloudProfile)
+        _uiState.update { it.copy(profile = cloudProfile) }
+        if (cloudProfile.username != coreBridge.getLocalDisplayAlias()) {
+            coreBridge.updateLocalAlias(cloudProfile.username)
+        }
+        if (cloudProfile.avatarEmoji != coreBridge.getLocalAvatarEmoji()) {
+            coreBridge.updateLocalAvatarEmoji(cloudProfile.avatarEmoji)
+        }
+        onLocalIdentityChanged()
+    }
+
+    private suspend fun syncCloudUsernameIfAuthenticated(username: String, fallbackEmail: String) {
+        val account = authService?.currentSession?.currentAccount ?: return
+        val email = account.email.ifBlank { fallbackEmail }
+        cloudUserAccountStore?.updateUsername(account.uid, email, username)
+    }
+
+    private suspend fun syncCloudAvatarEmojiIfAuthenticated(avatarEmoji: String) {
+        val uid = authService?.currentSession?.currentAccount?.uid ?: return
+        cloudUserAccountStore?.updateAvatarEmoji(uid, avatarEmoji)
     }
 
     private fun persistUpdatedDeviceName(normalizedDeviceName: String) {

@@ -1,9 +1,13 @@
 package com.airship
 
 import com.airship.corebridge.MockCoreBridge
+import com.airship.features.auth.InMemoryAuthService
+import com.airship.features.settings.CloudUserAccountDefaults
+import com.airship.features.settings.InMemoryCloudUserAccountStore
 import com.airship.features.settings.InMemoryUserAccountStore
 import com.airship.features.settings.SettingsViewModel
 import com.airship.features.settings.UserAccountDefaults
+import com.airship.features.settings.UserAccountProfile
 import com.airship.features.settings.ValidationOutcome
 import com.airship.features.settings.formattedAppVersionDescription
 import com.airship.features.settings.validateAccountEmail
@@ -19,6 +23,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -107,5 +112,72 @@ class UserSettingsTest {
         assertEquals("Cris's Pixel 9", viewModel.uiState.value.deviceName)
         assertEquals("Cris's Pixel 9", mockBridge.getLocalDeviceName())
         assertEquals("Device name saved", viewModel.uiState.value.feedbackMessage)
+    }
+
+    @Test
+    fun testSignedInBootstrapsUpdatesAndDeletesCloudUserProfile() = runTest {
+        val mockBridge = MockCoreBridge(localDisplayAlias = "PixelPeer")
+        val localStore = InMemoryUserAccountStore()
+        val cloudStore = InMemoryCloudUserAccountStore()
+        val authService = InMemoryAuthService()
+        val viewModel = SettingsViewModel(
+            coreBridge = mockBridge,
+            userAccountStore = localStore,
+            cloudUserAccountStore = cloudStore,
+            authService = authService
+        )
+
+        authService.createAccount("Cris@AirShip.App", "StrongPass1!", "Cristina")
+        val signedInUid = authService.currentSession.currentAccount?.uid.orEmpty()
+
+        val bootstrapped = cloudStore.storedProfile(signedInUid)
+        assertEquals("Cristina", bootstrapped?.username)
+        assertEquals("cris@airship.app", bootstrapped?.email)
+        assertEquals(CloudUserAccountDefaults.DefaultAvatarEmoji, bootstrapped?.avatarEmoji)
+        assertEquals("Cristina", mockBridge.getLocalDisplayAlias())
+        assertEquals(CloudUserAccountDefaults.DefaultAvatarEmoji, mockBridge.getLocalAvatarEmoji())
+
+        viewModel.updateUsername("CrisUpdated")
+        viewModel.selectAvatarEmoji("🦊")
+
+        val updated = cloudStore.storedProfile(signedInUid)
+        assertEquals("CrisUpdated", updated?.username)
+        assertEquals("🦊", updated?.avatarEmoji)
+
+        viewModel.deleteCloudAccount("StrongPass1!")
+        assertNull(cloudStore.storedProfile(signedInUid))
+    }
+
+    @Test
+    fun testSignInLoadsExistingCloudProfileWithoutOverwriting() = runTest {
+        val mockBridge = MockCoreBridge(localDisplayAlias = "LocalAndroid")
+        val authService = InMemoryAuthService()
+        authService.createAccount("ios@airship.app", "StrongPass1!", "OldAuthName")
+        val uid = authService.currentSession.currentAccount?.uid.orEmpty()
+        authService.signOut()
+
+        val cloudStore = InMemoryCloudUserAccountStore(
+            initialProfiles = mapOf(
+                uid to UserAccountProfile(
+                    username = "AuthoritativeIosName",
+                    email = "ios@airship.app",
+                    avatarEmoji = "🛰️"
+                )
+            )
+        )
+        val viewModel = SettingsViewModel(
+            coreBridge = mockBridge,
+            userAccountStore = InMemoryUserAccountStore(),
+            cloudUserAccountStore = cloudStore,
+            authService = authService
+        )
+
+        authService.signIn("ios@airship.app", "StrongPass1!")
+
+        assertEquals("AuthoritativeIosName", viewModel.uiState.value.profile.username)
+        assertEquals("🛰️", viewModel.uiState.value.profile.avatarEmoji)
+        assertEquals("AuthoritativeIosName", mockBridge.getLocalDisplayAlias())
+        assertEquals("🛰️", mockBridge.getLocalAvatarEmoji())
+        assertEquals("AuthoritativeIosName", cloudStore.storedProfile(uid)?.username)
     }
 }

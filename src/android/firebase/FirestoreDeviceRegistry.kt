@@ -97,7 +97,6 @@ class FirestoreDeviceRegistry(
             }
             val batch = firestore.batch()
             snapshot.documents.forEach { doc -> batch.delete(doc.reference) }
-            batch.delete(userDocument(uid))
             batch.commit().await()
             DeviceRegistryResult.Success(Unit)
         }.getOrElse { error ->
