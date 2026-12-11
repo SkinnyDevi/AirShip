@@ -3,8 +3,12 @@ import Foundation
 import SwiftUI
 
 public enum SettingsAccountDisplayDefaults {
-	public static let guestModeSubtitle = "Guest Mode · Offline Only"
-	public static let signedInFallbackSubtitle = "Signed In"
+	public static var guestModeSubtitle: String {
+		AirShipLocalization.string("Guest Mode · Offline Only")
+	}
+	public static var signedInFallbackSubtitle: String {
+		AirShipLocalization.string("Signed In")
+	}
 }
 
 private func resolvedAccountSubtitle(for session: AuthSessionState) -> String {
@@ -111,6 +115,7 @@ public final class SettingsViewModel: ObservableObject {
 		authSessionProvider: any AuthSessionProviding = InMemoryAuthSessionProvider(
 			initialSession: .signedOut),
 		authService: (any AuthAuthenticating)? = nil,
+		emailDomainValidator: any EmailDomainValidating = AllowAllEmailDomainValidator(),
 		onBeforeSignOut: @escaping @MainActor () async -> Void = {},
 		onBeforeAccountDeletion: @escaping @MainActor () async throws -> Void = {},
 		onDeviceSyncNeeded: @escaping @MainActor () -> Void = {},
@@ -153,6 +158,7 @@ public final class SettingsViewModel: ObservableObject {
 			coreBridge: coreBridge,
 			authSessionProvider: authSessionProvider,
 			authService: authService,
+			emailDomainValidator: emailDomainValidator,
 			relay: relay
 		)
 		self.permissionsViewModel = PermissionsViewModel(
@@ -244,6 +250,7 @@ public final class SettingsViewModel: ObservableObject {
 		coreBridge: AirShipCoreBridgeProtocol,
 		authSessionProvider: any AuthSessionProviding,
 		authService: (any AuthAuthenticating)?,
+		emailDomainValidator: any EmailDomainValidating,
 		relay: SettingsCoordinatorRelay
 	) -> UserSettingsViewModel {
 		UserSettingsViewModel(
@@ -251,6 +258,7 @@ public final class SettingsViewModel: ObservableObject {
 			identitySynchronizer: CoreBridgeIdentitySynchronizer(coreBridge: coreBridge),
 			authSessionProvider: authSessionProvider,
 			authService: authService,
+			emailDomainValidator: emailDomainValidator,
 			trustRevoker: CoreBridgeTrustRevoker(coreBridge: coreBridge),
 			onProfileChanged: { updatedProfile in relay.onProfileChanged(updatedProfile) },
 			onIdentityChanged: { relay.onUserIdentityChanged() },

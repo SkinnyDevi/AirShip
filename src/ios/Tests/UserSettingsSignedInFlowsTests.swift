@@ -293,4 +293,44 @@ final class UserSettingsSignedInFlowsTests: XCTestCase {
 		XCTAssertEqual(
 			context.viewModel.errorMessage, AuthError.authenticationRequired.errorDescription)
 	}
+
+	func testSendPasswordResetChecksEmailDomainBeforeCallingResetService() async {
+		struct RejectingDomainValidator: EmailDomainValidating {
+			func ensureDomainCanReceiveEmail(for normalizedEmail: String) async throws {
+				throw AuthError.emailDomainNotFound
+			}
+		}
+
+		let account = AuthenticatedAccount(
+			uid: "uid-alice",
+			email: "alice@fake-domain.invalid",
+			displayName: "Alice"
+		)
+		let authService = InMemoryAuthService(
+			seededAccounts: [
+				SeededAuthAccount(
+					email: "alice@fake-domain.invalid",
+					password: "secret123",
+					account: account
+				)
+			],
+			initialSession: .signedIn(account)
+		)
+		let bridge = MockCoreBridge()
+		let viewModel = UserSettingsViewModel(
+			accountStore: makeIsolatedStore(prefix: "airship.test.mx") {
+				bridge.getLocalDisplayAlias()
+			},
+			identitySynchronizer: CoreBridgeIdentitySynchronizer(coreBridge: bridge),
+			authSessionProvider: authService,
+			authService: authService,
+			emailDomainValidator: RejectingDomainValidator()
+		)
+
+		await viewModel.sendPasswordReset()
+
+		XCTAssertEqual(viewModel.errorMessage, AuthError.emailDomainNotFound.errorDescription)
+		XCTAssertNil(viewModel.statusMessage)
+		XCTAssertTrue(authService.recordedPasswordResetEmails().isEmpty)
+	}
 }

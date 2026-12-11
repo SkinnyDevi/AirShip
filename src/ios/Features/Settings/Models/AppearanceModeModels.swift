@@ -11,11 +11,11 @@ public enum AppearanceMode: String, CaseIterable, Identifiable, Equatable, Senda
 	public var title: String {
 		switch self {
 		case .auto:
-			return "Auto"
+			return AirShipLocalization.string("Auto")
 		case .light:
-			return "Light"
+			return AirShipLocalization.string("Light")
 		case .dark:
-			return "Dark"
+			return AirShipLocalization.string("Dark")
 		}
 	}
 

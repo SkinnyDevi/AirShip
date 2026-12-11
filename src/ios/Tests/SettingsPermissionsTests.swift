@@ -29,6 +29,7 @@ private final class StubPermissionInspector: PermissionStatusInspecting, @unchec
 			.files: .authorized,
 			.bluetooth: .notDetermined,
 			.localNetworkDiscovery: .authorized,
+			.language: .authorized,
 		],
 		requestResultsByKind: [AppPermissionKind: AppPermissionStatus] = [:]
 	) {
@@ -68,6 +69,7 @@ private final class SpySystemSettingsOpener: SystemSettingsOpening, @unchecked S
 	private let lock = NSLock()
 	private var shouldSucceed: Bool
 	private var openCallCount = 0
+	private var openFilesFolderCallCount = 0
 
 	init(shouldSucceed: Bool = true) {
 		self.shouldSucceed = shouldSucceed
@@ -79,6 +81,18 @@ private final class SpySystemSettingsOpener: SystemSettingsOpening, @unchecked S
 			openCallCount += 1
 			return shouldSucceed
 		}
+	}
+
+	@MainActor
+	func openFilesFolder(at directoryURL: URL) -> Bool {
+		lock.withLock {
+			openFilesFolderCallCount += 1
+			return shouldSucceed
+		}
+	}
+
+	func recordedOpenFilesFolderCallCount() -> Int {
+		lock.withLock { openFilesFolderCallCount }
 	}
 
 	func setShouldSucceed(_ value: Bool) {
@@ -213,12 +227,13 @@ final class AppPermissionModelTests: XCTestCase {
 	func testPermissionKindsOrderAndMetadata() {
 		XCTAssertEqual(
 			AppPermissionKind.allCases,
-			[.camera, .files, .bluetooth, .localNetworkDiscovery]
+			[.camera, .files, .bluetooth, .localNetworkDiscovery, .language]
 		)
 		for kind in AppPermissionKind.allCases {
 			XCTAssertFalse(kind.title.isEmpty)
 			XCTAssertFalse(kind.systemIconName.isEmpty)
 			XCTAssertEqual(kind.opensDedicatedDetailView, kind == .localNetworkDiscovery)
+			XCTAssertEqual(kind.showsStatusBadge, kind != .language)
 		}
 	}
 
@@ -245,7 +260,8 @@ final class AppPermissionModelTests: XCTestCase {
 	func testResolvedPermissionActionRules() {
 		for status in [AppPermissionStatus.authorized, .notDetermined, .denied, .restricted, .unavailable] {
 			XCTAssertEqual(resolvedPermissionAction(for: .localNetworkDiscovery, status: status), .openDetailView)
-			XCTAssertEqual(resolvedPermissionAction(for: .files, status: status), .openSystemSettings)
+			XCTAssertEqual(resolvedPermissionAction(for: .files, status: status), .openFilesFolder)
+			XCTAssertEqual(resolvedPermissionAction(for: .language, status: status), .openSystemSettings)
 		}
 
 		XCTAssertEqual(resolvedPermissionAction(for: .camera, status: .notDetermined), .requestAccess)
@@ -367,8 +383,24 @@ final class PermissionsViewModelTests: XCTestCase {
 		)
 		context.settingsOpener.setShouldSucceed(false)
 		await context.viewModel.handlePrimaryAction(for: filesItem)
-		XCTAssertEqual(context.settingsOpener.recordedOpenCallCount(), 2)
+		XCTAssertEqual(context.settingsOpener.recordedOpenCallCount(), 1)
+		XCTAssertEqual(context.settingsOpener.recordedOpenFilesFolderCallCount(), 1)
 		XCTAssertNotNil(context.viewModel.errorMessage)
+	}
+
+	func testHandlePrimaryActionOpensSystemSettingsForLanguageRow() async throws {
+		let context = makeSystemUnderTest()
+		await context.viewModel.refreshPermissions()
+
+		let languageItem = try XCTUnwrap(
+			context.viewModel.permissionItems.first(where: { $0.kind == .language })
+		)
+		XCTAssertEqual(languageItem.primaryAction, .openSystemSettings)
+		XCTAssertFalse(languageItem.kind.showsStatusBadge)
+
+		await context.viewModel.handlePrimaryAction(for: languageItem)
+		XCTAssertEqual(context.settingsOpener.recordedOpenCallCount(), 1)
+		XCTAssertNil(context.viewModel.errorMessage)
 	}
 
 	func testUpdateLocalNetworkStateRefreshesLocalNetworkRowLive() async throws {

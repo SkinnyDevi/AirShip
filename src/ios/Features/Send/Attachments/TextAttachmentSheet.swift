@@ -1,9 +1,5 @@
 import SwiftUI
 
-// -----------------------------------------------------------------------------
-// 1. Text Attachment Sheet
-// -----------------------------------------------------------------------------
-
 internal struct TextAttachmentSheet: View {
 	@Environment(\.dismiss) private var dismiss
 	@State private var draftText: String = ""
@@ -30,13 +26,13 @@ internal struct TextAttachmentSheet: View {
 				}
 				.padding()
 			}
-			.navigationTitle("Add Text")
+			.navigationTitle(AirShipLocalization.string("Add Text"))
 			#if os(iOS)
-			.navigationBarTitleDisplayMode(.inline)
+				.navigationBarTitleDisplayMode(.inline)
 			#endif
 			.toolbar {
 				ToolbarItem(placement: .cancellationAction) {
-					Button("Cancel") {
+					Button(AirShipLocalization.string("Cancel")) {
 						dismiss()
 					}
 					.foregroundStyle(AirShipTheme.textSecondary)
@@ -48,7 +44,7 @@ internal struct TextAttachmentSheet: View {
 	private var editorCard: some View {
 		ZStack(alignment: .topLeading) {
 			if draftText.isEmpty {
-				Text("Type or paste text to share...")
+				Text(airshipLocalized: "Type or paste text to share...")
 					.foregroundStyle(AirShipTheme.textSecondary)
 					.padding(.horizontal, 16)
 					.padding(.vertical, 20)
@@ -80,7 +76,7 @@ internal struct TextAttachmentSheet: View {
 		Button {
 			appendClipboardText()
 		} label: {
-			Label("Paste", systemImage: "doc.on.clipboard")
+			Label(AirShipLocalization.string("Paste"), systemImage: "doc.on.clipboard")
 				.font(.subheadline.weight(.medium))
 				.foregroundStyle(AirShipTheme.accentCyan)
 				.padding(.horizontal, 14)
@@ -95,7 +91,7 @@ internal struct TextAttachmentSheet: View {
 		return Button {
 			submitDraftText()
 		} label: {
-			Text("Add Text")
+			Text(airshipLocalized: "Add Text")
 				.font(.subheadline.weight(.semibold))
 				.foregroundStyle(AirShipTheme.onAccentForeground)
 				.padding(.horizontal, 18)
@@ -114,6 +110,7 @@ internal struct TextAttachmentSheet: View {
 		guard let clipboardText = clipboardReader.readPlainText(), !clipboardText.isEmpty else {
 			return
 		}
+
 		if draftText.isEmpty {
 			draftText = clipboardText
 		} else {

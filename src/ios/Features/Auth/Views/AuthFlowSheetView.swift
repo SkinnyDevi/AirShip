@@ -3,6 +3,8 @@ import SwiftUI
 public struct AuthFlowSheetView: View {
 	@Environment(\.dismiss) private var dismiss
 	@ObservedObject public var viewModel: AuthViewModel
+	@State private var isForgotPasswordPresented = false
+	@State private var forgotPasswordViewModel: ForgotPasswordViewModel?
 	private let onDismiss: (() -> Void)?
 
 	public init(
@@ -25,7 +27,7 @@ public struct AuthFlowSheetView: View {
 			#endif
 			.toolbar {
 				ToolbarItem(placement: .cancellationAction) {
-					Button("Close") { closeSheet() }
+					Button(AirShipLocalization.string("Close")) { closeSheet() }
 						.foregroundStyle(AirShipTheme.accentCyan)
 				}
 			}
@@ -34,6 +36,9 @@ public struct AuthFlowSheetView: View {
 			if account != nil {
 				closeSheet()
 			}
+		}
+		.sheet(isPresented: $isForgotPasswordPresented) {
+			forgotPasswordSheetContent
 		}
 	}
 
@@ -56,16 +61,19 @@ public struct AuthFlowSheetView: View {
 				.font(.system(size: 40))
 				.foregroundStyle(AirShipTheme.accentCyan)
 
-			Text("Sync your Trust List and enable auto-download from trusted devices.")
-				.font(.subheadline)
-				.foregroundStyle(AirShipTheme.textSecondary)
-				.multilineTextAlignment(.center)
+			Text(
+				airshipLocalized:
+					"Sync your Trust List and enable auto-download from trusted devices."
+			)
+			.font(.subheadline)
+			.foregroundStyle(AirShipTheme.textSecondary)
+			.multilineTextAlignment(.center)
 		}
 		.padding(.vertical, 4)
 	}
 
 	private var modeSelector: some View {
-		Picker("Authentication Mode", selection: modeBinding) {
+		Picker(AirShipLocalization.string("Authentication Mode"), selection: modeBinding) {
 			ForEach(AuthMode.allCases) { authMode in
 				Text(authMode.title).tag(authMode)
 			}
@@ -95,7 +103,7 @@ public struct AuthFlowSheetView: View {
 				.font(.caption)
 				.foregroundStyle(color)
 			Spacer()
-			Button("Dismiss") { viewModel.dismissFeedback() }
+			Button(AirShipLocalization.string("Dismiss")) { viewModel.dismissFeedback() }
 				.font(.caption.weight(.semibold))
 				.foregroundStyle(AirShipTheme.textSecondary)
 		}
@@ -128,7 +136,7 @@ public struct AuthFlowSheetView: View {
 	}
 
 	private var usernameField: some View {
-		TextField("Username", text: $viewModel.usernameInput)
+		TextField(AirShipLocalization.string("Username"), text: $viewModel.usernameInput)
 			.foregroundStyle(AirShipTheme.textPrimary)
 			.autocorrectionDisabled()
 			.padding(12)
@@ -136,7 +144,7 @@ public struct AuthFlowSheetView: View {
 	}
 
 	private var emailField: some View {
-		TextField("Email address", text: $viewModel.emailInput)
+		TextField(AirShipLocalization.string("Email address"), text: $viewModel.emailInput)
 			.foregroundStyle(AirShipTheme.textPrimary)
 			.autocorrectionDisabled()
 			#if os(iOS)
@@ -148,17 +156,20 @@ public struct AuthFlowSheetView: View {
 	}
 
 	private var passwordField: some View {
-		SecureField("Password", text: $viewModel.passwordInput)
+		SecureField(AirShipLocalization.string("Password"), text: $viewModel.passwordInput)
 			.foregroundStyle(AirShipTheme.textPrimary)
 			.padding(12)
 			.glassEffect(.regular, in: .rect(cornerRadius: 12))
 	}
 
 	private var confirmPasswordField: some View {
-		SecureField("Confirm password", text: $viewModel.confirmPasswordInput)
-			.foregroundStyle(AirShipTheme.textPrimary)
-			.padding(12)
-			.glassEffect(.regular, in: .rect(cornerRadius: 12))
+		SecureField(
+			AirShipLocalization.string("Confirm password"),
+			text: $viewModel.confirmPasswordInput
+		)
+		.foregroundStyle(AirShipTheme.textPrimary)
+		.padding(12)
+		.glassEffect(.regular, in: .rect(cornerRadius: 12))
 	}
 
 	private var submitButton: some View {
@@ -170,35 +181,60 @@ public struct AuthFlowSheetView: View {
 		.buttonStyle(.plain)
 		.disabled(!viewModel.canSubmit)
 		.opacity(viewModel.canSubmit ? 1.0 : 0.6)
+		.animation(.easeInOut(duration: 0.2), value: viewModel.canSubmit)
 		.padding(.top, 4)
+	}
+
+	private var submitButtonForeground: Color {
+		viewModel.canSubmit ? AirShipTheme.onAccentForeground : AirShipTheme.textSecondary
+	}
+
+	private var submitButtonGlass: Glass {
+		viewModel.canSubmit
+			? .regular.tint(AirShipTheme.accentCyan).interactive()
+			: .regular
 	}
 
 	private var submitButtonLabel: some View {
 		HStack(spacing: 8) {
 			if viewModel.isSubmitting {
 				ProgressView()
-					.tint(AirShipTheme.onAccentForeground)
+					.tint(submitButtonForeground)
 			}
 
 			Text(viewModel.mode.submitButtonTitle)
 				.font(.headline)
 		}
-		.foregroundStyle(AirShipTheme.onAccentForeground)
+		.foregroundStyle(submitButtonForeground)
 		.frame(maxWidth: .infinity)
 		.padding(.vertical, 12)
-		.glassEffect(.regular.tint(AirShipTheme.accentCyan).interactive(), in: .capsule)
+		.glassEffect(submitButtonGlass, in: .capsule)
 	}
 
 	@ViewBuilder
 	private var forgotPasswordButtonIfNeeded: some View {
 		if !viewModel.isCreateAccountMode {
-			Button("Forgot Password?") {
-				Task { await viewModel.sendPasswordReset() }
+			Button(AirShipLocalization.string("Forgot Password?")) {
+				presentForgotPasswordSheet()
 			}
 			.font(.subheadline.weight(.medium))
 			.foregroundStyle(AirShipTheme.accentCyan)
 			.disabled(viewModel.isSubmitting)
 		}
+	}
+
+	@ViewBuilder
+	private var forgotPasswordSheetContent: some View {
+		if let forgotPasswordViewModel {
+			ForgotPasswordSheet(viewModel: forgotPasswordViewModel) {
+				isForgotPasswordPresented = false
+			}
+		}
+	}
+
+	private func presentForgotPasswordSheet() {
+		forgotPasswordViewModel = viewModel.makeForgotPasswordViewModel()
+		isForgotPasswordPresented = true
 	}
 
 	private func closeSheet() {

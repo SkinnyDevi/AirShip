@@ -10,11 +10,11 @@ public enum TrustListFilter: String, CaseIterable, Identifiable, Equatable, Send
 	public var title: String {
 		switch self {
 		case .all:
-			return "All"
+			return AirShipLocalization.string("All")
 		case .trusted:
-			return "Trusted"
+			return AirShipLocalization.string("Trusted")
 		case .nearby:
-			return "Nearby"
+			return AirShipLocalization.string("Nearby")
 		}
 	}
 

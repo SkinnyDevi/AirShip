@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
 	name: "AirShipKit",
+	defaultLocalization: "en",
 	platforms: [
 		.iOS(.v26),
 		.macOS(.v26),
@@ -33,6 +34,7 @@ let package = Package(
 			exclude: [
 				"Tests",
 				"Info.plist",
+				"InfoPlist.xcstrings",
 				"README.md",
 				"AirShipApp.swift",
 				"AirShip.xcodeproj",
@@ -42,6 +44,7 @@ let package = Package(
 				"Firebase",
 			],
 			sources: [
+				"Localization",
 				"CoreBridge",
 				"Components",
 				"Features",

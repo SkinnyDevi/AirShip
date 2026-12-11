@@ -4,12 +4,14 @@ import Foundation
 
 private let firebaseAuthErrorMap: [AuthErrorCode: AuthError] = [
 	.invalidEmail: .invalidEmailFormat,
+	.missingEmail: .emptyEmail,
 	.wrongPassword: .invalidCredentials,
 	.invalidCredential: .invalidCredentials,
-	.userNotFound: .invalidCredentials,
+	.userNotFound: .accountNotFound,
 	.emailAlreadyInUse: .emailAlreadyInUse,
 	.weakPassword: .weakPassword(minimumLength: AuthValidationDefaults.minimumPasswordLength),
 	.requiresRecentLogin: .requiresRecentLogin,
+	.tooManyRequests: .tooManyRequests,
 	.networkError: .networkUnavailable,
 ]
 
@@ -65,6 +67,7 @@ final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating, @unch
 
 	init(auth: Auth = Auth.auth()) {
 		self.auth = auth
+		auth.useAppLanguage()
 		self.sessionProvider = InMemoryAuthSessionProvider(
 			initialSession: mapFirebaseUserToSession(auth.currentUser)
 		)
@@ -138,8 +141,9 @@ final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating, @unch
 	}
 
 	func sendPasswordReset(email: String) async throws {
+		let normalizedEmail = try AuthValidation.validateAuthEmail(email).get()
 		do {
-			try await auth.sendPasswordReset(withEmail: email)
+			try await auth.sendPasswordReset(withEmail: normalizedEmail)
 		} catch {
 			throw mapFirebaseAuthError(error)
 		}

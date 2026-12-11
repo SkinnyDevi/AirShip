@@ -16,8 +16,11 @@ public enum AuthError: Error, LocalizedError, Equatable, Sendable {
 	case usernameTooShort(minimumLength: Int)
 	case usernameTooLong(maximumLength: Int)
 	case invalidCredentials
+	case accountNotFound
+	case emailDomainNotFound
 	case emailAlreadyInUse
 	case requiresRecentLogin
+	case tooManyRequests
 	case networkUnavailable
 	case operationFailed(String)
 
@@ -25,34 +28,52 @@ public enum AuthError: Error, LocalizedError, Equatable, Sendable {
 		if let credentialMessage = credentialValidationDescription {
 			return credentialMessage
 		}
+
 		if let accountMessage = accountValidationDescription {
 			return accountMessage
 		}
+
+		if let emailLookupMessage = emailLookupFailureDescription {
+			return emailLookupMessage
+		}
+
 		return serviceFailureDescription
 	}
 
 	private var credentialValidationDescription: String? {
 		switch self {
 		case .emptyEmail:
-			return "Email address cannot be empty."
+			return AirShipLocalization.string("Email address cannot be empty.")
 		case .invalidEmailFormat:
-			return "Enter a valid email address."
+			return AirShipLocalization.string("Enter a valid email address.")
 		case .emptyPassword:
-			return "Password cannot be empty."
+			return AirShipLocalization.string("Password cannot be empty.")
 		case .weakPassword(let minimumLength):
-			return "Password must be at least \(minimumLength) characters."
+			return AirShipLocalization.string(
+				"Password must be at least \(minimumLength) characters."
+			)
 		case .passwordTooLong(let maximumLength):
-			return "Password cannot exceed \(maximumLength) characters."
+			return AirShipLocalization.string(
+				"Password cannot exceed \(maximumLength) characters."
+			)
 		case .passwordMissingUppercase:
-			return "Password must include at least one uppercase letter."
+			return AirShipLocalization.string(
+				"Password must include at least one uppercase letter."
+			)
 		case .passwordMissingLowercase:
-			return "Password must include at least one lowercase letter."
+			return AirShipLocalization.string(
+				"Password must include at least one lowercase letter."
+			)
 		case .passwordMissingNumeric:
-			return "Password must include at least one numeric character."
+			return AirShipLocalization.string(
+				"Password must include at least one numeric character."
+			)
 		case .passwordMissingSpecialCharacter:
-			return "Password must include at least one special character."
+			return AirShipLocalization.string(
+				"Password must include at least one special character."
+			)
 		case .passwordsDoNotMatch:
-			return "Passwords do not match."
+			return AirShipLocalization.string("Passwords do not match.")
 		default:
 			return nil
 		}
@@ -61,11 +82,28 @@ public enum AuthError: Error, LocalizedError, Equatable, Sendable {
 	private var accountValidationDescription: String? {
 		switch self {
 		case .emptyUsername:
-			return "Username cannot be empty."
+			return AirShipLocalization.string("Username cannot be empty.")
 		case .usernameTooShort(let minimumLength):
-			return "Username must be at least \(minimumLength) characters."
+			return AirShipLocalization.string(
+				"Username must be at least \(minimumLength) characters."
+			)
 		case .usernameTooLong(let maximumLength):
-			return "Username cannot exceed \(maximumLength) characters."
+			return AirShipLocalization.string(
+				"Username cannot exceed \(maximumLength) characters."
+			)
+		default:
+			return nil
+		}
+	}
+
+	private var emailLookupFailureDescription: String? {
+		switch self {
+		case .accountNotFound:
+			return AirShipLocalization.string("No account found with this email address.")
+		case .emailDomainNotFound:
+			return AirShipLocalization.string(
+				"This email domain does not exist or cannot receive email."
+			)
 		default:
 			return nil
 		}
@@ -74,17 +112,23 @@ public enum AuthError: Error, LocalizedError, Equatable, Sendable {
 	private var serviceFailureDescription: String? {
 		switch self {
 		case .authenticationRequired:
-			return "Sign in with an AirShip account to manage your Trust List and enable auto-download."
+			return AirShipLocalization.string(
+				"Sign in with an AirShip account to manage your Trust List and enable auto-download."
+			)
 		case .invalidCredentials:
-			return "Invalid email or password."
+			return AirShipLocalization.string("Invalid email or password.")
 		case .emailAlreadyInUse:
-			return "An account with this email already exists."
+			return AirShipLocalization.string("An account with this email already exists.")
 		case .requiresRecentLogin:
-			return "Please re-enter your password to continue."
+			return AirShipLocalization.string("Please re-enter your password to continue.")
+		case .tooManyRequests:
+			return AirShipLocalization.string("Too many requests. Please wait a moment and try again.")
 		case .networkUnavailable:
-			return "Network connection unavailable. Try again when online."
+			return AirShipLocalization.string(
+				"Network connection unavailable. Try again when online."
+			)
 		case .operationFailed(let reason):
-			return "Authentication failed: \(reason)"
+			return AirShipLocalization.string("Authentication failed: \(reason)")
 		default:
 			return nil
 		}

@@ -5,7 +5,7 @@ import SwiftUI
 #endif
 
 public func formattedLocalDeviceStatusLabel(username: String) -> String {
-	"Your device: \(username)"
+	AirShipLocalization.string("Your device: \(username)")
 }
 
 @MainActor
@@ -65,7 +65,7 @@ public struct ReceiveView: View {
 				await viewModel.startObservingNearbyPeers()
 			}
 			.alert(activeAlertTitle, isPresented: activeAlertBinding) {
-				Button("OK", role: .cancel) {
+				Button(AirShipLocalization.string("OK"), role: .cancel) {
 					dismissActiveAlert()
 				}
 			} message: {
@@ -103,16 +103,16 @@ public struct ReceiveView: View {
 	private var waitingStatusSection: some View {
 		if viewModel.nearbyPeers.isEmpty {
 			VStack(spacing: 6) {
-				Text("No nearby users found")
+				Text(airshipLocalized: "No nearby users found")
 					.font(.title3.weight(.semibold))
 					.foregroundStyle(AirShipTheme.textPrimary)
-				Text("Make sure devices are on the same Wi-Fi network.")
+				Text(airshipLocalized: "Make sure devices are on the same Wi-Fi network.")
 					.font(.footnote)
 					.foregroundStyle(AirShipTheme.textSecondary)
 					.multilineTextAlignment(.center)
 			}
 		} else {
-			Text("Waiting for your package...")
+			Text(airshipLocalized: "Waiting for your package...")
 				.font(.title3.weight(.medium))
 				.foregroundStyle(AirShipTheme.textPrimary)
 		}
@@ -139,7 +139,11 @@ public struct ReceiveView: View {
 					.font(.system(size: 14, weight: .semibold))
 					.foregroundStyle(AirShipTheme.accentCyan)
 			}
-			Text(viewModel.isRefreshingPeers ? "Searching..." : "Refresh")
+			Text(
+				viewModel.isRefreshingPeers
+					? AirShipLocalization.string("Searching...")
+					: AirShipLocalization.string("Refresh")
+			)
 				.font(.subheadline.weight(.semibold))
 				.foregroundStyle(AirShipTheme.accentCyan)
 		}
@@ -155,7 +159,7 @@ public struct ReceiveView: View {
 				.foregroundStyle(AirShipTheme.accentCyan)
 
 			HStack(spacing: 4) {
-				Text("Your device:")
+				Text(airshipLocalized: "Your device:")
 					.font(.subheadline)
 					.foregroundStyle(AirShipTheme.textSecondary)
 				Text(viewModel.localDisplayAlias)
@@ -192,12 +196,12 @@ public struct ReceiveView: View {
 
 	@ViewBuilder
 	private var packageReceivedHeader: some View {
-		Text("Package Received!")
+		Text(airshipLocalized: "Package Received!")
 			.font(.title2.bold())
 			.foregroundStyle(AirShipTheme.textPrimary)
 
 		if let senderAlias = viewModel.senderAlias {
-			Text("From \(senderAlias)")
+			Text(airshipLocalized: "From \(senderAlias)")
 				.font(.subheadline)
 				.foregroundStyle(AirShipTheme.accentCyan)
 		}
@@ -207,7 +211,7 @@ public struct ReceiveView: View {
 		Button {
 			viewModel.downloadAllItems()
 		} label: {
-			Text("Download All")
+			Text(airshipLocalized: "Download All")
 				.font(.headline)
 				.foregroundStyle(AirShipTheme.primaryDarkBackground)
 				.frame(maxWidth: .infinity)
@@ -222,7 +226,7 @@ public struct ReceiveView: View {
 		Button {
 			Task { await viewModel.declineIncomingPackage() }
 		} label: {
-			Text("Decline")
+			Text(airshipLocalized: "Decline")
 				.font(.subheadline.weight(.semibold))
 				.foregroundStyle(AirShipTheme.textSecondary)
 				.frame(maxWidth: .infinity)
@@ -280,7 +284,7 @@ public struct ReceiveView: View {
 				ProgressView()
 					.tint(AirShipTheme.accentCyan)
 			}
-			Text("Downloading package...")
+			Text(airshipLocalized: "Downloading package...")
 				.font(.headline)
 				.foregroundStyle(AirShipTheme.accentCyan)
 			Spacer()
@@ -292,10 +296,10 @@ public struct ReceiveView: View {
 			Image(systemName: "checkmark.circle.fill")
 				.font(.system(size: 56))
 				.foregroundStyle(Color.green)
-			Text("All Items Saved!")
+			Text(airshipLocalized: "All Items Saved!")
 				.font(.title2.bold())
 				.foregroundStyle(AirShipTheme.textPrimary)
-			Text("Saved to Files › AirShip › Received")
+			Text(airshipLocalized: "Saved to Files › AirShip › Received")
 				.font(.caption)
 				.foregroundStyle(AirShipTheme.textSecondary)
 
@@ -363,7 +367,9 @@ public struct ReceiveView: View {
 			copiedItemId = itemId
 		} label: {
 			Label(
-				copiedItemId == itemId ? "Copied" : "Copy",
+				copiedItemId == itemId
+					? AirShipLocalization.string("Copied")
+					: AirShipLocalization.string("Copy"),
 				systemImage: copiedItemId == itemId ? "checkmark" : "doc.on.doc"
 			)
 			.font(.caption.weight(.semibold))
@@ -377,7 +383,7 @@ public struct ReceiveView: View {
 			copiedItemId = nil
 			viewModel.resetToWaiting()
 		} label: {
-			Text("Done")
+			Text(airshipLocalized: "Done")
 				.font(.headline)
 				.foregroundStyle(AirShipTheme.primaryDarkBackground)
 				.frame(maxWidth: .infinity)
@@ -389,7 +395,12 @@ public struct ReceiveView: View {
 	}
 
 	private var activeAlertTitle: String {
-		viewModel.cancellationAlertMessage != nil ? "Transfer Cancelled" : "Receive Error"
+		viewModel.cancellationAlertMessage != nil
+			? AirShipLocalization.string(
+				"receive.alert.transferCancelledTitle",
+				defaultValue: "Transfer Cancelled"
+			)
+			: AirShipLocalization.string("Receive Error")
 	}
 
 	private var activeAlertMessage: String {

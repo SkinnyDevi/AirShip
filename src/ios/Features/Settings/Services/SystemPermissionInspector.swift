@@ -95,7 +95,7 @@ public final class SystemPermissionInspector: PermissionStatusInspecting, @unche
 		switch kind {
 		case .camera:
 			return await currentCameraStatus()
-		case .files:
+		case .files, .language:
 			return .authorized
 		case .bluetooth:
 			return mapBluetoothAuthorizationStatus(CBManager.authorization)
@@ -110,7 +110,7 @@ public final class SystemPermissionInspector: PermissionStatusInspecting, @unche
 			return await requestCameraAuthorization()
 		case .bluetooth:
 			return await requestBluetoothAuthorization()
-		case .files, .localNetworkDiscovery:
+		case .files, .localNetworkDiscovery, .language:
 			return await currentStatus(for: kind)
 		}
 	}
@@ -155,6 +155,24 @@ public struct ApplicationSystemSettingsOpener: SystemSettingsOpening {
 				return false
 			}
 			UIApplication.shared.open(settingsURL)
+			return true
+		#else
+			return false
+		#endif
+	}
+
+	@MainActor
+	public func openFilesFolder(at directoryURL: URL) -> Bool {
+		#if canImport(UIKit)
+			try? FileManager.default.createDirectory(
+				at: directoryURL, withIntermediateDirectories: true)
+			// The Files app resolves `shareddocuments://` URLs to folders inside this app's container.
+			let filesURLString = directoryURL.absoluteString.replacingOccurrences(
+				of: "file://", with: "shareddocuments://")
+			guard let filesURL = URL(string: filesURLString) else {
+				return false
+			}
+			UIApplication.shared.open(filesURL)
 			return true
 		#else
 			return false

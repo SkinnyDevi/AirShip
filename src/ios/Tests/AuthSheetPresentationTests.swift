@@ -112,9 +112,13 @@ final class AuthSheetPresentationTests: XCTestCase {
 
 		let signInSheet = AuthFlowSheetView(viewModel: signInViewModel)
 		let createSheet = AuthFlowSheetView(viewModel: createViewModel) {}
+		let forgotSheet = ForgotPasswordSheet(
+			viewModel: signInViewModel.makeForgotPasswordViewModel()
+		) {}
 
 		XCTAssertEqual(signInSheet.viewModel.mode, .signIn)
 		XCTAssertEqual(createSheet.viewModel.mode, .createAccount)
+		XCTAssertTrue(forgotSheet.viewModel.emailInput.isEmpty)
 
 		let bridge = MockCoreBridge()
 		let trustView = TrustListView(

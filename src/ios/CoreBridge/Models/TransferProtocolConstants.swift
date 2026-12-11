@@ -20,7 +20,9 @@ public enum TransferProtocolConstants {
 
 public enum TransferCancellationConstants {
 	public static let wireCancelledBySenderMessage = "Transfer cancelled by sender"
-	public static let receiverCancelledBySenderAlert = "The transfer was cancelled by the sender."
+	public static var receiverCancelledBySenderAlert: String {
+		AirShipLocalization.string("The transfer was cancelled by the sender.")
+	}
 }
 
 public func defaultReceivedDownloadsDirectoryURL() -> URL {

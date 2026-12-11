@@ -10,6 +10,7 @@ private enum FirestoreDeviceRegistrySchema {
 	static let userNameIdField = "userNameId"
 	static let deviceNameField = "deviceName"
 	static let displayAliasField = "displayAlias"
+	static let avatarEmojiField = "avatarEmoji"
 	static let fingerprintHexField = "fingerprintHex"
 	static let publicKeyBase64Field = "publicKeyBase64"
 	static let platformField = "platform"
@@ -22,6 +23,7 @@ private func buildDeviceDocumentPayload(from record: RegisteredDeviceRecord) -> 
 		FirestoreDeviceRegistrySchema.userNameIdField: record.userNameId,
 		FirestoreDeviceRegistrySchema.deviceNameField: record.deviceName,
 		FirestoreDeviceRegistrySchema.displayAliasField: record.displayAlias,
+		FirestoreDeviceRegistrySchema.avatarEmojiField: record.avatarEmoji,
 		FirestoreDeviceRegistrySchema.fingerprintHexField: record.fingerprintHex,
 		FirestoreDeviceRegistrySchema.publicKeyBase64Field: record.publicKeyBase64,
 		FirestoreDeviceRegistrySchema.platformField: record.platform,
@@ -38,6 +40,7 @@ private func buildDirectoryDocumentPayload(
 		FirestoreDeviceRegistrySchema.userNameIdField: record.userNameId,
 		FirestoreDeviceRegistrySchema.displayAliasField: record.displayAlias,
 		FirestoreDeviceRegistrySchema.deviceNameField: record.deviceName,
+		FirestoreDeviceRegistrySchema.avatarEmojiField: record.avatarEmoji,
 		FirestoreDeviceRegistrySchema.fingerprintHexField: record.fingerprintHex,
 		FirestoreDeviceRegistrySchema.updatedAtField: FieldValue.serverTimestamp(),
 	]
@@ -55,6 +58,9 @@ private func decodeRegisteredDevice(
 		userNameId: userNameId,
 		deviceName: data[FirestoreDeviceRegistrySchema.deviceNameField] as? String ?? "",
 		displayAlias: data[FirestoreDeviceRegistrySchema.displayAliasField] as? String ?? userNameId,
+		avatarEmoji: resolvedPeerAvatarEmoji(
+			data[FirestoreDeviceRegistrySchema.avatarEmojiField] as? String
+		),
 		fingerprintHex: data[FirestoreDeviceRegistrySchema.fingerprintHexField] as? String ?? "",
 		publicKeyBase64: data[FirestoreDeviceRegistrySchema.publicKeyBase64Field] as? String ?? "",
 		platform: data[FirestoreDeviceRegistrySchema.platformField] as? String ?? "ios",
@@ -78,6 +84,9 @@ private func decodePeerDirectoryEntry(
 		userNameId: userNameId,
 		displayAlias: data[FirestoreDeviceRegistrySchema.displayAliasField] as? String ?? userNameId,
 		deviceName: data[FirestoreDeviceRegistrySchema.deviceNameField] as? String ?? "",
+		avatarEmoji: resolvedPeerAvatarEmoji(
+			data[FirestoreDeviceRegistrySchema.avatarEmojiField] as? String
+		),
 		fingerprintHex: fingerprintHex
 	)
 }
@@ -138,10 +147,8 @@ final class FirestoreDeviceRegistry: DeviceRegistrySyncing, PeerDirectoryLooking
 
 		do {
 			let account = try requireSignedInAccount()
-			let batch = firestore.batch()
-			batch.deleteDocument(deviceDocument(uid: account.uid, userNameId: trimmedId))
-			batch.deleteDocument(directoryDocument(userNameId: trimmedId))
-			try await batch.commit()
+			try await deviceDocument(uid: account.uid, userNameId: trimmedId).delete()
+			await deleteOwnedPeerDirectoryEntrySafely(uid: account.uid, userNameId: trimmedId)
 		} catch let error as DeviceRegistryError {
 			throw error
 		} catch {
@@ -155,16 +162,40 @@ final class FirestoreDeviceRegistry: DeviceRegistrySyncing, PeerDirectoryLooking
 			let snapshot = try await devicesCollection(uid: account.uid).getDocuments()
 			guard !snapshot.documents.isEmpty else { return }
 
+			for document in snapshot.documents {
+				let userNameId =
+					document.data()[FirestoreDeviceRegistrySchema.userNameIdField] as? String
+					?? document.documentID
+				await deleteOwnedPeerDirectoryEntrySafely(uid: account.uid, userNameId: userNameId)
+			}
+
 			let batch = firestore.batch()
 			for document in snapshot.documents {
 				batch.deleteDocument(document.reference)
-				batch.deleteDocument(directoryDocument(userNameId: document.documentID))
 			}
+
 			try await batch.commit()
 		} catch let error as DeviceRegistryError {
 			throw error
 		} catch {
 			throw DeviceRegistryError.deletionFailed(error.localizedDescription)
+		}
+	}
+
+	private func deleteOwnedPeerDirectoryEntrySafely(uid: String, userNameId: String) async {
+		let trimmedId = userNameId.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !trimmedId.isEmpty else { return }
+		do {
+			let directoryRef = directoryDocument(userNameId: trimmedId)
+			let snapshot = try await directoryRef.getDocument()
+			guard snapshot.exists,
+				let ownerUid = snapshot.data()?[FirestoreDeviceRegistrySchema.ownerUidField] as? String,
+				ownerUid == uid
+			else {
+				return
+			}
+			try await directoryRef.delete()
+		} catch {
 		}
 	}
 
@@ -175,7 +206,14 @@ final class FirestoreDeviceRegistry: DeviceRegistrySyncing, PeerDirectoryLooking
 		do {
 			_ = try requireSignedInAccount()
 			let snapshot = try await directoryDocument(userNameId: trimmedId).getDocument()
-			return decodePeerDirectoryEntry(from: snapshot)
+			if let entry = decodePeerDirectoryEntry(from: snapshot) {
+				return entry
+			}
+
+			let uppercasedId = trimmedId.uppercased()
+			guard uppercasedId != trimmedId else { return nil }
+			let uppercasedSnapshot = try await directoryDocument(userNameId: uppercasedId).getDocument()
+			return decodePeerDirectoryEntry(from: uppercasedSnapshot)
 		} catch let error as DeviceRegistryError {
 			throw error
 		} catch {

@@ -74,7 +74,7 @@ public final class LocalNetworkDiscoveryViewModel: ObservableObject {
 		do {
 			try await networkController.restartNetworkInterface()
 			refreshNetworkStatus()
-			networkActionMessage = "Network interface restarted"
+			networkActionMessage = AirShipLocalization.string("Network interface restarted")
 		} catch {
 			networkActionMessage = error.localizedDescription
 		}
@@ -90,7 +90,7 @@ public final class LocalNetworkDiscoveryViewModel: ObservableObject {
 		do {
 			try await networkController.resetLocalIdentity()
 			refreshFingerprint()
-			identityStatusMessage = "Identity regenerated"
+			identityStatusMessage = AirShipLocalization.string("Identity regenerated")
 			onIdentityReset()
 		} catch {
 			identityStatusMessage = error.localizedDescription
@@ -102,7 +102,7 @@ public final class LocalNetworkDiscoveryViewModel: ObservableObject {
 		if didOpen {
 			networkActionMessage = nil
 		} else {
-			networkActionMessage = "Unable to open system Settings."
+			networkActionMessage = AirShipLocalization.string("Unable to open system Settings.")
 		}
 	}
 

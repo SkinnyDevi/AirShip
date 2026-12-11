@@ -58,8 +58,11 @@ public struct SendView: View {
 			.navigationDestination(isPresented: $isPeerSelectorPresented) {
 				NearbyPeerSelectorView(viewModel: viewModel.makePeerSelectorViewModel())
 			}
-			.alert("Unable to Attach Item", isPresented: attachmentErrorAlertBinding) {
-				Button("OK", role: .cancel) {
+			.alert(
+				AirShipLocalization.string("Unable to Attach Item"),
+				isPresented: attachmentErrorAlertBinding
+			) {
+				Button(AirShipLocalization.string("OK"), role: .cancel) {
 					viewModel.dismissAttachmentError()
 				}
 			} message: {
@@ -103,7 +106,7 @@ public struct SendView: View {
 
 	private var sendContent: some View {
 		VStack(spacing: 20) {
-			Text("Create your package")
+			Text(airshipLocalized: "Create your package")
 				.font(.title2.bold())
 				.foregroundStyle(AirShipTheme.textPrimary)
 
@@ -128,16 +131,16 @@ public struct SendView: View {
 	private var AttachmentButtonsBar: some View {
 		GlassEffectContainer(spacing: 12) {
 			HStack(spacing: 12) {
-				AttachmentButton("Photos", icon: "photo") {
+				AttachmentButton(AirShipLocalization.string("Photos"), icon: "photo") {
 					isPhotosPickerPresented = true
 				}
-				AttachmentButton("Camera", icon: "camera") {
+				AttachmentButton(AirShipLocalization.string("Camera"), icon: "camera") {
 					Task { await requestAndPresentCamera() }
 				}
-				AttachmentButton("Files", icon: "folder") {
+				AttachmentButton(AirShipLocalization.string("Files"), icon: "folder") {
 					isFileImporterPresented = true
 				}
-				AttachmentButton("Text", icon: "doc.text") {
+				AttachmentButton(AirShipLocalization.string("Text"), icon: "doc.text") {
 					isTextSheetPresented = true
 				}
 			}
@@ -167,7 +170,7 @@ public struct SendView: View {
 		HStack(spacing: 8) {
 			ProgressView()
 				.tint(AirShipTheme.accentCyan)
-			Text("Adding attachments...")
+			Text(airshipLocalized: "Adding attachments...")
 				.font(.caption)
 				.foregroundStyle(AirShipTheme.textSecondary)
 		}
@@ -210,7 +213,7 @@ public struct SendView: View {
 
 	private var sendActionButtonTitle: String {
 		let count = viewModel.stagedItems.count
-		return count == 1 ? "Send 1 Item" : "Send \(count) Items"
+		return AirShipLocalization.string("Send \(count) Items")
 	}
 
 	private var ItemsInPackageContainer: some View {
@@ -233,7 +236,7 @@ public struct SendView: View {
 			Image(systemName: "tray")
 				.font(.system(size: 36))
 				.foregroundStyle(AirShipTheme.textSecondary)
-			Text("No files selected")
+			Text(airshipLocalized: "No files selected")
 				.font(.subheadline)
 				.foregroundStyle(AirShipTheme.textSecondary)
 		}

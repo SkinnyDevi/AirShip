@@ -26,21 +26,27 @@ public enum UserAccountValidationError: Error, LocalizedError, Equatable, Sendab
 	public var errorDescription: String? {
 		switch self {
 		case .emptyUsername:
-			return "Username cannot be empty."
+			return AirShipLocalization.string("Username cannot be empty.")
 		case .usernameTooShort(let minimumLength):
-			return "Username must be at least \(minimumLength) characters."
+			return AirShipLocalization.string(
+				"Username must be at least \(minimumLength) characters."
+			)
 		case .usernameTooLong(let maximumLength):
-			return "Username cannot exceed \(maximumLength) characters."
+			return AirShipLocalization.string(
+				"Username cannot exceed \(maximumLength) characters."
+			)
 		case .emptyDeviceName:
-			return "Device name cannot be empty."
+			return AirShipLocalization.string("Device name cannot be empty.")
 		case .deviceNameTooLong(let maximumBytes):
-			return "Device name cannot exceed \(maximumBytes) bytes."
+			return AirShipLocalization.string(
+				"Device name cannot exceed \(maximumBytes) bytes."
+			)
 		case .emptyEmail:
-			return "Email address cannot be empty."
+			return AirShipLocalization.string("Email address cannot be empty.")
 		case .invalidEmailFormat:
-			return "Enter a valid email address."
+			return AirShipLocalization.string("Enter a valid email address.")
 		case .invalidAvatarEmoji:
-			return "Select a single valid emoji character."
+			return AirShipLocalization.string("Select a single valid emoji character.")
 		}
 	}
 }
@@ -52,9 +58,9 @@ public enum UserAccountStorageError: Error, LocalizedError, Equatable, Sendable 
 	public var errorDescription: String? {
 		switch self {
 		case .persistenceFailed(let reason):
-			return "Unable to save account changes: \(reason)"
+			return AirShipLocalization.string("Unable to save account changes: \(reason)")
 		case .accountDeletionFailed(let reason):
-			return "Unable to delete account: \(reason)"
+			return AirShipLocalization.string("Unable to delete account: \(reason)")
 		}
 	}
 }

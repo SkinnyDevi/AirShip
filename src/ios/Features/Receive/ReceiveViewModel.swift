@@ -104,6 +104,7 @@ public final class ReceiveViewModel: ObservableObject {
 	private let authSessionProvider: any AuthSessionProviding
 	private let accountReader: (any UserAccountReading)?
 	private let ownDeviceProvider: (any OwnAccountDeviceProviding)?
+	private let hapticFeedbackPlayer: any HapticFeedbackPlaying
 	private var ownDeviceIds: Set<String>
 	private var wasAuthenticatedInSession: Bool
 	private var activePackageId: String?
@@ -113,12 +114,14 @@ public final class ReceiveViewModel: ObservableObject {
 		authSessionProvider: any AuthSessionProviding = InMemoryAuthSessionProvider(
 			initialSession: .signedOut),
 		accountReader: (any UserAccountReading)? = nil,
-		ownDeviceProvider: (any OwnAccountDeviceProviding)? = nil
+		ownDeviceProvider: (any OwnAccountDeviceProviding)? = nil,
+		hapticFeedbackPlayer: any HapticFeedbackPlaying = SystemHapticFeedbackPlayer()
 	) {
 		self.coreBridge = coreBridge
 		self.authSessionProvider = authSessionProvider
 		self.accountReader = accountReader
 		self.ownDeviceProvider = ownDeviceProvider
+		self.hapticFeedbackPlayer = hapticFeedbackPlayer
 		self.ownDeviceIds = ownDeviceProvider?.currentOwnDeviceIds() ?? []
 		let initialAuthenticated = authSessionProvider.currentSession().isAuthenticated
 		self.isAuthenticated = initialAuthenticated
@@ -377,6 +380,7 @@ public final class ReceiveViewModel: ObservableObject {
 		errorMessage = nil
 		cancellationAlertMessage = nil
 		screenState = .packageReceived(items: mapOfferItems(offer))
+		hapticFeedbackPlayer.playPackageReceivedFeedback()
 	}
 
 	private func handleSenderCancellation(for packageId: String) {

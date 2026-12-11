@@ -25,6 +25,7 @@ public final class InMemoryDeviceRegistry: DeviceRegistrySyncing, PeerDirectoryL
 			userNameId: record.userNameId,
 			displayAlias: record.displayAlias,
 			deviceName: record.deviceName,
+			avatarEmoji: record.avatarEmoji,
 			fingerprintHex: record.fingerprintHex
 		)
 		lock.withLock {
@@ -72,7 +73,14 @@ public final class InMemoryDeviceRegistry: DeviceRegistrySyncing, PeerDirectoryL
 		_ = try requireSignedInAccount()
 		let trimmedId = userNameId.trimmingCharacters(in: .whitespacesAndNewlines)
 		guard !trimmedId.isEmpty else { return nil }
-		return lock.withLock { directoryById[trimmedId] }
+		return lock.withLock {
+			if let exactMatch = directoryById[trimmedId] {
+				return exactMatch
+			}
+			return directoryById.values.first {
+				$0.userNameId.caseInsensitiveCompare(trimmedId) == .orderedSame
+			}
+		}
 	}
 
 	private func requireSignedInAccount() throws -> AuthenticatedAccount {

@@ -2,6 +2,7 @@ import Combine
 import Foundation
 
 public enum CoreBridgeError: Error, LocalizedError, Equatable {
+	case emptyPayload
 	case initializationFailed(String)
 	case peerNotFound(String)
 	case transferRejected(String)
@@ -13,22 +14,24 @@ public enum CoreBridgeError: Error, LocalizedError, Equatable {
 
 	public var errorDescription: String? {
 		switch self {
+		case .emptyPayload:
+			return AirShipLocalization.string("Payload cannot be empty.")
 		case .initializationFailed(let details):
-			return "Failed to initialize shared core: \(details)"
+			return AirShipLocalization.string("Failed to initialize shared core: \(details)")
 		case .peerNotFound(let identifier):
-			return "Peer not found: \(identifier)"
+			return AirShipLocalization.string("Peer not found: \(identifier)")
 		case .transferRejected(let reason):
-			return "Transfer rejected: \(reason)"
+			return AirShipLocalization.string("Transfer rejected: \(reason)")
 		case .networkUnavailable:
-			return "Local network interface unavailable"
+			return AirShipLocalization.string("Local network interface unavailable")
 		case .transferFailed(let details):
-			return "Transfer failed: \(details)"
+			return AirShipLocalization.string("Transfer failed: \(details)")
 		case .transferCancelled:
-			return "Transfer cancelled"
+			return AirShipLocalization.string("Transfer cancelled")
 		case .checksumMismatch(let itemName):
-			return "Integrity check failed for \(itemName)"
+			return AirShipLocalization.string("Integrity check failed for \(itemName)")
 		case .invalidPayload(let details):
-			return "Invalid payload: \(details)"
+			return AirShipLocalization.string("Invalid payload: \(details)")
 		}
 	}
 }

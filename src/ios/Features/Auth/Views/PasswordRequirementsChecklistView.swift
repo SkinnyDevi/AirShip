@@ -20,7 +20,7 @@ public struct PasswordRequirementsChecklistView: View {
 
 	public var body: some View {
 		VStack(alignment: .leading, spacing: 6) {
-			Text("Password Requirements")
+			Text(airshipLocalized: "Password Requirements")
 				.font(.caption.weight(.semibold))
 				.foregroundStyle(AirShipTheme.textSecondary)
 
@@ -35,28 +35,29 @@ public struct PasswordRequirementsChecklistView: View {
 		var rules: [PasswordRequirementRule] = [
 			PasswordRequirementRule(
 				id: "length",
-				label:
-					"\(AuthValidationDefaults.minimumPasswordLength)–\(AuthValidationDefaults.maximumPasswordLength) characters",
+				label: AirShipLocalization.string(
+					"\(AuthValidationDefaults.minimumPasswordLength)–\(AuthValidationDefaults.maximumPasswordLength) characters"
+				),
 				isSatisfied: requirements.hasMinimumLength && requirements.hasMaximumLength
 			),
 			PasswordRequirementRule(
 				id: "uppercase",
-				label: "At least one uppercase letter",
+				label: AirShipLocalization.string("At least one uppercase letter"),
 				isSatisfied: requirements.hasUppercase
 			),
 			PasswordRequirementRule(
 				id: "lowercase",
-				label: "At least one lowercase letter",
+				label: AirShipLocalization.string("At least one lowercase letter"),
 				isSatisfied: requirements.hasLowercase
 			),
 			PasswordRequirementRule(
 				id: "numeric",
-				label: "At least one numeric character",
+				label: AirShipLocalization.string("At least one numeric character"),
 				isSatisfied: requirements.hasNumeric
 			),
 			PasswordRequirementRule(
 				id: "special",
-				label: "At least one special character",
+				label: AirShipLocalization.string("At least one special character"),
 				isSatisfied: requirements.hasSpecialCharacter
 			),
 		]
@@ -64,7 +65,7 @@ public struct PasswordRequirementsChecklistView: View {
 			rules.append(
 				PasswordRequirementRule(
 					id: "match",
-					label: "Passwords match",
+					label: AirShipLocalization.string("Passwords match"),
 					isSatisfied: passwordsMatch
 				)
 			)

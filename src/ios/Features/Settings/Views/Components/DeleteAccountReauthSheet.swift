@@ -27,13 +27,13 @@ public struct DeleteAccountReauthSheet: View {
 				AirShipTheme.primaryDarkBackground.ignoresSafeArea()
 				sheetContent
 			}
-			.navigationTitle("Confirm Deletion")
+			.navigationTitle(AirShipLocalization.string("Confirm Deletion"))
 			#if os(iOS)
 				.navigationBarTitleDisplayMode(.inline)
 			#endif
 			.toolbar {
 				ToolbarItem(placement: .cancellationAction) {
-					Button("Cancel", action: onCancel)
+					Button(AirShipLocalization.string("Cancel"), action: onCancel)
 						.foregroundStyle(AirShipTheme.accentCyan)
 				}
 			}
@@ -57,12 +57,13 @@ public struct DeleteAccountReauthSheet: View {
 				.font(.system(size: 38))
 				.foregroundStyle(.red)
 
-			Text("Delete Cloud Account?")
+			Text(airshipLocalized: "Delete Cloud Account?")
 				.font(.title3.weight(.semibold))
 				.foregroundStyle(AirShipTheme.textPrimary)
 
 			Text(
-				"Enter your current password to remove your cloud profile and reset your local device identity."
+				airshipLocalized:
+					"Enter your current password to remove your cloud profile and reset your local device identity."
 			)
 			.font(.subheadline)
 			.foregroundStyle(AirShipTheme.textSecondary)
@@ -84,7 +85,7 @@ public struct DeleteAccountReauthSheet: View {
 
 	private var passwordConfirmationCard: some View {
 		VStack(spacing: 14) {
-			SecureField("Current password", text: $passwordDraft)
+			SecureField(AirShipLocalization.string("Current password"), text: $passwordDraft)
 				.foregroundStyle(AirShipTheme.textPrimary)
 				.padding(12)
 				.glassEffect(.regular, in: .rect(cornerRadius: 12))
@@ -97,7 +98,11 @@ public struct DeleteAccountReauthSheet: View {
 
 	private var deleteConfirmButton: some View {
 		Button(role: .destructive, action: onConfirmDelete) {
-			Text(isSubmitting ? "Deleting..." : "Delete Account")
+			Text(
+				isSubmitting
+					? AirShipLocalization.string("Deleting...")
+					: AirShipLocalization.string("Delete Account")
+			)
 				.font(.headline)
 				.foregroundStyle(.white)
 				.frame(maxWidth: .infinity)

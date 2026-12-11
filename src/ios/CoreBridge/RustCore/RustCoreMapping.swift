@@ -21,6 +21,8 @@ public func mapFfiError(_ error: Error) -> CoreBridgeError {
 		return .transferCancelled
 	case .ChecksumMismatch(let itemName):
 		return .checksumMismatch(itemName)
+	case .EmptyPayload:
+		return .emptyPayload
 	case .InvalidPayload(let message):
 		return .invalidPayload(message)
 	}
@@ -44,7 +46,8 @@ public func mapFfiPeer(_ peer: FfiPeerInfo) -> PeerBridgeModel {
 		fingerprintHex: peer.fingerprintHex,
 		isTrusted: peer.isTrusted,
 		avatarEmoji: resolvedPeerAvatarEmoji(peer.avatarEmoji),
-		deviceName: resolvedPeerDeviceName(peer.deviceName)
+		deviceName: resolvedPeerDeviceName(peer.deviceName),
+		isSaved: true
 	)
 }
 

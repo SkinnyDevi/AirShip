@@ -34,13 +34,13 @@ public struct EmojiAvatarPickerSheet: View {
 				AirShipTheme.primaryDarkBackground.ignoresSafeArea()
 				pickerScrollContent
 			}
-			.navigationTitle("Choose Profile Emoji")
+			.navigationTitle(AirShipLocalization.string("Choose Profile Emoji"))
 			#if os(iOS)
 				.navigationBarTitleDisplayMode(.inline)
 			#endif
 			.toolbar {
 				ToolbarItem(placement: .cancellationAction) {
-					Button("Close") { dismiss() }
+					Button(AirShipLocalization.string("Close")) { dismiss() }
 						.foregroundStyle(AirShipTheme.accentCyan)
 				}
 			}
@@ -66,7 +66,7 @@ public struct EmojiAvatarPickerSheet: View {
 
 	private var curatedEmojiGridCard: some View {
 		VStack(alignment: .leading, spacing: 12) {
-			Text("Presets")
+			Text(airshipLocalized: "Presets")
 				.font(.subheadline.weight(.semibold))
 				.foregroundStyle(AirShipTheme.accentCyan)
 			LazyVGrid(columns: gridColumns, spacing: EmojiPickerMetrics.gridSpacing) {
@@ -110,11 +110,14 @@ public struct EmojiAvatarPickerSheet: View {
 
 	private var customEmojiInputCard: some View {
 		VStack(alignment: .leading, spacing: 10) {
-			Text("Custom Emoji")
+			Text(airshipLocalized: "Custom Emoji")
 				.font(.subheadline.weight(.semibold))
 				.foregroundStyle(AirShipTheme.accentCyan)
 			HStack(spacing: 12) {
-				TextField("Paste or type 1 emoji", text: $customEmojiInput)
+				TextField(
+					AirShipLocalization.string("Paste or type 1 emoji"),
+					text: $customEmojiInput
+				)
 					.foregroundStyle(AirShipTheme.textPrimary)
 					.padding(10)
 					.glassEffect(.regular, in: .rect(cornerRadius: 12))
@@ -126,7 +129,7 @@ public struct EmojiAvatarPickerSheet: View {
 	}
 
 	private var applyCustomEmojiButton: some View {
-		Button("Apply") {
+		Button(AirShipLocalization.string("Apply")) {
 			submitEmojiSelection(customEmojiInput)
 		}
 		.font(.subheadline.weight(.semibold))

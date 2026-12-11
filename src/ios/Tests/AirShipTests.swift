@@ -630,7 +630,6 @@ final class AirShipViewModelTests: XCTestCase {
 
 		await trustViewModel.loadPeers()
 		trustViewModel.newUserIdInput = "USER_OFFLINE_TRUSTED"
-		trustViewModel.newUserAliasInput = "Offline Trusted Bob"
 		await trustViewModel.submitNewUser()
 
 		XCTAssertEqual(
@@ -697,5 +696,46 @@ final class AirShipViewModelTests: XCTestCase {
 		XCTAssertEqual(resolvedModeSwitchOption(atHorizontalOffset: 75, totalBarWidth: 300), .send)
 		XCTAssertEqual(resolvedModeSwitchOption(atHorizontalOffset: 225, totalBarWidth: 300), .receive)
 		XCTAssertEqual(resolvedModeSwitchOption(atHorizontalOffset: 400, totalBarWidth: 300), .receive)
+	}
+
+	// -------------------------------------------------------------------------
+	// PeerBridgeModel: Saved Flag & Own Device Annotation Preservation
+	// -------------------------------------------------------------------------
+
+	func testPeerIsSavedFlagTracksPersistedPeersAcrossMutations() async throws {
+		let discoveredPeer = PeerBridgeModel(
+			id: "USER_NEARBY_1",
+			displayAlias: "Nearby Alice",
+			fingerprintHex: String(repeating: "a", count: 64),
+			isTrusted: false
+		)
+		let bridge = MockCoreBridge(initialPeers: [discoveredPeer])
+
+		let initialPeers = try await bridge.listPeers()
+		XCTAssertEqual(initialPeers.first?.isSaved, false)
+
+		try await bridge.addPeer(
+			identifier: "USER_OFFLINE_1",
+			alias: "Offline Bob",
+			fingerprintHex: String(repeating: "b", count: 64),
+			isTrusted: true
+		)
+		try await bridge.setPeerTrust(peerIdentifier: "USER_NEARBY_1", isTrusted: true)
+
+		let savedPeers = try await bridge.listPeers()
+		XCTAssertEqual(savedPeers.first(where: { $0.id == "USER_NEARBY_1" })?.isSaved, true)
+		XCTAssertEqual(savedPeers.first(where: { $0.id == "USER_OFFLINE_1" })?.isSaved, true)
+
+		let annotated = annotatingOwnAccountDevices(savedPeers, ownDeviceIds: ["USER_NEARBY_1"])
+		XCTAssertEqual(annotated.first(where: { $0.id == "USER_NEARBY_1" })?.isSaved, true)
+		XCTAssertEqual(annotated.first(where: { $0.id == "USER_NEARBY_1" })?.isOwnAccountDevice, true)
+
+		_ = try await bridge.removePeer(identifier: "USER_NEARBY_1")
+		_ = try await bridge.removePeer(identifier: "USER_OFFLINE_1")
+
+		let peersAfterRemoval = try await bridge.listPeers()
+		XCTAssertEqual(peersAfterRemoval.map(\.id), ["USER_NEARBY_1"])
+		XCTAssertEqual(peersAfterRemoval.first?.isSaved, false)
+		XCTAssertEqual(peersAfterRemoval.first?.isTrusted, false)
 	}
 }

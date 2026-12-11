@@ -16,9 +16,11 @@ private func permissionBadgeColor(for status: AppPermissionStatus) -> Color {
 private func permissionActionTitle(for action: AppPermissionAction) -> String {
 	switch action {
 	case .requestAccess:
-		return "Allow"
+		return AirShipLocalization.string("Allow")
 	case .openSystemSettings:
-		return "Settings"
+		return AirShipLocalization.string("Settings")
+	case .openFilesFolder:
+		return AirShipLocalization.string("Files")
 	case .openDetailView, .none:
 		return ""
 	}
@@ -41,7 +43,7 @@ public struct PermissionsView: View {
 			AirShipTheme.primaryDarkBackground.ignoresSafeArea()
 			permissionsScrollContent
 		}
-		.navigationTitle("Permissions")
+		.navigationTitle(AirShipLocalization.string("Permissions"))
 		#if os(iOS)
 			.navigationBarTitleDisplayMode(.inline)
 		#endif
@@ -78,7 +80,7 @@ public struct PermissionsView: View {
 				.font(.caption)
 				.foregroundStyle(color)
 			Spacer()
-			Button("Dismiss") {
+			Button(AirShipLocalization.string("Dismiss")) {
 				viewModel.dismissFeedback()
 			}
 			.font(.caption.weight(.semibold))
@@ -126,7 +128,9 @@ public struct PermissionsView: View {
 				Text(item.kind.title)
 					.font(.headline)
 					.foregroundStyle(AirShipTheme.textPrimary)
-				statusBadge(item.status)
+				if item.kind.showsStatusBadge {
+					statusBadge(item.status)
+				}
 			}
 			Text(item.detailSummary)
 				.font(.caption)
@@ -151,7 +155,7 @@ public struct PermissionsView: View {
 			Image(systemName: "chevron.right")
 				.font(.subheadline.weight(.semibold))
 				.foregroundStyle(AirShipTheme.textSecondary)
-		case .requestAccess, .openSystemSettings:
+		case .requestAccess, .openSystemSettings, .openFilesFolder:
 			actionButton(for: item)
 		case .none:
 			EmptyView()

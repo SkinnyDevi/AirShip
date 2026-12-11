@@ -24,10 +24,10 @@ public struct SettingsGuestAccountCard: View {
 				.foregroundStyle(AirShipTheme.accentCyan)
 
 			VStack(alignment: .leading, spacing: 3) {
-				Text("Cloud Account")
+				Text(airshipLocalized: "Cloud Account")
 					.font(.headline)
 					.foregroundStyle(AirShipTheme.textPrimary)
-				Text("Sign in to sync your Trust List and enable auto-download.")
+				Text(airshipLocalized: "Sign in to sync your Trust List and enable auto-download.")
 					.font(.caption)
 					.foregroundStyle(AirShipTheme.textSecondary)
 			}
@@ -36,7 +36,7 @@ public struct SettingsGuestAccountCard: View {
 
 	private var signInButton: some View {
 		Button(action: onRequestSignIn) {
-			Text("Sign In / Create Account")
+			Text(airshipLocalized: "Sign In / Create Account")
 				.font(.subheadline.weight(.semibold))
 				.foregroundStyle(AirShipTheme.onAccentForeground)
 				.frame(maxWidth: .infinity)

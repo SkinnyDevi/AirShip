@@ -9,14 +9,22 @@ private func permissionDetailSummary(
 ) -> String {
 	switch kind {
 	case .camera:
-		return "Capture photos directly into outgoing packages (\(status.displayLabel))."
+		return AirShipLocalization.string(
+			"Capture photos directly into outgoing packages (\(status.displayLabel))."
+		)
 	case .files:
-		return "Saved downloads path: \(downloadDestinationPath)"
+		return AirShipLocalization.string("Saved downloads path: \(downloadDestinationPath)")
 	case .bluetooth:
-		return "Assists nearby peer discovery diagnostics (\(status.displayLabel))."
+		return AirShipLocalization.string(
+			"Assists nearby peer discovery diagnostics (\(status.displayLabel))."
+		)
 	case .localNetworkDiscovery:
 		return latestNetworkState?.statusDescription
-			?? "Bonjour & peer-to-peer local socket (\(status.displayLabel))."
+			?? AirShipLocalization.string(
+				"Bonjour & peer-to-peer local socket (\(status.displayLabel))."
+			)
+	case .language:
+		return AirShipLocalization.string("Choose AirShip's language in iOS Settings.")
 	}
 }
 
@@ -28,6 +36,7 @@ public final class PermissionsViewModel: ObservableObject {
 	@Published public private(set) var errorMessage: String?
 
 	public let downloadDestinationPath: String
+	private let downloadsDirectoryURL: URL
 
 	private let inspector: any PermissionStatusInspecting
 	private let settingsOpener: any SystemSettingsOpening
@@ -36,11 +45,13 @@ public final class PermissionsViewModel: ObservableObject {
 	public init(
 		inspector: any PermissionStatusInspecting,
 		settingsOpener: any SystemSettingsOpening,
-		downloadDestinationPath: String = "Files / AirShip / Received"
+		downloadDestinationPath: String = "Files / AirShip / Received",
+		downloadsDirectoryURL: URL = defaultReceivedDownloadsDirectoryURL()
 	) {
 		self.inspector = inspector
 		self.settingsOpener = settingsOpener
 		self.downloadDestinationPath = downloadDestinationPath
+		self.downloadsDirectoryURL = downloadsDirectoryURL
 	}
 
 	public func refreshPermissions() async {
@@ -61,6 +72,8 @@ public final class PermissionsViewModel: ObservableObject {
 			await requestPermissionAccess(for: item.kind)
 		case .openSystemSettings:
 			openSystemSettings()
+		case .openFilesFolder:
+			openFilesFolder()
 		case .openDetailView, .none:
 			return
 		}
@@ -121,9 +134,12 @@ public final class PermissionsViewModel: ObservableObject {
 		updatedStatus: AppPermissionStatus
 	) -> String {
 		if updatedStatus == .denied {
-			return "\(kind.title) access is denied. Open iOS Settings to enable it."
+			return AirShipLocalization.string(
+				"\(kind.title) access is denied. Open iOS Settings to enable it."
+			)
 		}
-		return "\(kind.title) permission: \(updatedStatus.displayLabel)."
+
+		return AirShipLocalization.string("\(kind.title) permission: \(updatedStatus.displayLabel).")
 	}
 
 	private func openSystemSettings() {
@@ -131,7 +147,16 @@ public final class PermissionsViewModel: ObservableObject {
 		if didOpen {
 			errorMessage = nil
 		} else {
-			errorMessage = "Unable to open system Settings."
+			errorMessage = AirShipLocalization.string("Unable to open system Settings.")
+		}
+	}
+
+	private func openFilesFolder() {
+		let didOpen = settingsOpener.openFilesFolder(at: downloadsDirectoryURL)
+		if didOpen {
+			errorMessage = nil
+		} else {
+			errorMessage = AirShipLocalization.string("Unable to open the Files app.")
 		}
 	}
 

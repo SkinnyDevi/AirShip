@@ -36,7 +36,7 @@ public struct SocialIdBannerView: View {
 
 	private var socialIdLabels: some View {
 		VStack(alignment: .leading, spacing: 2) {
-			Text("Your Social ID")
+			Text(airshipLocalized: "Your Social ID")
 				.font(.caption)
 				.foregroundStyle(AirShipTheme.textSecondary)
 
@@ -52,7 +52,9 @@ public struct SocialIdBannerView: View {
 	private var copyButton: some View {
 		Button(action: onCopy) {
 			Label(
-				isCopied ? "Copied" : "Copy",
+				isCopied
+					? AirShipLocalization.string("Copied")
+					: AirShipLocalization.string("Copy"),
 				systemImage: isCopied ? "checkmark" : "doc.on.doc"
 			)
 			.font(.caption.weight(.semibold))
@@ -62,6 +64,10 @@ public struct SocialIdBannerView: View {
 			.glassEffect(.regular.tint(AirShipTheme.accentCyan).interactive(), in: .capsule)
 		}
 		.buttonStyle(.plain)
-		.accessibilityLabel(isCopied ? "Social ID copied" : "Copy Social ID")
+		.accessibilityLabel(
+			isCopied
+				? AirShipLocalization.string("Social ID copied")
+				: AirShipLocalization.string("Copy Social ID")
+		)
 	}
 }

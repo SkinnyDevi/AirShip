@@ -87,7 +87,6 @@ final class TrustListAuthGateTests: XCTestCase {
 
 		viewModel.searchQuery = "Alice"
 		viewModel.newUserIdInput = "USER_X"
-		viewModel.newUserAliasInput = "X"
 		viewModel.toggleAddDrawer()
 		XCTAssertTrue(viewModel.isAddDrawerExpanded)
 
@@ -99,7 +98,6 @@ final class TrustListAuthGateTests: XCTestCase {
 		XCTAssertFalse(viewModel.isAddDrawerExpanded)
 		XCTAssertTrue(viewModel.searchQuery.isEmpty)
 		XCTAssertTrue(viewModel.newUserIdInput.isEmpty)
-		XCTAssertTrue(viewModel.newUserAliasInput.isEmpty)
 	}
 
 	func testTrustListRefreshesPeersWhenDiscoveredPeerAliasChanges() async throws {
@@ -268,11 +266,10 @@ final class TrustListAuthGateTests: XCTestCase {
 		try await Task.sleep(for: .milliseconds(30))
 
 		viewModel.newUserIdInput = "USER_NEW_1"
-		viewModel.newUserAliasInput = "Bob"
 		viewModel.requestAddUserConfirmation()
 		XCTAssertEqual(
 			viewModel.pendingConfirmation,
-			.addUser(identifier: "USER_NEW_1", alias: "Bob")
+				.addUser(identifier: "USER_NEW_1")
 		)
 		XCTAssertEqual(viewModel.pendingConfirmation?.isDestructive, false)
 

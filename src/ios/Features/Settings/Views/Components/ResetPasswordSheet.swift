@@ -10,6 +10,7 @@ public struct ResetPasswordSheet: View {
 	public let canSubmit: Bool
 	public let errorMessage: String?
 	public let onConfirmReset: () -> Void
+	public let onSendResetEmail: (() -> Void)?
 	public let onCancel: () -> Void
 
 	public init(
@@ -22,6 +23,7 @@ public struct ResetPasswordSheet: View {
 		canSubmit: Bool,
 		errorMessage: String?,
 		onConfirmReset: @escaping () -> Void,
+		onSendResetEmail: (() -> Void)? = nil,
 		onCancel: @escaping () -> Void
 	) {
 		self._currentPasswordDraft = currentPasswordDraft
@@ -33,6 +35,7 @@ public struct ResetPasswordSheet: View {
 		self.canSubmit = canSubmit
 		self.errorMessage = errorMessage
 		self.onConfirmReset = onConfirmReset
+		self.onSendResetEmail = onSendResetEmail
 		self.onCancel = onCancel
 	}
 
@@ -42,13 +45,13 @@ public struct ResetPasswordSheet: View {
 				AirShipTheme.primaryDarkBackground.ignoresSafeArea()
 				sheetContent
 			}
-			.navigationTitle("Reset Password")
+			.navigationTitle(AirShipLocalization.string("Reset Password"))
 			#if os(iOS)
 				.navigationBarTitleDisplayMode(.inline)
 			#endif
 			.toolbar {
 				ToolbarItem(placement: .cancellationAction) {
-					Button("Cancel", action: onCancel)
+					Button(AirShipLocalization.string("Cancel"), action: onCancel)
 						.foregroundStyle(AirShipTheme.accentCyan)
 				}
 			}
@@ -61,6 +64,7 @@ public struct ResetPasswordSheet: View {
 				headerSection
 				errorBannerIfNeeded
 				passwordFormCard
+				forgotCurrentPasswordButtonIfNeeded
 			}
 			.padding()
 		}
@@ -72,11 +76,11 @@ public struct ResetPasswordSheet: View {
 				.font(.system(size: 36))
 				.foregroundStyle(AirShipTheme.accentCyan)
 
-			Text("Update Account Password")
+			Text(airshipLocalized: "Update Account Password")
 				.font(.title3.weight(.semibold))
 				.foregroundStyle(AirShipTheme.textPrimary)
 
-			Text("Enter your current password and choose a strong new password.")
+			Text(airshipLocalized: "Enter your current password and choose a strong new password.")
 				.font(.subheadline)
 				.foregroundStyle(AirShipTheme.textSecondary)
 				.multilineTextAlignment(.center)
@@ -97,9 +101,18 @@ public struct ResetPasswordSheet: View {
 
 	private var passwordFormCard: some View {
 		VStack(spacing: 12) {
-			securePasswordField("Current password", text: $currentPasswordDraft)
-			securePasswordField("New password", text: $newPasswordDraft)
-			securePasswordField("Confirm new password", text: $confirmNewPasswordDraft)
+			securePasswordField(
+				AirShipLocalization.string("Current password"),
+				text: $currentPasswordDraft
+			)
+			securePasswordField(
+				AirShipLocalization.string("New password"),
+				text: $newPasswordDraft
+			)
+			securePasswordField(
+				AirShipLocalization.string("Confirm new password"),
+				text: $confirmNewPasswordDraft
+			)
 			PasswordRequirementsChecklistView(
 				requirements: requirements,
 				passwordsMatch: passwordsMatch
@@ -116,6 +129,19 @@ public struct ResetPasswordSheet: View {
 			.foregroundStyle(AirShipTheme.textPrimary)
 			.padding(12)
 			.glassEffect(.regular, in: .rect(cornerRadius: 12))
+	}
+
+	@ViewBuilder
+	private var forgotCurrentPasswordButtonIfNeeded: some View {
+		if let onSendResetEmail {
+			Button(
+				AirShipLocalization.string("Forgot current password? Send reset email"),
+				action: onSendResetEmail
+			)
+			.font(.subheadline.weight(.medium))
+			.foregroundStyle(AirShipTheme.accentCyan)
+			.disabled(isSubmitting)
+		}
 	}
 
 	private var submitButton: some View {
@@ -135,8 +161,12 @@ public struct ResetPasswordSheet: View {
 					.tint(AirShipTheme.onAccentForeground)
 			}
 
-			Text(isSubmitting ? "Updating..." : "Reset Password")
-				.font(.headline)
+			Text(
+				isSubmitting
+					? AirShipLocalization.string("Updating...")
+					: AirShipLocalization.string("Reset Password")
+			)
+			.font(.headline)
 		}
 		.foregroundStyle(AirShipTheme.onAccentForeground)
 		.frame(maxWidth: .infinity)

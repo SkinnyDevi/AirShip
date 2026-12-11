@@ -22,6 +22,7 @@ public struct PeerBridgeModel: Identifiable, Equatable, Sendable {
 	public let avatarEmoji: String
 	public let deviceName: String
 	public let isOwnAccountDevice: Bool
+	public let isSaved: Bool
 
 	public init(
 		id: String,
@@ -30,7 +31,8 @@ public struct PeerBridgeModel: Identifiable, Equatable, Sendable {
 		isTrusted: Bool,
 		avatarEmoji: String = TransferProtocolConstants.defaultAvatarEmoji,
 		deviceName: String = "",
-		isOwnAccountDevice: Bool = false
+		isOwnAccountDevice: Bool = false,
+		isSaved: Bool = false
 	) {
 		self.id = id
 		self.displayAlias = displayAlias
@@ -39,5 +41,6 @@ public struct PeerBridgeModel: Identifiable, Equatable, Sendable {
 		self.avatarEmoji = resolvedPeerAvatarEmoji(avatarEmoji)
 		self.deviceName = resolvedPeerDeviceName(deviceName)
 		self.isOwnAccountDevice = isOwnAccountDevice
+		self.isSaved = isSaved
 	}
 }

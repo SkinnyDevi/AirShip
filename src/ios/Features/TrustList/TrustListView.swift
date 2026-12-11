@@ -18,11 +18,11 @@ func shouldUseCompactNearbyBadge(
 	if isAccessibilitySize {
 		return true
 	}
-	
+
 	guard containerWidth > 0 else {
 		return false
 	}
-	
+
 	return containerWidth < TrustListRowMetrics.compactNearbyContainerWidthThreshold
 }
 
@@ -51,6 +51,9 @@ public struct TrustListView: View {
 		.task {
 			await viewModel.startObservingDiscoveredPeers()
 		}
+		.task {
+			await viewModel.startObservingOwnAccountDevices()
+		}
 		.onAppear {
 			Task { await viewModel.loadPeers() }
 		}
@@ -67,10 +70,19 @@ public struct TrustListView: View {
 
 	@ViewBuilder
 	private var contentForAuthState: some View {
-		if viewModel.isAuthenticated {
-			authenticatedTrustListContent
-		} else {
-			TrustListSignInGateView(onRequestSignIn: onRequestSignIn)
+		Group {
+			if viewModel.isAuthenticated {
+				authenticatedTrustListContent
+			} else {
+				TrustListSignInGateView(onRequestSignIn: onRequestSignIn)
+			}
+		}
+		.alert(AirShipLocalization.string("Trust List"), isPresented: errorAlertBinding) {
+			Button(AirShipLocalization.string("OK"), role: .cancel) {
+				viewModel.dismissError()
+			}
+		} message: {
+			Text(viewModel.errorMessage ?? "")
 		}
 	}
 
@@ -111,8 +123,11 @@ public struct TrustListView: View {
 		HStack {
 			Image(systemName: "magnifyingglass")
 				.foregroundStyle(AirShipTheme.textSecondary)
-			TextField("Search by name, device, or ID", text: $viewModel.searchQuery)
-				.foregroundStyle(AirShipTheme.textPrimary)
+			TextField(
+				AirShipLocalization.string("Search by name, device, or ID"),
+				text: $viewModel.searchQuery
+			)
+			.foregroundStyle(AirShipTheme.textPrimary)
 		}
 		.padding(10)
 		.glassEffect(.regular, in: .capsule)
@@ -135,16 +150,16 @@ public struct TrustListView: View {
 
 	private var UserDrawer: some View {
 		VStack(spacing: 12) {
-			TextField("Remote USER_NAME_ID", text: $viewModel.newUserIdInput)
-				.textFieldStyle(.roundedBorder)
-
-			TextField("Display Alias (optional)", text: $viewModel.newUserAliasInput)
-				.textFieldStyle(.roundedBorder)
+			TextField(
+				AirShipLocalization.string("Remote USER_NAME_ID"),
+				text: $viewModel.newUserIdInput
+			)
+			.textFieldStyle(.roundedBorder)
 
 			Button {
 				viewModel.requestAddUserConfirmation()
 			} label: {
-				Text("Add User")
+				Text(airshipLocalized: "Add User")
 					.font(.headline)
 					.foregroundStyle(AirShipTheme.onAccentForeground)
 					.frame(maxWidth: .infinity)
@@ -162,6 +177,9 @@ public struct TrustListView: View {
 		List(viewModel.filteredPeers, rowContent: PeerRow)
 			.listStyle(.plain)
 			.scrollContentBackground(.hidden)
+			.refreshable {
+				await viewModel.refreshPeers()
+			}
 			.glassEffect(.regular, in: .rect(cornerRadius: AirShipTheme.cardCornerRadius))
 			.onGeometryChange(for: CGFloat.self) { proxy in
 				proxy.size.width
@@ -223,7 +241,7 @@ public struct TrustListView: View {
 			Image(systemName: "wifi")
 				.font(.caption2.weight(.semibold))
 			if !isCompact {
-				Text("Nearby")
+				Text(airshipLocalized: "Nearby")
 					.font(.caption2.weight(.semibold))
 			}
 		}
@@ -232,7 +250,7 @@ public struct TrustListView: View {
 		.padding(.vertical, TrustListRowMetrics.pillVerticalPadding)
 		.background(AirShipTheme.accentCyan, in: Capsule())
 		.fixedSize(horizontal: true, vertical: false)
-		.accessibilityLabel("Nearby")
+		.accessibilityLabel(AirShipLocalization.string("Nearby"))
 	}
 
 	private func heartTrustButton(for peer: PeerBridgeModel) -> some View {
@@ -259,12 +277,23 @@ public struct TrustListView: View {
 		)
 	}
 
+	private var errorAlertBinding: Binding<Bool> {
+		Binding(
+			get: { viewModel.errorMessage != nil },
+			set: { isPresented in
+				if !isPresented {
+					viewModel.dismissError()
+				}
+			}
+		)
+	}
+
 	@ViewBuilder
 	private func confirmationAlertActions(for action: TrustListConfirmationAction) -> some View {
 		Button(action.confirmButtonTitle, role: action.isDestructive ? .destructive : nil) {
 			Task { await viewModel.confirmAction(action) }
 		}
-		Button("Cancel", role: .cancel) {
+		Button(AirShipLocalization.string("Cancel"), role: .cancel) {
 			viewModel.cancelPendingConfirmation()
 		}
 	}

@@ -198,7 +198,8 @@ private actor NativeCoreBridgeCoordinator {
 				isTrusted: isTrusted,
 				avatarEmoji: stored.avatarEmoji,
 				deviceName: stored.deviceName,
-				isOwnAccountDevice: stored.isOwnAccountDevice
+				isOwnAccountDevice: stored.isOwnAccountDevice,
+				isSaved: true
 			)
 		} else if let discovered = discoveredPeers.first(where: { $0.id == peerIdentifier }) {
 			storedTrustPeersById[peerIdentifier] = PeerBridgeModel(
@@ -208,7 +209,8 @@ private actor NativeCoreBridgeCoordinator {
 				isTrusted: isTrusted,
 				avatarEmoji: discovered.avatarEmoji,
 				deviceName: discovered.deviceName,
-				isOwnAccountDevice: discovered.isOwnAccountDevice
+				isOwnAccountDevice: discovered.isOwnAccountDevice,
+				isSaved: true
 			)
 		} else {
 			throw CoreBridgeError.peerNotFound(peerIdentifier)
@@ -225,7 +227,8 @@ private actor NativeCoreBridgeCoordinator {
 				isTrusted: false,
 				avatarEmoji: peer.avatarEmoji,
 				deviceName: peer.deviceName,
-				isOwnAccountDevice: peer.isOwnAccountDevice
+				isOwnAccountDevice: peer.isOwnAccountDevice,
+				isSaved: true
 			)
 		}
 
@@ -246,7 +249,8 @@ private actor NativeCoreBridgeCoordinator {
 			fingerprintHex: fingerprintHex,
 			isTrusted: isTrusted,
 			avatarEmoji: avatarEmoji,
-			deviceName: deviceName
+			deviceName: deviceName,
+			isSaved: true
 		)
 		broadcastCurrentPeers()
 	}
@@ -461,7 +465,8 @@ private actor NativeCoreBridgeCoordinator {
 				isTrusted: trustFlag,
 				avatarEmoji: peer.avatarEmoji,
 				deviceName: deviceName,
-				isOwnAccountDevice: peer.isOwnAccountDevice || (stored?.isOwnAccountDevice ?? false)
+				isOwnAccountDevice: peer.isOwnAccountDevice || (stored?.isOwnAccountDevice ?? false),
+				isSaved: stored != nil
 			)
 		}
 		return peersById

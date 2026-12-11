@@ -31,7 +31,9 @@ private enum PeerRadarMetrics {
 }
 
 private enum PeerRadarCopy {
-	static let loadingPeerLabel: String = "Loading..."
+	static var loadingPeerLabel: String {
+		AirShipLocalization.string("Loading...")
+	}
 }
 
 public func radarPeerDisplayLabel(for peer: PeerBridgeModel) -> String {
@@ -227,7 +229,7 @@ private struct OrbitalPeerNodeView: View {
 					)
 			}
 			.buttonStyle(.plain)
-			.accessibilityHint("Sends package to this user")
+			.accessibilityHint(AirShipLocalization.string("Sends package to this user"))
 		} else {
 			peerNodeLabel
 				.glassEffect(.regular, in: .rect(cornerRadius: PeerRadarMetrics.peerNodeCornerRadius))
@@ -286,11 +288,15 @@ private struct OrbitalPeerNodeView: View {
 		}
 
 		if peer.isOwnAccountDevice {
-			parts.append("my device")
+			parts.append(
+				AirShipLocalization.string("peerRadar.accessibility.myDevice", defaultValue: "my device")
+			)
 		}
 
 		if peer.isTrusted {
-			parts.append("trusted")
+			parts.append(
+				AirShipLocalization.string("peerRadar.accessibility.trusted", defaultValue: "trusted")
+			)
 		}
 
 		return parts.joined(separator: ", ")
