@@ -302,6 +302,25 @@ class SettingsViewModel(
         }
     }
 
+    fun sendPasswordResetEmail() {
+        val service = authService ?: return
+        val accountEmail = service.currentSession.currentAccount?.email
+            ?.takeIf { it.isNotBlank() }
+            ?: _uiState.value.profile.email
+        val validatedEmail = AuthValidation.validateAuthEmail(accountEmail)
+        if (validatedEmail is AuthResult.Failure) {
+            emitFeedback(validatedEmail.error.message)
+            return
+        }
+        val normalizedEmail = (validatedEmail as AuthResult.Success).value
+        viewModelScope.launch {
+            when (val result = service.sendPasswordReset(normalizedEmail)) {
+                is AuthResult.Success -> emitFeedback("Password reset email sent to $normalizedEmail")
+                is AuthResult.Failure -> emitFeedback(result.error.message)
+            }
+        }
+    }
+
     fun deleteCloudAccount(currentPassword: String) {
         val service = authService ?: return
         val activeUid = service.currentSession.currentAccount?.uid ?: return

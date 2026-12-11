@@ -249,6 +249,7 @@ fun SettingsScreen(
                         onRequestSignIn = onRequestSignIn,
                         onSignOut = viewModel::signOut,
                         onChangePassword = viewModel::changePassword,
+                        onSendPasswordResetEmail = viewModel::sendPasswordResetEmail,
                         onDeleteCloudAccount = viewModel::deleteCloudAccount
                     )
                     SettingsDestination.Permissions -> PermissionsSubScreen(

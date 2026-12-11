@@ -343,6 +343,7 @@ private fun AccountFieldCard(
 @Composable
 private fun ChangePasswordDialog(
     onConfirm: (currentPassword: String, newPassword: String, confirmPassword: String) -> Unit,
+    onSendResetEmail: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     var currentPassword by remember { mutableStateOf("") }
@@ -380,6 +381,22 @@ private fun ChangePasswordDialog(
                     imeAction = ImeAction.Done
                 )
                 PasswordRequirementsChecklist(status = requirements)
+                if (onSendResetEmail != null) {
+                    TextButton(
+                        onClick = {
+                            onDismiss()
+                            onSendResetEmail()
+                        },
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    ) {
+                        Text(
+                            text = "Forgot current password? Send reset email",
+                            color = AirShipColors.AccentCyan,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
             }
         },
         confirmButton = {
@@ -523,6 +540,7 @@ internal fun UserSettingsSubScreen(
     onRequestSignIn: () -> Unit = {},
     onSignOut: () -> Unit = {},
     onChangePassword: (String, String, String) -> Unit = { _, _, _ -> },
+    onSendPasswordResetEmail: () -> Unit = {},
     onDeleteCloudAccount: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -535,6 +553,7 @@ internal fun UserSettingsSubScreen(
     if (isChangePasswordVisible) {
         ChangePasswordDialog(
             onConfirm = onChangePassword,
+            onSendResetEmail = onSendPasswordResetEmail,
             onDismiss = { isChangePasswordVisible = false }
         )
     }

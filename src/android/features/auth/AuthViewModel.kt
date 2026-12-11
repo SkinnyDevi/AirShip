@@ -76,6 +76,12 @@ class AuthViewModel(
         _uiState.value = AuthFormUiState()
     }
 
+    fun makeForgotPasswordViewModel(): ForgotPasswordViewModel =
+        ForgotPasswordViewModel(
+            authService = authService,
+            initialEmail = _uiState.value.email
+        )
+
     fun submit() {
         val state = _uiState.value
         if (state.isSubmitting) return

@@ -128,6 +128,47 @@ class AuthAndDeviceRegistryTest {
     }
 
     @Test
+    fun testForgotPasswordViewModelValidatesEmailAndSendsResetLink() = runTest {
+        val authService = InMemoryAuthService()
+        authService.createAccount("cris@airship.app", "StrongPass1!", "Cris")
+        authService.signOut()
+
+        val authViewModel = AuthViewModel(authService = authService)
+        authViewModel.updateEmail("  Cris@AirShip.App ")
+        val forgotViewModel = authViewModel.makeForgotPasswordViewModel()
+        assertEquals("Cris@AirShip.App", forgotViewModel.uiState.value.email)
+        assertTrue(forgotViewModel.uiState.value.canSubmit)
+
+        forgotViewModel.updateEmail("invalid-email")
+        forgotViewModel.sendResetEmail()
+        assertFalse(forgotViewModel.uiState.value.didSendResetEmail)
+        assertNotNull(forgotViewModel.uiState.value.errorMessage)
+
+        forgotViewModel.updateEmail("cris@airship.app")
+        forgotViewModel.sendResetEmail()
+        assertTrue(forgotViewModel.uiState.value.didSendResetEmail)
+        assertNull(forgotViewModel.uiState.value.errorMessage)
+        assertNotNull(forgotViewModel.uiState.value.statusMessage)
+    }
+
+    @Test
+    fun testSettingsViewModelSendPasswordResetEmail() = runTest {
+        val authService = InMemoryAuthService()
+        val settingsViewModel = SettingsViewModel(
+            coreBridge = MockCoreBridge(),
+            userAccountStore = InMemoryUserAccountStore(),
+            authService = authService
+        )
+        authService.createAccount("cris@airship.app", "StrongPass1!", "Cris")
+
+        settingsViewModel.sendPasswordResetEmail()
+        assertEquals(
+            "Password reset email sent to cris@airship.app",
+            settingsViewModel.uiState.value.feedbackMessage
+        )
+    }
+
+    @Test
     fun testDeviceRegistryCoordinatorSyncUnregisterAndDelete() = runTest {
         val mockBridge = MockCoreBridge(
             localUserNameId = "USER_ANDROID_1",

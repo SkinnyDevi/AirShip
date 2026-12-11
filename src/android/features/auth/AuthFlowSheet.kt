@@ -186,9 +186,20 @@ fun AuthFlowSheet(
     val uiState by viewModel.uiState.collectAsState()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val autofillManager = LocalAutofillManager.current
+    var isForgotPasswordPresented by remember { mutableStateOf(false) }
+    var forgotPasswordViewModel by remember { mutableStateOf<ForgotPasswordViewModel?>(null) }
     val submitWithAutofillCommit: () -> Unit = {
         autofillManager?.commit()
         viewModel.submit()
+    }
+
+    if (isForgotPasswordPresented) {
+        forgotPasswordViewModel?.let { forgotViewModel ->
+            ForgotPasswordSheet(
+                viewModel = forgotViewModel,
+                onDismiss = { isForgotPasswordPresented = false }
+            )
+        }
     }
 
     ModalBottomSheet(
@@ -328,7 +339,10 @@ fun AuthFlowSheet(
             }
             if (uiState.mode == AuthMode.SignIn) {
                 TextButton(
-                    onClick = viewModel::sendPasswordReset,
+                    onClick = {
+                        forgotPasswordViewModel = viewModel.makeForgotPasswordViewModel()
+                        isForgotPasswordPresented = true
+                    },
                     enabled = !uiState.isSubmitting,
                     modifier = Modifier.align(Alignment.CenterHorizontally)
                 ) {
