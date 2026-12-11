@@ -18,11 +18,11 @@ func shouldUseCompactNearbyBadge(
 	if isAccessibilitySize {
 		return true
 	}
-	
+
 	guard containerWidth > 0 else {
 		return false
 	}
-	
+
 	return containerWidth < TrustListRowMetrics.compactNearbyContainerWidthThreshold
 }
 
@@ -127,7 +127,7 @@ public struct TrustListView: View {
 				AirShipLocalization.string("Search by name, device, or ID"),
 				text: $viewModel.searchQuery
 			)
-				.foregroundStyle(AirShipTheme.textPrimary)
+			.foregroundStyle(AirShipTheme.textPrimary)
 		}
 		.padding(10)
 		.glassEffect(.regular, in: .capsule)
@@ -154,13 +154,7 @@ public struct TrustListView: View {
 				AirShipLocalization.string("Remote USER_NAME_ID"),
 				text: $viewModel.newUserIdInput
 			)
-				.textFieldStyle(.roundedBorder)
-
-			TextField(
-				AirShipLocalization.string("Display Alias (optional)"),
-				text: $viewModel.newUserAliasInput
-			)
-				.textFieldStyle(.roundedBorder)
+			.textFieldStyle(.roundedBorder)
 
 			Button {
 				viewModel.requestAddUserConfirmation()

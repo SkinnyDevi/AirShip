@@ -630,7 +630,6 @@ final class AirShipViewModelTests: XCTestCase {
 
 		await trustViewModel.loadPeers()
 		trustViewModel.newUserIdInput = "USER_OFFLINE_TRUSTED"
-		trustViewModel.newUserAliasInput = "Offline Trusted Bob"
 		await trustViewModel.submitNewUser()
 
 		XCTAssertEqual(

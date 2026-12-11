@@ -281,7 +281,8 @@ final class TrustedContactsSyncCoordinatorTests: XCTestCase {
 		authProvider.updateSession(.signedOut)
 		try await waitUntil {
 			let peersB = try await deviceBBridge.listPeers()
-			return peersB.map(\.id) == ["USER_LAN_ONLY"] && peersB.allSatisfy { !$0.isSaved && !$0.isTrusted }
+			return peersB.map(\.id) == ["USER_LAN_ONLY"]
+				&& peersB.allSatisfy { !$0.isSaved && !$0.isTrusted }
 		}
 
 		authProvider.updateSession(.signedIn(account))
@@ -391,7 +392,8 @@ final class TrustedContactsSyncCoordinatorTests: XCTestCase {
 			return peers.first(where: { $0.id == "USER_PEER_1" })?.isTrusted == true
 		}
 		let finalPeers = try await bridge.listPeers()
-		XCTAssertFalse(finalPeers.contains { $0.id.caseInsensitiveCompare("USER_SELF_1") == .orderedSame })
+		XCTAssertFalse(
+			finalPeers.contains { $0.id.caseInsensitiveCompare("USER_SELF_1") == .orderedSame })
 		XCTAssertEqual(
 			finalPeers.first(where: { $0.id == "USER_PEER_1" })?.fingerprintHex,
 			realBonjourFingerprint
@@ -519,7 +521,6 @@ final class TrustListCloudSyncIntegrationTests: XCTestCase {
 		}
 
 		trustListA.newUserIdInput = "USER_DIR_BOB"
-		trustListA.newUserAliasInput = ""
 		await trustListA.submitNewUser()
 
 		let storedRecords = sharedContactsStore.currentContacts(uid: "uid-alice")
@@ -693,7 +694,6 @@ final class TrustListCloudSyncIntegrationTests: XCTestCase {
 			trustedContactsCoordinator: contactsCoordinator
 		)
 		trustList.newUserIdInput = "USER_TRUSTED_CLOUD"
-		trustList.newUserAliasInput = "Trusted Cloud"
 		await trustList.submitNewUser()
 		XCTAssertEqual(contactsStore.currentContacts(uid: "uid-cris").count, 1)
 

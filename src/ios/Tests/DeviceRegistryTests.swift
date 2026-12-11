@@ -226,7 +226,6 @@ final class DeviceRegistryTests: XCTestCase {
 			peerDirectoryLookup: registry
 		)
 		viewModel.newUserIdInput = "USER_DIR_BOB"
-		viewModel.newUserAliasInput = ""
 		await viewModel.submitNewUser()
 
 		let addedPeer = try XCTUnwrap(viewModel.peers.first { $0.id == "USER_DIR_BOB" })

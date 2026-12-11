@@ -66,7 +66,6 @@ public final class TrustListViewModel: ObservableObject {
 	@Published public var searchQuery: String = ""
 	@Published public var isAddDrawerExpanded: Bool = false
 	@Published public var newUserIdInput: String = ""
-	@Published public var newUserAliasInput: String = ""
 	@Published public var pendingConfirmation: TrustListConfirmationAction?
 	@Published public var errorMessage: String?
 
@@ -185,9 +184,7 @@ public final class TrustListViewModel: ObservableObject {
 		let trimmedId = newUserIdInput.trimmingCharacters(in: .whitespacesAndNewlines)
 		guard !trimmedId.isEmpty, !rejectIfLocalDevice(trimmedId) else { return }
 
-		let trimmedAlias = newUserAliasInput.trimmingCharacters(in: .whitespacesAndNewlines)
-		let resolvedAlias = trimmedAlias.isEmpty ? trimmedId : trimmedAlias
-		pendingConfirmation = .addUser(identifier: trimmedId, alias: resolvedAlias)
+		pendingConfirmation = .addUser(identifier: trimmedId)
 	}
 
 	public func requestToggleTrustConfirmation(for peer: PeerBridgeModel) {
@@ -232,11 +229,8 @@ public final class TrustListViewModel: ObservableObject {
 		let trimmedId = newUserIdInput.trimmingCharacters(in: .whitespacesAndNewlines)
 		guard !trimmedId.isEmpty, !rejectIfLocalDevice(trimmedId) else { return }
 
-		let trimmedAlias = newUserAliasInput.trimmingCharacters(in: .whitespacesAndNewlines)
-		let resolvedAlias = trimmedAlias.isEmpty ? trimmedId : trimmedAlias
-
 		do {
-			let contactRecord = try await addTrustedPeer(identifier: trimmedId, alias: resolvedAlias)
+			let contactRecord = try await addTrustedPeer(identifier: trimmedId)
 			clearAddDrawerInputs()
 			try await trustedContactsCoordinator?.syncUpsertContact(contactRecord)
 		} catch {
@@ -276,29 +270,29 @@ public final class TrustListViewModel: ObservableObject {
 		return true
 	}
 
-	private func addTrustedPeer(identifier: String, alias: String) async throws
+	private func addTrustedPeer(identifier: String) async throws
 		-> TrustedContactRecord
 	{
 		if let directoryEntry = try? await peerDirectoryLookup?.lookupPeer(userNameId: identifier) {
-			return try await addDirectoryPeer(identifier: identifier, alias: alias, entry: directoryEntry)
+			return try await addDirectoryPeer(identifier: identifier, entry: directoryEntry)
 		}
 
 		if let existingPeer = peers.first(where: { $0.id == identifier }) {
 			return try await addExistingPeer(
-				identifier: identifier, alias: alias, existingPeer: existingPeer)
+				identifier: identifier, existingPeer: existingPeer)
 		}
 
 		let placeholderFingerprint = String(repeating: "0", count: 64)
 		try await coreBridge.addPeer(
 			identifier: identifier,
-			alias: alias,
+			alias: identifier,
 			fingerprintHex: placeholderFingerprint,
 			isTrusted: true
 		)
 
 		return TrustedContactRecord(
 			peerIdentifier: identifier,
-			displayAlias: alias,
+			displayAlias: identifier,
 			fingerprintHex: placeholderFingerprint,
 			isTrusted: true
 		)
@@ -306,14 +300,12 @@ public final class TrustListViewModel: ObservableObject {
 
 	private func addDirectoryPeer(
 		identifier: String,
-		alias: String,
 		entry: PeerDirectoryEntry
 	) async throws -> TrustedContactRecord {
-		let resolvedAlias = alias == identifier ? entry.displayAlias : alias
 		let defaultEmoji = TransferProtocolConstants.defaultAvatarEmoji
 		try await coreBridge.addPeer(
 			identifier: identifier,
-			alias: resolvedAlias,
+			alias: entry.displayAlias,
 			fingerprintHex: entry.fingerprintHex,
 			isTrusted: true,
 			avatarEmoji: defaultEmoji,
@@ -322,7 +314,7 @@ public final class TrustListViewModel: ObservableObject {
 
 		return TrustedContactRecord(
 			peerIdentifier: identifier,
-			displayAlias: resolvedAlias,
+			displayAlias: entry.displayAlias,
 			deviceName: entry.deviceName,
 			avatarEmoji: defaultEmoji,
 			fingerprintHex: entry.fingerprintHex,
@@ -333,13 +325,11 @@ public final class TrustListViewModel: ObservableObject {
 
 	private func addExistingPeer(
 		identifier: String,
-		alias: String,
 		existingPeer: PeerBridgeModel
 	) async throws -> TrustedContactRecord {
-		let resolvedAlias = alias == identifier ? existingPeer.displayAlias : alias
 		try await coreBridge.addPeer(
 			identifier: identifier,
-			alias: resolvedAlias,
+			alias: existingPeer.displayAlias,
 			fingerprintHex: existingPeer.fingerprintHex,
 			isTrusted: true,
 			avatarEmoji: existingPeer.avatarEmoji,
@@ -348,7 +338,7 @@ public final class TrustListViewModel: ObservableObject {
 
 		return TrustedContactRecord(
 			peerIdentifier: identifier,
-			displayAlias: resolvedAlias,
+			displayAlias: existingPeer.displayAlias,
 			deviceName: existingPeer.deviceName,
 			avatarEmoji: existingPeer.avatarEmoji,
 			fingerprintHex: existingPeer.fingerprintHex,
@@ -358,7 +348,6 @@ public final class TrustListViewModel: ObservableObject {
 
 	private func clearAddDrawerInputs() {
 		newUserIdInput = ""
-		newUserAliasInput = ""
 		isAddDrawerExpanded = false
 	}
 

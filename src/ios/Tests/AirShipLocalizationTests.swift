@@ -302,10 +302,10 @@ final class AirShipLocalizationTests: XCTestCase {
 		)
 		XCTAssertEqual(
 			AirShipLocalization.string(
-				"Add \("Alice") (\("alice-123")) to your trust list?",
+				"Add \("alice-123") to your trust list?",
 				locale: spanishLocale
 			),
-			"¿Añadir a Alice (alice-123) a tu Lista de confianza?"
+			"¿Añadir a alice-123 a tu Lista de confianza?"
 		)
 		XCTAssertEqual(
 			AirShipLocalization.string(

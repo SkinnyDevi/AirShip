@@ -69,19 +69,19 @@
         }
       }
     },
-    "Add %@ (%@) to your trust list?" : {
+    "Add %@ to your trust list?" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add %@ (%@) to your trust list?"
+            "value" : "Add %@ to your trust list?"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "¿Añadir a %@ (%@) a tu Lista de confianza?"
+            "value" : "¿Añadir a %@ a tu Lista de confianza?"
           }
         }
       }
@@ -1034,23 +1034,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Descartar"
-          }
-        }
-      }
-    },
-    "Display Alias (optional)" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Display Alias (optional)"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alias visible (opcional)"
           }
         }
       }

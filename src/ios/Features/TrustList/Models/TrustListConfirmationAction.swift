@@ -1,7 +1,7 @@
 import Foundation
 
 public enum TrustListConfirmationAction: Equatable, Sendable {
-	case addUser(identifier: String, alias: String)
+	case addUser(identifier: String)
 	case toggleTrust(PeerBridgeModel)
 
 	public var title: String {
@@ -17,8 +17,8 @@ public enum TrustListConfirmationAction: Equatable, Sendable {
 
 	public var message: String {
 		switch self {
-		case .addUser(let identifier, let alias):
-			return AirShipLocalization.string("Add \(alias) (\(identifier)) to your trust list?")
+		case .addUser(let identifier):
+			return AirShipLocalization.string("Add \(identifier) to your trust list?")
 		case .toggleTrust(let peer):
 			if peer.isTrusted {
 				return AirShipLocalization.string(
