@@ -3648,6 +3648,23 @@
         }
       }
     },
+    "Unable to open the Files app." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unable to open the Files app."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo abrir la app Archivos."
+          }
+        }
+      }
+    },
     "Unable to remove registered device: %@" : {
       "extractionState" : "manual",
       "localizations" : {

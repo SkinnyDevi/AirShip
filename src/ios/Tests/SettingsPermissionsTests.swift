@@ -69,6 +69,7 @@ private final class SpySystemSettingsOpener: SystemSettingsOpening, @unchecked S
 	private let lock = NSLock()
 	private var shouldSucceed: Bool
 	private var openCallCount = 0
+	private var openFilesFolderCallCount = 0
 
 	init(shouldSucceed: Bool = true) {
 		self.shouldSucceed = shouldSucceed
@@ -80,6 +81,18 @@ private final class SpySystemSettingsOpener: SystemSettingsOpening, @unchecked S
 			openCallCount += 1
 			return shouldSucceed
 		}
+	}
+
+	@MainActor
+	func openFilesFolder(at directoryURL: URL) -> Bool {
+		lock.withLock {
+			openFilesFolderCallCount += 1
+			return shouldSucceed
+		}
+	}
+
+	func recordedOpenFilesFolderCallCount() -> Int {
+		lock.withLock { openFilesFolderCallCount }
 	}
 
 	func setShouldSucceed(_ value: Bool) {
@@ -247,7 +260,7 @@ final class AppPermissionModelTests: XCTestCase {
 	func testResolvedPermissionActionRules() {
 		for status in [AppPermissionStatus.authorized, .notDetermined, .denied, .restricted, .unavailable] {
 			XCTAssertEqual(resolvedPermissionAction(for: .localNetworkDiscovery, status: status), .openDetailView)
-			XCTAssertEqual(resolvedPermissionAction(for: .files, status: status), .openSystemSettings)
+			XCTAssertEqual(resolvedPermissionAction(for: .files, status: status), .openFilesFolder)
 			XCTAssertEqual(resolvedPermissionAction(for: .language, status: status), .openSystemSettings)
 		}
 
@@ -370,7 +383,8 @@ final class PermissionsViewModelTests: XCTestCase {
 		)
 		context.settingsOpener.setShouldSucceed(false)
 		await context.viewModel.handlePrimaryAction(for: filesItem)
-		XCTAssertEqual(context.settingsOpener.recordedOpenCallCount(), 2)
+		XCTAssertEqual(context.settingsOpener.recordedOpenCallCount(), 1)
+		XCTAssertEqual(context.settingsOpener.recordedOpenFilesFolderCallCount(), 1)
 		XCTAssertNotNil(context.viewModel.errorMessage)
 	}
 

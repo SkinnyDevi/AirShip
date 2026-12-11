@@ -36,6 +36,7 @@ public final class PermissionsViewModel: ObservableObject {
 	@Published public private(set) var errorMessage: String?
 
 	public let downloadDestinationPath: String
+	private let downloadsDirectoryURL: URL
 
 	private let inspector: any PermissionStatusInspecting
 	private let settingsOpener: any SystemSettingsOpening
@@ -44,11 +45,13 @@ public final class PermissionsViewModel: ObservableObject {
 	public init(
 		inspector: any PermissionStatusInspecting,
 		settingsOpener: any SystemSettingsOpening,
-		downloadDestinationPath: String = "Files / AirShip / Received"
+		downloadDestinationPath: String = "Files / AirShip / Received",
+		downloadsDirectoryURL: URL = defaultReceivedDownloadsDirectoryURL()
 	) {
 		self.inspector = inspector
 		self.settingsOpener = settingsOpener
 		self.downloadDestinationPath = downloadDestinationPath
+		self.downloadsDirectoryURL = downloadsDirectoryURL
 	}
 
 	public func refreshPermissions() async {
@@ -69,6 +72,8 @@ public final class PermissionsViewModel: ObservableObject {
 			await requestPermissionAccess(for: item.kind)
 		case .openSystemSettings:
 			openSystemSettings()
+		case .openFilesFolder:
+			openFilesFolder()
 		case .openDetailView, .none:
 			return
 		}
@@ -143,6 +148,15 @@ public final class PermissionsViewModel: ObservableObject {
 			errorMessage = nil
 		} else {
 			errorMessage = AirShipLocalization.string("Unable to open system Settings.")
+		}
+	}
+
+	private func openFilesFolder() {
+		let didOpen = settingsOpener.openFilesFolder(at: downloadsDirectoryURL)
+		if didOpen {
+			errorMessage = nil
+		} else {
+			errorMessage = AirShipLocalization.string("Unable to open the Files app.")
 		}
 	}
 

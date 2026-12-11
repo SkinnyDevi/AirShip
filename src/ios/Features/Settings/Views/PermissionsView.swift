@@ -19,6 +19,8 @@ private func permissionActionTitle(for action: AppPermissionAction) -> String {
 		return AirShipLocalization.string("Allow")
 	case .openSystemSettings:
 		return AirShipLocalization.string("Settings")
+	case .openFilesFolder:
+		return AirShipLocalization.string("Files")
 	case .openDetailView, .none:
 		return ""
 	}
@@ -153,7 +155,7 @@ public struct PermissionsView: View {
 			Image(systemName: "chevron.right")
 				.font(.subheadline.weight(.semibold))
 				.foregroundStyle(AirShipTheme.textSecondary)
-		case .requestAccess, .openSystemSettings:
+		case .requestAccess, .openSystemSettings, .openFilesFolder:
 			actionButton(for: item)
 		case .none:
 			EmptyView()

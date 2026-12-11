@@ -74,6 +74,7 @@ public enum AppPermissionStatus: Equatable, Sendable {
 public enum AppPermissionAction: Equatable, Sendable {
 	case requestAccess
 	case openSystemSettings
+	case openFilesFolder
 	case openDetailView
 	case none
 }
@@ -101,7 +102,11 @@ public func resolvedPermissionAction(
 		return .openDetailView
 	}
 
-	if kind == .files || kind == .language {
+	if kind == .files {
+		return .openFilesFolder
+	}
+
+	if kind == .language {
 		return .openSystemSettings
 	}
 
