@@ -1,5 +1,8 @@
 package com.airship.features.auth
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalAutofillManager
 import androidx.compose.ui.semantics.contentType
@@ -271,19 +275,46 @@ fun AuthFlowSheet(
             uiState.infoMessage?.let { info ->
                 Text(text = info, color = AirShipColors.StatusGreen, fontSize = 13.sp)
             }
+            val submitButtonContainerColor by animateColorAsState(
+                targetValue = if (uiState.canSubmit) {
+                    AirShipColors.AccentCyan
+                } else {
+                    AirShipColors.SecondaryCardBackground
+                },
+                animationSpec = tween(durationMillis = 200),
+                label = "authSubmitContainerColor"
+            )
+            val submitButtonContentColor by animateColorAsState(
+                targetValue = if (uiState.canSubmit) {
+                    AirShipColors.OnAccentForeground
+                } else {
+                    AirShipColors.TextSecondary
+                },
+                animationSpec = tween(durationMillis = 200),
+                label = "authSubmitContentColor"
+            )
+            val submitButtonAlpha by animateFloatAsState(
+                targetValue = if (uiState.canSubmit) 1f else 0.6f,
+                animationSpec = tween(durationMillis = 200),
+                label = "authSubmitAlpha"
+            )
             Button(
                 onClick = submitWithAutofillCommit,
-                enabled = !uiState.isSubmitting,
+                enabled = uiState.canSubmit,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = AirShipColors.AccentCyan,
-                    contentColor = AirShipColors.OnAccentForeground
+                    containerColor = submitButtonContainerColor,
+                    contentColor = submitButtonContentColor,
+                    disabledContainerColor = submitButtonContainerColor,
+                    disabledContentColor = submitButtonContentColor
                 ),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(submitButtonAlpha)
             ) {
                 if (uiState.isSubmitting) {
                     CircularProgressIndicator(
-                        color = AirShipColors.OnAccentForeground,
+                        color = submitButtonContentColor,
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(18.dp)
                     )

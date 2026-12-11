@@ -20,6 +20,28 @@ data class AuthFormUiState(
 ) {
     val passwordRequirements: PasswordRequirementStatus
         get() = AuthValidation.evaluatePasswordRequirements(password)
+
+    val doPasswordsMatch: Boolean
+        get() = confirmPassword.isNotEmpty() && password == confirmPassword
+
+    val canSubmit: Boolean
+        get() {
+            val hasEmail = email.trim().isNotEmpty()
+            val hasPassword = password.isNotEmpty()
+            if (!hasEmail || !hasPassword || isSubmitting) return false
+            if (mode != AuthMode.CreateAccount) return true
+            return canSubmitCreateAccount
+        }
+
+    private val canSubmitCreateAccount: Boolean
+        get() {
+            val hasValidUsername = AuthValidation.validateAuthUsername(username) is AuthResult.Success
+            val hasValidEmail = AuthValidation.validateAuthEmail(email) is AuthResult.Success
+            return hasValidUsername &&
+                hasValidEmail &&
+                passwordRequirements.satisfiesAll &&
+                doPasswordsMatch
+        }
 }
 
 class AuthViewModel(

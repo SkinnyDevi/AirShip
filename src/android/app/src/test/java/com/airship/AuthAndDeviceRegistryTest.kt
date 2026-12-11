@@ -100,6 +100,34 @@ class AuthAndDeviceRegistryTest {
     }
 
     @Test
+    fun testCreateAccountCanSubmitRequiresAllValidationRulesAndMatchingPasswords() {
+        val viewModel = AuthViewModel(authService = InMemoryAuthService())
+        viewModel.selectMode(AuthMode.CreateAccount)
+
+        viewModel.updateUsername("A")
+        viewModel.updateEmail("bob@example.com")
+        viewModel.updatePassword("Secret123!")
+        viewModel.updateConfirmPassword("Secret123!")
+        assertFalse(viewModel.uiState.value.canSubmit)
+
+        viewModel.updateUsername("Bob")
+        viewModel.updateEmail("invalid-email")
+        assertFalse(viewModel.uiState.value.canSubmit)
+
+        viewModel.updateEmail("bob@example.com")
+        viewModel.updatePassword("secret123!")
+        viewModel.updateConfirmPassword("secret123!")
+        assertFalse(viewModel.uiState.value.canSubmit)
+
+        viewModel.updatePassword("Secret123!")
+        viewModel.updateConfirmPassword("Different123!")
+        assertFalse(viewModel.uiState.value.canSubmit)
+
+        viewModel.updateConfirmPassword("Secret123!")
+        assertTrue(viewModel.uiState.value.canSubmit)
+    }
+
+    @Test
     fun testDeviceRegistryCoordinatorSyncUnregisterAndDelete() = runTest {
         val mockBridge = MockCoreBridge(
             localUserNameId = "USER_ANDROID_1",
