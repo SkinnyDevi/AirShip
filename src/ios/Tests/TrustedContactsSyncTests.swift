@@ -398,3 +398,320 @@ final class TrustedContactsSyncCoordinatorTests: XCTestCase {
 		)
 	}
 }
+
+@MainActor
+final class TrustListCloudSyncIntegrationTests: XCTestCase {
+	private func makeIsolatedAccountStore(
+		defaultUsernameProvider: @escaping @Sendable () -> String
+	) -> LocalUserAccountStore {
+		let suiteName = "airship.trusted.contacts.test.\(UUID().uuidString)"
+		addTeardownBlock {
+			UserDefaults.standard.removePersistentDomain(forName: suiteName)
+		}
+		return LocalUserAccountStore(
+			suiteName: suiteName,
+			defaultUsernameProvider: defaultUsernameProvider
+		)
+	}
+
+	private func waitUntil(
+		timeout: Duration = .milliseconds(500),
+		condition: () async throws -> Bool
+	) async throws {
+		let deadline = ContinuousClock.now + timeout
+		while ContinuousClock.now < deadline {
+			if try await condition() {
+				return
+			}
+			try await Task.sleep(for: .milliseconds(10))
+		}
+		XCTFail("Timed out waiting for condition")
+	}
+
+	func testTrustListRejectsAddingOwnDeviceAndExcludesLocalDeviceFromFilteredPeers() async throws {
+		let selfPeer = PeerBridgeModel(
+			id: "USER_SELF_9",
+			displayAlias: "My Phone",
+			fingerprintHex: String(repeating: "1", count: 64),
+			isTrusted: true
+		)
+		let remotePeer = PeerBridgeModel(
+			id: "USER_REMOTE_1",
+			displayAlias: "Remote Peer",
+			fingerprintHex: String(repeating: "2", count: 64),
+			isTrusted: false
+		)
+		let bridge = MockCoreBridge(
+			localUserNameId: "USER_SELF_9",
+			initialPeers: [selfPeer, remotePeer]
+		)
+		let account = AuthenticatedAccount(uid: "uid-1", email: "user@airship.app")
+		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedIn(account))
+		let viewModel = TrustListViewModel(coreBridge: bridge, authSessionProvider: authProvider)
+
+		await viewModel.loadPeers()
+		XCTAssertEqual(viewModel.filteredPeers.map(\.id), ["USER_REMOTE_1"])
+
+		viewModel.newUserIdInput = "user_self_9"
+		viewModel.requestAddUserConfirmation()
+		XCTAssertNil(viewModel.pendingConfirmation)
+		XCTAssertEqual(viewModel.errorMessage, "You cannot add your own device to the trust list.")
+
+		viewModel.dismissError()
+		await viewModel.submitNewUser()
+		XCTAssertEqual(viewModel.errorMessage, "You cannot add your own device to the trust list.")
+	}
+
+	func testTrustListManualAddSyncsPeerDirectoryMetadataToSecondDevice() async throws {
+		let sharedContactsStore = InMemoryTrustedContactsStore()
+		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedOut)
+		let directory = InMemoryDeviceRegistry(authSessionProvider: authProvider)
+
+		let remoteAccount = AuthenticatedAccount(uid: "uid-bob", email: "bob@airship.app")
+		authProvider.updateSession(.signedIn(remoteAccount))
+		try await directory.registerOrUpdateCurrentDevice(
+			RegisteredDeviceRecord(
+				userNameId: "USER_DIR_BOB",
+				deviceName: "Bob's iPhone 17 Pro",
+				displayAlias: "Bob Cloud",
+				fingerprintHex: String(repeating: "f", count: 64),
+				publicKeyBase64: "pk_bob",
+				ownerUid: "uid-bob"
+			)
+		)
+
+		let aliceAccount = AuthenticatedAccount(uid: "uid-alice", email: "alice@airship.app")
+		authProvider.updateSession(.signedIn(aliceAccount))
+
+		let bridgeA = MockCoreBridge(localUserNameId: "USER_ALICE_A")
+		let bridgeB = MockCoreBridge(localUserNameId: "USER_ALICE_B")
+		let coordinatorA = TrustedContactsSyncCoordinator(
+			coreBridge: bridgeA,
+			authSessionProvider: authProvider,
+			trustedContactsStore: sharedContactsStore
+		)
+		let coordinatorB = TrustedContactsSyncCoordinator(
+			coreBridge: bridgeB,
+			authSessionProvider: authProvider,
+			trustedContactsStore: sharedContactsStore
+		)
+
+		let observerA = Task { await coordinatorA.startObservingAuthSession() }
+		let observerB = Task { await coordinatorB.startObservingAuthSession() }
+		defer {
+			observerA.cancel()
+			observerB.cancel()
+		}
+
+		let trustListA = TrustListViewModel(
+			coreBridge: bridgeA,
+			authSessionProvider: authProvider,
+			peerDirectoryLookup: directory,
+			trustedContactsCoordinator: coordinatorA
+		)
+		let trustListB = TrustListViewModel(
+			coreBridge: bridgeB,
+			authSessionProvider: authProvider,
+			trustedContactsCoordinator: coordinatorB
+		)
+		await coordinatorB.setOnContactsReconciled {
+			await trustListB.loadPeers()
+		}
+
+		trustListA.newUserIdInput = "USER_DIR_BOB"
+		trustListA.newUserAliasInput = ""
+		await trustListA.submitNewUser()
+
+		let storedRecords = sharedContactsStore.currentContacts(uid: "uid-alice")
+		XCTAssertEqual(storedRecords.count, 1)
+		XCTAssertEqual(storedRecords.first?.linkedUid, "uid-bob")
+		XCTAssertEqual(storedRecords.first?.displayAlias, "Bob Cloud")
+		XCTAssertEqual(storedRecords.first?.deviceName, "Bob's iPhone 17 Pro")
+		XCTAssertEqual(storedRecords.first?.fingerprintHex, String(repeating: "f", count: 64))
+
+		try await waitUntil {
+			trustListB.peers.contains { $0.id == "USER_DIR_BOB" && $0.isTrusted }
+		}
+		let syncedOnB = try XCTUnwrap(trustListB.peers.first { $0.id == "USER_DIR_BOB" })
+		XCTAssertEqual(syncedOnB.displayAlias, "Bob Cloud")
+		XCTAssertEqual(syncedOnB.deviceName, "Bob's iPhone 17 Pro")
+	}
+
+	func testToggleTrustSyncsUpsertDeleteAndSurfacesCloudSyncErrors() async throws {
+		let nearbyPeer = PeerBridgeModel(
+			id: "USER_NEARBY_2",
+			displayAlias: "Carol",
+			fingerprintHex: String(repeating: "c", count: 64),
+			isTrusted: false
+		)
+		let bridge = MockCoreBridge(localUserNameId: "USER_LOCAL_1", initialPeers: [nearbyPeer])
+		let account = AuthenticatedAccount(uid: "uid-alice", email: "alice@airship.app")
+		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedIn(account))
+		let store = InMemoryTrustedContactsStore()
+		let coordinator = TrustedContactsSyncCoordinator(
+			coreBridge: bridge,
+			authSessionProvider: authProvider,
+			trustedContactsStore: store
+		)
+		let viewModel = TrustListViewModel(
+			coreBridge: bridge,
+			authSessionProvider: authProvider,
+			trustedContactsCoordinator: coordinator
+		)
+
+		await viewModel.loadPeers()
+		await viewModel.toggleTrust(for: nearbyPeer)
+		XCTAssertEqual(store.currentContacts(uid: "uid-alice").map(\.peerIdentifier), ["USER_NEARBY_2"])
+		XCTAssertEqual(viewModel.peers.first?.isTrusted, true)
+
+		let trustedPeer = try XCTUnwrap(viewModel.peers.first)
+		await viewModel.toggleTrust(for: trustedPeer)
+		XCTAssertTrue(store.currentContacts(uid: "uid-alice").isEmpty)
+		XCTAssertEqual(viewModel.peers.first?.isTrusted, false)
+
+		store.setSimulatedError(TrustedContactsError.syncFailed("quota exceeded"))
+		await viewModel.toggleTrust(for: nearbyPeer)
+		XCTAssertEqual(
+			viewModel.errorMessage,
+			TrustedContactsError.syncFailed("quota exceeded").errorDescription
+		)
+		XCTAssertEqual(viewModel.peers.first?.isTrusted, true)
+	}
+
+	func testTrustListTagsOwnAccountDevicesAndRefreshesDiscovery() async throws {
+		let ownOtherDevice = PeerBridgeModel(
+			id: "USER_IPAD_OWN",
+			displayAlias: "Alice iPad",
+			fingerprintHex: String(repeating: "4", count: 64),
+			isTrusted: false
+		)
+		let friendDevice = PeerBridgeModel(
+			id: "USER_FRIEND_2",
+			displayAlias: "Bob",
+			fingerprintHex: String(repeating: "5", count: 64),
+			isTrusted: false
+		)
+		let bridge = MockCoreBridge(
+			localUserNameId: "USER_IPHONE_OWN",
+			initialPeers: [ownOtherDevice, friendDevice]
+		)
+		let account = AuthenticatedAccount(uid: "uid-alice", email: "alice@airship.app")
+		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedIn(account))
+		let registry = InMemoryDeviceRegistry(authSessionProvider: authProvider)
+		try await registry.registerOrUpdateCurrentDevice(
+			RegisteredDeviceRecord(
+				userNameId: "USER_IPAD_OWN",
+				deviceName: "iPad Pro",
+				displayAlias: "Alice iPad",
+				fingerprintHex: String(repeating: "4", count: 64),
+				publicKeyBase64: "pk_ipad",
+				ownerUid: "uid-alice"
+			)
+		)
+
+		let deviceCoordinator = AccountDeviceRegistryCoordinator(
+			coreBridge: bridge,
+			authSessionProvider: authProvider,
+			deviceRegistry: registry
+		)
+		let viewModel = TrustListViewModel(
+			coreBridge: bridge,
+			authSessionProvider: authProvider,
+			ownAccountDeviceProvider: deviceCoordinator
+		)
+
+		let deviceObserver = Task { await deviceCoordinator.startObservingAuthSession() }
+		let ownIdObserver = Task { await viewModel.startObservingOwnAccountDevices() }
+		defer {
+			deviceObserver.cancel()
+			ownIdObserver.cancel()
+		}
+
+		await viewModel.refreshPeers()
+		try await waitUntil {
+			viewModel.peers.first(where: { $0.id == "USER_IPAD_OWN" })?.isOwnAccountDevice == true
+		}
+		XCTAssertEqual(
+			viewModel.peers.first(where: { $0.id == "USER_FRIEND_2" })?.isOwnAccountDevice,
+			false
+		)
+		XCTAssertEqual(bridge.recordedRefreshDiscoveryCallCount(), 1)
+	}
+
+	func testSettingsSignOutAndDeleteAccountCleanupRevokesAndDeletesCloudContacts() async throws {
+		let account = AuthenticatedAccount(
+			uid: "uid-cris",
+			email: "cris@airship.app",
+			displayName: "Cris"
+		)
+		let authService = InMemoryAuthService(
+			seededAccounts: [
+				SeededAuthAccount(
+					email: "cris@airship.app",
+					password: "Password1!",
+					account: account
+				)
+			],
+			initialSession: .signedIn(account)
+		)
+		let bridge = MockCoreBridge(localUserNameId: "USER_IOS_MAIN")
+		let registry = InMemoryDeviceRegistry(authSessionProvider: authService)
+		let contactsStore = InMemoryTrustedContactsStore()
+		let deviceCoordinator = AccountDeviceRegistryCoordinator(
+			coreBridge: bridge,
+			authSessionProvider: authService,
+			deviceRegistry: registry
+		)
+		let contactsCoordinator = TrustedContactsSyncCoordinator(
+			coreBridge: bridge,
+			authSessionProvider: authService,
+			trustedContactsStore: contactsStore
+		)
+		let contactsObserver = Task { await contactsCoordinator.startObservingAuthSession() }
+		defer { contactsObserver.cancel() }
+
+		let accountStore = makeIsolatedAccountStore { bridge.getLocalDisplayAlias() }
+		let settings = UserSettingsViewModel(
+			accountStore: accountStore,
+			identitySynchronizer: CoreBridgeIdentitySynchronizer(coreBridge: bridge),
+			authSessionProvider: authService,
+			authService: authService,
+			trustRevoker: CoreBridgeTrustRevoker(coreBridge: bridge),
+			onBeforeSignOut: {
+				await deviceCoordinator.unregisterCurrentDeviceAndClear()
+				await contactsCoordinator.revokeLocalSavedPeers()
+			},
+			onBeforeAccountDeletion: {
+				try await contactsCoordinator.deleteAllContactsForAccount()
+				try await deviceCoordinator.deleteAllAccountDevicesAndClear()
+			}
+		)
+
+		let trustList = TrustListViewModel(
+			coreBridge: bridge,
+			authSessionProvider: authService,
+			trustedContactsCoordinator: contactsCoordinator
+		)
+		trustList.newUserIdInput = "USER_TRUSTED_CLOUD"
+		trustList.newUserAliasInput = "Trusted Cloud"
+		await trustList.submitNewUser()
+		XCTAssertEqual(contactsStore.currentContacts(uid: "uid-cris").count, 1)
+
+		await settings.signOut()
+		let peersAfterSignOut = try await bridge.listPeers()
+		XCTAssertTrue(peersAfterSignOut.isEmpty)
+		XCTAssertEqual(contactsStore.currentContacts(uid: "uid-cris").count, 1)
+
+		_ = try await authService.signIn(email: "cris@airship.app", password: "Password1!")
+		try await waitUntil {
+			let peers = try await bridge.listPeers()
+			return peers.map(\.id) == ["USER_TRUSTED_CLOUD"]
+		}
+
+		await settings.deleteAccount(reauthenticationPassword: "Password1!")
+		XCTAssertTrue(settings.didDeleteAccount)
+		XCTAssertTrue(contactsStore.currentContacts(uid: "uid-cris").isEmpty)
+		let peersAfterDelete = try await bridge.listPeers()
+		XCTAssertTrue(peersAfterDelete.isEmpty)
+	}
+}

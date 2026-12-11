@@ -51,6 +51,9 @@ public struct TrustListView: View {
 		.task {
 			await viewModel.startObservingDiscoveredPeers()
 		}
+		.task {
+			await viewModel.startObservingOwnAccountDevices()
+		}
 		.onAppear {
 			Task { await viewModel.loadPeers() }
 		}
@@ -67,10 +70,19 @@ public struct TrustListView: View {
 
 	@ViewBuilder
 	private var contentForAuthState: some View {
-		if viewModel.isAuthenticated {
-			authenticatedTrustListContent
-		} else {
-			TrustListSignInGateView(onRequestSignIn: onRequestSignIn)
+		Group {
+			if viewModel.isAuthenticated {
+				authenticatedTrustListContent
+			} else {
+				TrustListSignInGateView(onRequestSignIn: onRequestSignIn)
+			}
+		}
+		.alert("Trust List", isPresented: errorAlertBinding) {
+			Button("OK", role: .cancel) {
+				viewModel.dismissError()
+			}
+		} message: {
+			Text(viewModel.errorMessage ?? "")
 		}
 	}
 
@@ -162,6 +174,9 @@ public struct TrustListView: View {
 		List(viewModel.filteredPeers, rowContent: PeerRow)
 			.listStyle(.plain)
 			.scrollContentBackground(.hidden)
+			.refreshable {
+				await viewModel.refreshPeers()
+			}
 			.glassEffect(.regular, in: .rect(cornerRadius: AirShipTheme.cardCornerRadius))
 			.onGeometryChange(for: CGFloat.self) { proxy in
 				proxy.size.width
@@ -254,6 +269,17 @@ public struct TrustListView: View {
 			set: { isPresented in
 				if !isPresented {
 					viewModel.cancelPendingConfirmation()
+				}
+			}
+		)
+	}
+
+	private var errorAlertBinding: Binding<Bool> {
+		Binding(
+			get: { viewModel.errorMessage != nil },
+			set: { isPresented in
+				if !isPresented {
+					viewModel.dismissError()
 				}
 			}
 		)

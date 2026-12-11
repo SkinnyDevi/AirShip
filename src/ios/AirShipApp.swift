@@ -7,6 +7,7 @@ public struct AirShipApp: App {
 
 	private let coreBridge: AirShipCoreBridgeProtocol
 	private let deviceRegistryCoordinator: AccountDeviceRegistryCoordinator
+	private let trustedContactsCoordinator: TrustedContactsSyncCoordinator
 	@StateObject private var homeViewModel: HomeViewModel
 	@StateObject private var sendViewModel: SendViewModel
 	@StateObject private var receiveViewModel: ReceiveViewModel
@@ -43,6 +44,14 @@ public struct AirShipApp: App {
 		)
 		self.deviceRegistryCoordinator = deviceCoordinator
 
+		let trustedContactsStore = FirestoreTrustedContactsStore()
+		let contactsCoordinator = TrustedContactsSyncCoordinator(
+			coreBridge: bridge,
+			authSessionProvider: authAdapter,
+			trustedContactsStore: trustedContactsStore
+		)
+		self.trustedContactsCoordinator = contactsCoordinator
+
 		let homeModel = HomeViewModel(coreBridge: bridge)
 		let sendModel = SendViewModel(
 			coreBridge: bridge,
@@ -57,7 +66,9 @@ public struct AirShipApp: App {
 		let trustModel = TrustListViewModel(
 			coreBridge: bridge,
 			authSessionProvider: authAdapter,
-			peerDirectoryLookup: firestoreDeviceRegistry
+			peerDirectoryLookup: firestoreDeviceRegistry,
+			ownAccountDeviceProvider: deviceCoordinator,
+			trustedContactsCoordinator: contactsCoordinator
 		)
 		let settingsModel = SettingsViewModel(
 			coreBridge: bridge,
@@ -66,8 +77,10 @@ public struct AirShipApp: App {
 			authService: authAdapter,
 			onBeforeSignOut: {
 				await deviceCoordinator.unregisterCurrentDeviceAndClear()
+				await contactsCoordinator.revokeLocalSavedPeers()
 			},
 			onBeforeAccountDeletion: {
+				try await contactsCoordinator.deleteAllContactsForAccount()
 				try await deviceCoordinator.deleteAllAccountDevicesAndClear()
 			},
 			onDeviceSyncNeeded: {
@@ -101,6 +114,14 @@ public struct AirShipApp: App {
 				}
 				.task {
 					await deviceRegistryCoordinator.startObservingAuthSession()
+				}
+				.task {
+					let trustModel = trustListViewModel
+					await trustedContactsCoordinator.setOnContactsReconciled {
+						await trustModel.loadPeers()
+					}
+					
+					await trustedContactsCoordinator.startObservingAuthSession()
 				}
 				.onChange(of: scenePhase) { _, updatedPhase in
 					handleScenePhaseChange(updatedPhase)
