@@ -383,4 +383,36 @@ final class AirShipLocalizationTests: XCTestCase {
 				forResource: "Localizable", ofType: "strings", inDirectory: nil, forLocalization: "es")
 		)
 	}
+
+	func testPreferredLocaleFollowsPerAppPreferredLanguagesWhenAppSupportsMultipleLocalizations() {
+		let appLocalizations = ["en", "es", "Base"]
+		XCTAssertEqual(
+			AirShipLocalization.preferredLocale(
+				preferredLanguages: ["es-ES", "en-US"],
+				mainBundleLocalizations: appLocalizations
+			).identifier,
+			"es"
+		)
+		XCTAssertEqual(
+			AirShipLocalization.preferredLocale(
+				preferredLanguages: ["es-419", "en-US"],
+				mainBundleLocalizations: appLocalizations
+			).identifier,
+			"es"
+		)
+		XCTAssertEqual(
+			AirShipLocalization.preferredLocale(
+				preferredLanguages: ["en-US", "es-ES"],
+				mainBundleLocalizations: appLocalizations
+			).identifier,
+			"en"
+		)
+		XCTAssertEqual(
+			AirShipLocalization.preferredLocale(
+				preferredLanguages: ["es-ES", "en-US"],
+				mainBundleLocalizations: ["en"]
+			).identifier,
+			"en"
+		)
+	}
 }

@@ -75,7 +75,7 @@ AirShip supports **English (`en`)** and **Spanish (`es`)** natively via Apple St
 
 ### Adding a New Language (e.g., `fr`, `de`, `ja`)
 
-1. Add the language code to `knownRegions` in `src/ios/AirShip.xcodeproj/project.pbxproj` (or via Xcode Project **Info → Localizations**).
+1. Add the language code to `knownRegions` in `src/ios/AirShip.xcodeproj/project.pbxproj` (or via Xcode Project **Info → Localizations**) and to `CFBundleLocalizations` in `src/ios/Info.plist`.
 2. Add translations for all keys in `src/ios/Resources/Localizable.xcstrings` and `src/ios/InfoPlist.xcstrings` (using Xcode's String Catalog editor or **Product → Export Localizations...** / **Import Localizations...**).
 3. Add the language code to `supportedCatalogLocales` in `src/ios/Tests/AirShipLocalizationTests.swift` and run `swift test` + `xcodebuild`—zero Swift or Rust source changes are needed.
 

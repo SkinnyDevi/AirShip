@@ -103,6 +103,23 @@
         }
       }
     },
+    "Add to Trust List?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to Trust List?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Añadir a la Lista de confianza?"
+          }
+        }
+      }
+    },
     "Add User" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -133,23 +150,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Añadir usuario a la Lista de confianza"
-          }
-        }
-      }
-    },
-    "Add to Trust List?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add to Trust List?"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Añadir a la Lista de confianza?"
           }
         }
       }
@@ -392,23 +392,6 @@
         }
       }
     },
-    "Authentication Mode" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Authentication Mode"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Modo de autenticación"
-          }
-        }
-      }
-    },
     "Authentication failed: %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -422,6 +405,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Error de autenticación: %@"
+          }
+        }
+      }
+    },
+    "Authentication Mode" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Authentication Mode"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modo de autenticación"
           }
         }
       }
@@ -1106,6 +1106,23 @@
         }
       }
     },
+    "e.g. Felix's iPhone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "e.g. Felix's iPhone"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "p. ej., iPhone de Félix"
+          }
+        }
+      }
+    },
     "Email address" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1548,6 +1565,23 @@
         }
       }
     },
+    "localNetwork.resetIdentity.dialogTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset Identity Certificate?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Restablecer certificado de identidad?"
+          }
+        }
+      }
+    },
     "Make sure devices are on the same Wi-Fi network." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1582,6 +1616,9 @@
         }
       }
     },
+    "my device" : {
+
+    },
     "My Device" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1611,24 +1648,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cercanos"
-          }
-        }
-      }
-    },
-    "Network Discovery" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Network Discovery"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Descubrimiento de red"
+            "value" : "Cerca"
           }
         }
       }
@@ -1646,6 +1666,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Conexión de red no disponible. Inténtalo de nuevo cuando tengas conexión."
+          }
+        }
+      }
+    },
+    "Network Discovery" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Network Discovery"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descubrimiento de red"
           }
         }
       }
@@ -1735,23 +1772,6 @@
         }
       }
     },
-    "OK" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OK"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aceptar"
-          }
-        }
-      }
-    },
     "Offline LAN Send & Receive remains available in guest mode with manual approval on every incoming transfer." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1782,6 +1802,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Modo sin conexión: el alias de tu dispositivo y el emoji de avatar se guardan localmente para el descubrimiento en la red local. Inicia sesión para sincronizar tu perfil y tu Lista de confianza."
+          }
+        }
+      }
+    },
+    "OK" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aceptar"
           }
         }
       }
@@ -1850,23 +1887,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Contraseña"
-          }
-        }
-      }
-    },
-    "Password Requirements" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Password Requirements"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Requisitos de la contraseña"
           }
         }
       }
@@ -1986,6 +2006,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La contraseña debe incluir al menos una letra mayúscula."
+          }
+        }
+      }
+    },
+    "Password Requirements" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password Requirements"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requisitos de la contraseña"
           }
         }
       }
@@ -2139,6 +2176,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dispositivo no encontrado: %@"
+          }
+        }
+      }
+    },
+    "peerRadar.accessibility.myDevice" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "my device"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mi dispositivo"
+          }
+        }
+      }
+    },
+    "peerRadar.accessibility.trusted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "trusted"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "de confianza"
           }
         }
       }
@@ -2337,6 +2408,23 @@
         }
       }
     },
+    "receive.alert.transferCancelledTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transfer Cancelled"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transferencia cancelada"
+          }
+        }
+      }
+    },
     "Reconnecting Interface..." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2405,23 +2493,6 @@
         }
       }
     },
-    "Remove Trust" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove Trust"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quitar confianza"
-          }
-        }
-      }
-    },
     "Remove from Trust List?" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2435,6 +2506,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿Quitar de la Lista de confianza?"
+          }
+        }
+      }
+    },
+    "Remove Trust" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Trust"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitar confianza"
           }
         }
       }
@@ -2472,6 +2560,9 @@
           }
         }
       }
+    },
+    "Reset Identity Certificate?" : {
+
     },
     "Reset Password" : {
       "extractionState" : "manual",
@@ -2694,23 +2785,6 @@
         }
       }
     },
-    "Select Recipient" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Select Recipient"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Seleccionar destinatario"
-          }
-        }
-      }
-    },
     "Select a single valid emoji character." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2724,6 +2798,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Selecciona un único emoji válido."
+          }
+        }
+      }
+    },
+    "Select Recipient" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select Recipient"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seleccionar destinatario"
           }
         }
       }
@@ -2922,36 +3013,19 @@
         }
       }
     },
-    "Sign In to Use Trust List" : {
+    "Sign in to sync your devices." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign In to Use Trust List"
+            "value" : "Sign in to sync your devices."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inicia sesión para usar la Lista de confianza"
-          }
-        }
-      }
-    },
-    "Sign Out" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign Out"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cerrar sesión"
+            "value" : "Inicia sesión para sincronizar tus dispositivos."
           }
         }
       }
@@ -2973,19 +3047,19 @@
         }
       }
     },
-    "Sign in to sync your devices." : {
+    "Sign In to Use Trust List" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign in to sync your devices."
+            "value" : "Sign In to Use Trust List"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inicia sesión para sincronizar tus dispositivos."
+            "value" : "Inicia sesión para usar la Lista de confianza"
           }
         }
       }
@@ -3020,6 +3094,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inicia sesión con una cuenta de AirShip para sincronizar tus contactos de confianza."
+          }
+        }
+      }
+    },
+    "Sign Out" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign Out"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerrar sesión"
           }
         }
       }
@@ -3262,23 +3353,6 @@
         }
       }
     },
-    "Transfer Error" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Transfer Error"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Error de transferencia"
-          }
-        }
-      }
-    },
     "Transfer cancelled" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3292,6 +3366,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Transferencia cancelada"
+          }
+        }
+      }
+    },
+    "Transfer Cancelled" : {
+
+    },
+    "Transfer Error" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transfer Error"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Error de transferencia"
           }
         }
       }
@@ -3363,6 +3457,9 @@
           }
         }
       }
+    },
+    "trusted" : {
+
     },
     "Trusted" : {
       "extractionState" : "manual",
@@ -3840,40 +3937,6 @@
         }
       }
     },
-    "Your Identity" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your Identity"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu identidad"
-          }
-        }
-      }
-    },
-    "Your Social ID" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your Social ID"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu ID social"
-          }
-        }
-      }
-    },
     "Your device:" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3908,87 +3971,36 @@
         }
       }
     },
-    "e.g. Felix's iPhone" : {
+    "Your Identity" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "e.g. Felix's iPhone"
+            "value" : "Your Identity"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "p. ej., iPhone de Félix"
+            "value" : "Tu identidad"
           }
         }
       }
     },
-    "localNetwork.resetIdentity.dialogTitle" : {
+    "Your Social ID" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reset Identity Certificate?"
+            "value" : "Your Social ID"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "¿Restablecer certificado de identidad?"
-          }
-        }
-      }
-    },
-    "peerRadar.accessibility.myDevice" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "my device"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "mi dispositivo"
-          }
-        }
-      }
-    },
-    "peerRadar.accessibility.trusted" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "trusted"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "de confianza"
-          }
-        }
-      }
-    },
-    "receive.alert.transferCancelledTitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Transfer Cancelled"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Transferencia cancelada"
+            "value" : "Tu ID social"
           }
         }
       }

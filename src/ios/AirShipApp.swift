@@ -105,6 +105,7 @@ public struct AirShipApp: App {
 	public var body: some Scene {
 		WindowGroup {
 			navigationTabView
+				.environment(\.locale, AirShipLocalization.preferredLocale())
 				.tint(AirShipTheme.accentCyan)
 				.preferredColorScheme(settingsViewModel.preferredColorScheme)
 				.task {
