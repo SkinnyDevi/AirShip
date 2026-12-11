@@ -7,6 +7,8 @@ import com.airship.corebridge.BridgeResult
 import com.airship.corebridge.OutgoingAttachmentBridgeModel
 import com.airship.corebridge.PeerBridgeModel
 import com.airship.corebridge.TransferProgressUpdate
+import com.airship.corebridge.platform.NoOpTransferConfirmationAlert
+import com.airship.corebridge.platform.TransferConfirmationAlerting
 import com.airship.designsystem.TransferModeOption
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -81,7 +83,8 @@ private fun StagedItem.toOutgoingBridgeModel(): OutgoingAttachmentBridgeModel =
     )
 
 class SendViewModel(
-    private val coreBridge: AirShipCoreBridge
+    private val coreBridge: AirShipCoreBridge,
+    private val transferConfirmationAlert: TransferConfirmationAlerting = NoOpTransferConfirmationAlert
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SendUiState())
@@ -191,6 +194,9 @@ class SendViewModel(
                 is BridgeResult.Failure -> SendTransferStatus.Error(result.message)
             }
             _uiState.update { it.copy(transferStatus = nextStatus) }
+            if (nextStatus is SendTransferStatus.Completed) {
+                transferConfirmationAlert.notifyTransferConfirmed()
+            }
         }
     }
 

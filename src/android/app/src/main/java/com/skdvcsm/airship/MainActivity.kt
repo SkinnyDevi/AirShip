@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.airship.corebridge.AirShipCoreBridge
+import com.airship.corebridge.platform.AndroidTransferVibrator
 import com.airship.corebridge.rustcore.RustAirShipCoreBridge
 import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AirShipTheme
@@ -238,9 +239,17 @@ class MainActivity : ComponentActivity() {
         activeBridge = coreBridge
         trustedContactsCoordinator = contactsSyncCoordinator
 
+        val transferVibrator = AndroidTransferVibrator(applicationContext)
         val homeViewModel = HomeViewModel(coreBridge)
-        val sendViewModel = SendViewModel(coreBridge)
-        val receiveViewModel = ReceiveViewModel(coreBridge)
+        val sendViewModel = SendViewModel(
+            coreBridge = coreBridge,
+            transferConfirmationAlert = transferVibrator
+        )
+        val receiveViewModel = ReceiveViewModel(
+            coreBridge = coreBridge,
+            incomingPackageAlert = transferVibrator,
+            transferConfirmationAlert = transferVibrator
+        )
         val trustListViewModel = TrustListViewModel(
             coreBridge = coreBridge,
             authSessionProvider = cloudServices.authService,

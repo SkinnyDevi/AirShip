@@ -10,6 +10,10 @@ import com.airship.corebridge.IncomingPackageEvent
 import com.airship.corebridge.PeerBridgeModel
 import com.airship.corebridge.TransferCancellationConstants
 import com.airship.corebridge.TransferProgressUpdate
+import com.airship.corebridge.platform.IncomingPackageAlerting
+import com.airship.corebridge.platform.NoOpIncomingPackageAlert
+import com.airship.corebridge.platform.NoOpTransferConfirmationAlert
+import com.airship.corebridge.platform.TransferConfirmationAlerting
 import com.airship.designsystem.TransferModeOption
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -51,7 +55,9 @@ data class ReceiveUiState(
 )
 
 class ReceiveViewModel(
-    private val coreBridge: AirShipCoreBridge
+    private val coreBridge: AirShipCoreBridge,
+    private val incomingPackageAlert: IncomingPackageAlerting = NoOpIncomingPackageAlert,
+    private val transferConfirmationAlert: TransferConfirmationAlerting = NoOpTransferConfirmationAlert
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -110,6 +116,7 @@ class ReceiveViewModel(
 
     fun simulateIncomingPackage(items: List<ReceivedItem>) {
         _uiState.update { it.copy(screenStatus = ReceiveScreenStatus.PackageReceived(items)) }
+        incomingPackageAlert.notifyIncomingPackage()
     }
 
     fun downloadSingleItem(identifier: String) {
@@ -129,6 +136,7 @@ class ReceiveViewModel(
         val activePackageId = _uiState.value.activePackageId
         if (activePackageId == null) {
             _uiState.update { it.copy(screenStatus = ReceiveScreenStatus.Completed) }
+            transferConfirmationAlert.notifyTransferConfirmed()
             return
         }
         val remainingIds = currentStatus.items.filterNot { it.isDownloaded }.map { it.identifier }
@@ -216,6 +224,7 @@ class ReceiveViewModel(
                 cancellationAlertMessage = null
             )
         }
+        incomingPackageAlert.notifyIncomingPackage()
     }
 
     private fun markItemDownloadedLocally(items: List<ReceivedItem>, identifier: String) {
@@ -298,5 +307,6 @@ class ReceiveViewModel(
                 downloadProgress = null
             )
         }
+        transferConfirmationAlert.notifyTransferConfirmed()
     }
 }
