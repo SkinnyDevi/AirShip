@@ -1,8 +1,14 @@
 package com.airship.features.settings
 
+import android.app.DownloadManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -34,6 +40,7 @@ import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Wifi
@@ -77,6 +84,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airship.corebridge.NetworkInterfaceState
+import com.airship.corebridge.TransferProtocolConstants
 import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AppearanceMode
 import com.airship.designsystem.airShipGlassSurface
@@ -84,6 +92,7 @@ import com.airship.features.auth.AuthSessionState
 import com.airship.features.auth.AuthValidation
 import com.airship.features.auth.PasswordRequirementsChecklist
 import com.airship.features.auth.SecurePasswordTextField
+import java.io.File
 
 // -----------------------------------------------------------------------------
 // 1. Shared Material 3 Settings Components
@@ -671,10 +680,81 @@ private fun openAndroidAppSettings(context: Context) {
     runCatching { context.startActivity(intent) }
 }
 
+private fun ensureReceivedFilesDirectoryExists(context: Context): Boolean {
+    val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+    val airShipDir = File(downloadsDir, TransferProtocolConstants.ReceivedFolderName)
+    if (airShipDir.isDirectory || runCatching { airShipDir.mkdirs() }.getOrDefault(false)) {
+        return true
+    }
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+    val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/${TransferProtocolConstants.ReceivedFolderName}"
+    val values = ContentValues().apply {
+        put(MediaStore.Downloads.DISPLAY_NAME, ".airship_init")
+        put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+        put(MediaStore.Downloads.RELATIVE_PATH, relativePath)
+    }
+    return runCatching {
+        val insertedUri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: return@runCatching false
+        context.contentResolver.delete(insertedUri, null, null)
+        true
+    }.getOrDefault(false)
+}
+
+private fun openReceivedFilesFolder(context: Context) {
+    val hasAirShipFolder = ensureReceivedFilesDirectoryExists(context)
+    val documentId = if (hasAirShipFolder) {
+        "primary:${Environment.DIRECTORY_DOWNLOADS}/${TransferProtocolConstants.ReceivedFolderName}"
+    } else {
+        "primary:${Environment.DIRECTORY_DOWNLOADS}"
+    }
+    val documentUri = DocumentsContract.buildDocumentUri(
+        "com.android.externalstorage.documents",
+        documentId
+    )
+    val folderIntent = Intent(Intent.ACTION_VIEW)
+        .setDataAndType(documentUri, DocumentsContract.Document.MIME_TYPE_DIR)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (runCatching { context.startActivity(folderIntent) }.isSuccess) return
+
+    val downloadsIntent = Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(downloadsIntent) }
+}
+
+@Composable
+private fun OpenStorageFolderButton(
+    folderPath: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    FilledTonalButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = CircleShape,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = AirShipColors.SelectionHighlight,
+            contentColor = AirShipColors.AccentCyan
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.FolderOpen,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.size(8.dp))
+        Text(text = "Open $folderPath", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
 @Composable
 private fun PermissionRowCard(
     item: AppPermissionItem,
-    onAction: () -> Unit
+    onAction: () -> Unit,
+    storageFolderPath: String? = null,
+    onOpenStorageFolder: (() -> Unit)? = null
 ) {
     val badgeColor = permissionBadgeColor(item.status)
     val rowModifier = if (item.kind.opensDedicatedDetailView) Modifier.clickable(onClick = onAction) else Modifier
@@ -687,71 +767,83 @@ private fun PermissionRowCard(
         border = BorderStroke(1.dp, AirShipColors.CardBorder),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth().then(rowModifier).padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(AirShipColors.AccentCyan.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = permissionIcon(item.kind),
-                    contentDescription = item.kind.title,
-                    tint = AirShipColors.AccentCyan,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(text = item.kind.title, color = AirShipColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text(text = item.detailSummary, color = AirShipColors.TextSecondary, fontSize = 12.sp)
-                Surface(
-                    shape = CircleShape,
-                    color = badgeColor.copy(alpha = 0.14f)
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(AirShipColors.AccentCyan.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = item.status.badgeLabel,
-                        color = badgeColor,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    Icon(
+                        imageVector = permissionIcon(item.kind),
+                        contentDescription = item.kind.title,
+                        tint = AirShipColors.AccentCyan,
+                        modifier = Modifier.size(20.dp)
                     )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(text = item.kind.title, color = AirShipColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(text = item.detailSummary, color = AirShipColors.TextSecondary, fontSize = 12.sp)
+                    Surface(
+                        shape = CircleShape,
+                        color = badgeColor.copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            text = item.status.badgeLabel,
+                            color = badgeColor,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                if (item.action == AppPermissionAction.OpenDetailView) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = "Open details",
+                        tint = AirShipColors.TextSecondary
+                    )
+                } else if (item.action == AppPermissionAction.RequestAccess) {
+                    Button(
+                        onClick = onAction,
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AirShipColors.AccentCyan,
+                            contentColor = AirShipColors.OnAccentForeground
+                        )
+                    ) {
+                        Text(text = item.action.buttonLabel, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                } else if (item.action.buttonLabel.isNotEmpty()) {
+                    FilledTonalButton(
+                        onClick = onAction,
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = AirShipColors.SelectionHighlight,
+                            contentColor = AirShipColors.AccentCyan
+                        )
+                    ) {
+                        Text(text = item.action.buttonLabel, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
-            if (item.action == AppPermissionAction.OpenDetailView) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = "Open details",
-                    tint = AirShipColors.TextSecondary
+            if (storageFolderPath != null && onOpenStorageFolder != null) {
+                OpenStorageFolderButton(
+                    folderPath = storageFolderPath,
+                    enabled = item.status == AppPermissionStatus.Authorized,
+                    onClick = onOpenStorageFolder
                 )
-            } else if (item.action == AppPermissionAction.RequestAccess) {
-                Button(
-                    onClick = onAction,
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = AirShipColors.AccentCyan,
-                        contentColor = AirShipColors.OnAccentForeground
-                    )
-                ) {
-                    Text(text = item.action.buttonLabel, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                }
-            } else if (item.action.buttonLabel.isNotEmpty()) {
-                FilledTonalButton(
-                    onClick = onAction,
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = AirShipColors.SelectionHighlight,
-                        contentColor = AirShipColors.AccentCyan
-                    )
-                ) {
-                    Text(text = item.action.buttonLabel, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                }
             }
         }
     }
@@ -778,6 +870,7 @@ internal fun PermissionsSubScreen(
     ) {
         SubScreenTopBar(title = "Permissions", onBack = onBack)
         uiState.permissionItems.forEach { item ->
+            val isFilesPermission = item.kind == AppPermissionKind.Files
             PermissionRowCard(
                 item = item,
                 onAction = {
@@ -791,6 +884,16 @@ internal fun PermissionsSubScreen(
                         AppPermissionAction.OpenDetailView -> onOpenLocalNetworkDetail()
                         AppPermissionAction.None -> Unit
                     }
+                },
+                storageFolderPath = if (isFilesPermission) uiState.destinationFolderPath else null,
+                onOpenStorageFolder = if (isFilesPermission) {
+                    {
+                        if (item.status == AppPermissionStatus.Authorized) {
+                            openReceivedFilesFolder(context)
+                        }
+                    }
+                } else {
+                    null
                 }
             )
         }
