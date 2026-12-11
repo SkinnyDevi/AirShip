@@ -12,6 +12,7 @@ pub enum FfiAirShipError {
     TransferFailed { detail: String },
     TransferCancelled,
     ChecksumMismatch { item_name: String },
+    EmptyPayload,
     InvalidPayload { detail: String },
 }
 
@@ -33,6 +34,7 @@ impl Display for FfiAirShipError {
             Self::ChecksumMismatch { item_name } => {
                 write!(formatter, "Integrity check failed for {item_name}")
             }
+            Self::EmptyPayload => write!(formatter, "Payload cannot be empty"),
             Self::InvalidPayload { detail } => write!(formatter, "Invalid payload: {detail}"),
         }
     }
@@ -43,9 +45,7 @@ impl std::error::Error for FfiAirShipError {}
 impl From<AirShipError> for FfiAirShipError {
     fn from(error: AirShipError) -> Self {
         match error {
-            AirShipError::EmptyPayload => Self::InvalidPayload {
-                detail: "Payload cannot be empty".to_string(),
-            },
+            AirShipError::EmptyPayload => Self::EmptyPayload,
             AirShipError::InvalidChunkIndex { .. } => Self::InvalidPayload {
                 detail: error.to_string(),
             },

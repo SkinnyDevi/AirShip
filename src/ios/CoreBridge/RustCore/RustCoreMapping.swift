@@ -21,6 +21,8 @@ public func mapFfiError(_ error: Error) -> CoreBridgeError {
 		return .transferCancelled
 	case .ChecksumMismatch(let itemName):
 		return .checksumMismatch(itemName)
+	case .EmptyPayload:
+		return .emptyPayload
 	case .InvalidPayload(let message):
 		return .invalidPayload(message)
 	}

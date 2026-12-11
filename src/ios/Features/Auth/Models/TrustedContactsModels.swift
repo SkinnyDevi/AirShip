@@ -58,13 +58,15 @@ public enum TrustedContactsError: Error, LocalizedError, Equatable, Sendable {
 	public var errorDescription: String? {
 		switch self {
 		case .authenticationRequired:
-			return "Sign in with an AirShip account to sync trusted contacts."
+			return AirShipLocalization.string(
+				"Sign in with an AirShip account to sync trusted contacts."
+			)
 		case .invalidPeerIdentifier:
-			return "Peer identifier cannot be empty."
+			return AirShipLocalization.string("Peer identifier cannot be empty.")
 		case .syncFailed(let reason):
-			return "Unable to sync trusted contacts: \(reason)"
+			return AirShipLocalization.string("Unable to sync trusted contacts: \(reason)")
 		case .deletionFailed(let reason):
-			return "Unable to delete trusted contacts: \(reason)"
+			return AirShipLocalization.string("Unable to delete trusted contacts: \(reason)")
 		}
 	}
 }

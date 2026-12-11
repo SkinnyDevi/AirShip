@@ -1,3 +1,4 @@
+import AirShipCoreBindings
 import Foundation
 import XCTest
 
@@ -57,5 +58,67 @@ final class AirShipLocalizationTests: XCTestCase {
 			AirShipLocalization.string("Account deleted.", locale: spanishLocale),
 			"Cuenta eliminada."
 		)
+	}
+
+	func testFfiEmptyPayloadMapsToCoreBridgeEmptyPayload() {
+		XCTAssertEqual(mapFfiError(FfiAirShipError.EmptyPayload), .emptyPayload)
+		XCTAssertEqual(CoreBridgeError.emptyPayload.errorDescription, "Payload cannot be empty.")
+	}
+
+	func testErrorLocalizationResolvesEnglishAndSpanishTranslations() {
+		let itemName = "archive.zip"
+		XCTAssertEqual(
+			AirShipLocalization.string("Payload cannot be empty.", locale: spanishLocale),
+			"La carga útil no puede estar vacía."
+		)
+		XCTAssertEqual(
+			AirShipLocalization.string(
+				"Integrity check failed for \(itemName)",
+				locale: spanishLocale
+			),
+			"Error de verificación de integridad para archive.zip"
+		)
+
+		let minPasswordLength = 8
+		XCTAssertEqual(
+			AirShipLocalization.string(
+				"Password must be at least \(minPasswordLength) characters.",
+				locale: spanishLocale
+			),
+			"La contraseña debe tener al menos 8 caracteres."
+		)
+		XCTAssertEqual(
+			AirShipLocalization.string("Sign in to sync your devices.", locale: spanishLocale),
+			"Inicia sesión para sincronizar tus dispositivos."
+		)
+		XCTAssertEqual(
+			AirShipLocalization.string(
+				"Unable to sync trusted contacts: \("timeout")",
+				locale: spanishLocale
+			),
+			"No se pudieron sincronizar los contactos de confianza: timeout"
+		)
+		XCTAssertEqual(
+			AirShipLocalization.string("Device name cannot exceed \(64) bytes.", locale: spanishLocale),
+			"El nombre del dispositivo no puede superar los 64 bytes."
+		)
+		XCTAssertEqual(
+			AirShipLocalization.string("Unable to save account changes: \("disk")", locale: spanishLocale),
+			"No se pudieron guardar los cambios de la cuenta: disk"
+		)
+		XCTAssertEqual(
+			AirShipLocalization.string(
+				"Camera is not available on this device.",
+				locale: spanishLocale
+			),
+			"La cámara no está disponible en este dispositivo."
+		)
+
+		XCTAssertFalse((AuthError.authenticationRequired.errorDescription ?? "").isEmpty)
+		XCTAssertFalse((DeviceRegistryError.authenticationRequired.errorDescription ?? "").isEmpty)
+		XCTAssertFalse((TrustedContactsError.invalidPeerIdentifier.errorDescription ?? "").isEmpty)
+		XCTAssertFalse((UserAccountValidationError.invalidAvatarEmoji.errorDescription ?? "").isEmpty)
+		XCTAssertFalse((UserAccountStorageError.accountDeletionFailed("test").errorDescription ?? "").isEmpty)
+		XCTAssertFalse((AttachmentStagingError.emptyTextSnippet.errorDescription ?? "").isEmpty)
 	}
 }

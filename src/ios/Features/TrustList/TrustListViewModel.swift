@@ -78,6 +78,7 @@ public final class TrustListViewModel: ObservableObject {
 	private let trustedContactsCoordinator: (any TrustedContactsCoordinating)?
 	private var ownDeviceIds: Set<String>
 	private var copyFeedbackResetTask: Task<Void, Never>?
+	private var isShowingAuthenticationRequiredError: Bool = false
 
 	public init(
 		coreBridge: AirShipCoreBridgeProtocol,
@@ -148,7 +149,7 @@ public final class TrustListViewModel: ObservableObject {
 			let discoveredPeers = try await coreBridge.listDiscoveredPeers()
 			nearbyPeerIds = Set(discoveredPeers.map(\.id))
 		} catch {
-			errorMessage = error.localizedDescription
+			updateErrorMessage(error.localizedDescription)
 		}
 	}
 
@@ -176,7 +177,7 @@ public final class TrustListViewModel: ObservableObject {
 	}
 
 	public func dismissError() {
-		errorMessage = nil
+		updateErrorMessage(nil)
 	}
 
 	public func requestAddUserConfirmation() {
@@ -220,8 +221,9 @@ public final class TrustListViewModel: ObservableObject {
 			try await applyLocalTrustToggle(for: peer)
 			try await syncTrustToggleToCloud(for: peer)
 		} catch {
-			errorMessage = error.localizedDescription
+			updateErrorMessage(error.localizedDescription)
 		}
+		
 		await loadPeers()
 	}
 
@@ -238,7 +240,7 @@ public final class TrustListViewModel: ObservableObject {
 			clearAddDrawerInputs()
 			try await trustedContactsCoordinator?.syncUpsertContact(contactRecord)
 		} catch {
-			errorMessage = error.localizedDescription
+			updateErrorMessage(error.localizedDescription)
 		}
 		await loadPeers()
 	}
@@ -267,12 +269,14 @@ public final class TrustListViewModel: ObservableObject {
 		else {
 			return false
 		}
-		
-		errorMessage = "You cannot add your own device to the trust list."
+
+		updateErrorMessage("You cannot add your own device to the trust list.")
 		return true
 	}
 
-	private func addTrustedPeer(identifier: String, alias: String) async throws -> TrustedContactRecord {
+	private func addTrustedPeer(identifier: String, alias: String) async throws
+		-> TrustedContactRecord
+	{
 		if let directoryEntry = try? await peerDirectoryLookup?.lookupPeer(userNameId: identifier) {
 			return try await addDirectoryPeer(identifier: identifier, alias: alias, entry: directoryEntry)
 		}
@@ -289,6 +293,7 @@ public final class TrustListViewModel: ObservableObject {
 			fingerprintHex: placeholderFingerprint,
 			isTrusted: true
 		)
+
 		return TrustedContactRecord(
 			peerIdentifier: identifier,
 			displayAlias: alias,
@@ -312,6 +317,7 @@ public final class TrustListViewModel: ObservableObject {
 			avatarEmoji: defaultEmoji,
 			deviceName: entry.deviceName
 		)
+
 		return TrustedContactRecord(
 			peerIdentifier: identifier,
 			displayAlias: resolvedAlias,
@@ -337,6 +343,7 @@ public final class TrustListViewModel: ObservableObject {
 			avatarEmoji: existingPeer.avatarEmoji,
 			deviceName: existingPeer.deviceName
 		)
+
 		return TrustedContactRecord(
 			peerIdentifier: identifier,
 			displayAlias: resolvedAlias,
@@ -353,9 +360,15 @@ public final class TrustListViewModel: ObservableObject {
 		isAddDrawerExpanded = false
 	}
 
+	private func updateErrorMessage(_ message: String?, isAuthenticationRequired: Bool = false) {
+		errorMessage = message
+		isShowingAuthenticationRequiredError = message != nil && isAuthenticationRequired
+	}
+
 	private func requireAuthenticatedSession() -> Bool {
 		guard !isAuthenticated else { return true }
-		errorMessage = AuthError.authenticationRequired.errorDescription
+		updateErrorMessage(
+			AuthError.authenticationRequired.errorDescription, isAuthenticationRequired: true)
 		return false
 	}
 
@@ -365,9 +378,11 @@ public final class TrustListViewModel: ObservableObject {
 			resetSignedOutState()
 			return
 		}
-		if errorMessage == AuthError.authenticationRequired.errorDescription {
-			errorMessage = nil
+
+		if isShowingAuthenticationRequiredError {
+			updateErrorMessage(nil)
 		}
+
 		await loadPeers()
 	}
 

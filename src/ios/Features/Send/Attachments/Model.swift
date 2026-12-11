@@ -83,17 +83,23 @@ public enum AttachmentStagingError: Error, LocalizedError, Equatable {
 	public var errorDescription: String? {
 		switch self {
 		case .emptyTextSnippet:
-			return "Please enter some text before adding it to your package."
+			return AirShipLocalization.string(
+				"Please enter some text before adding it to your package."
+			)
 		case .cameraUnavailable:
-			return "Camera is not available on this device."
+			return AirShipLocalization.string("Camera is not available on this device.")
 		case .cameraPermissionDenied:
-			return "Camera access was denied. Enable camera permissions in Settings to capture photos."
+			return AirShipLocalization.string(
+				"Camera access was denied. Enable camera permissions in Settings to capture photos."
+			)
 		case .photoLoadFailed(let details):
-			return "Unable to load selected photo or video: \(details)"
+			return AirShipLocalization.string(
+				"Unable to load selected photo or video: \(details)"
+			)
 		case .fileImportFailed(let details):
-			return "Unable to import selected file: \(details)"
+			return AirShipLocalization.string("Unable to import selected file: \(details)")
 		case .imageEncodingFailed:
-			return "Unable to encode the captured photo."
+			return AirShipLocalization.string("Unable to encode the captured photo.")
 		}
 	}
 }

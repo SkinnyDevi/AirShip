@@ -57,6 +57,7 @@ fn map_ffi_error_to_core(error: FfiAirShipError) -> AirShipError {
         FfiAirShipError::ChecksumMismatch { item_name } => {
             AirShipError::ChecksumMismatch { item_name }
         }
+        FfiAirShipError::EmptyPayload => AirShipError::EmptyPayload,
         FfiAirShipError::InvalidPayload { detail } => {
             AirShipError::InvalidPayload { message: detail }
         }

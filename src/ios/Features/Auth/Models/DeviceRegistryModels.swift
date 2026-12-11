@@ -61,13 +61,13 @@ public enum DeviceRegistryError: Error, LocalizedError, Equatable, Sendable {
 	public var errorDescription: String? {
 		switch self {
 		case .authenticationRequired:
-			return "Sign in to sync your devices."
+			return AirShipLocalization.string("Sign in to sync your devices.")
 		case .syncFailed(let reason):
-			return "Unable to sync device registration: \(reason)"
+			return AirShipLocalization.string("Unable to sync device registration: \(reason)")
 		case .lookupFailed(let reason):
-			return "Unable to look up peer directory: \(reason)"
+			return AirShipLocalization.string("Unable to look up peer directory: \(reason)")
 		case .deletionFailed(let reason):
-			return "Unable to remove registered device: \(reason)"
+			return AirShipLocalization.string("Unable to remove registered device: \(reason)")
 		}
 	}
 }
