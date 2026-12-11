@@ -35,6 +35,18 @@ class SettingsPermissionsTest {
     }
 
     @Test
+    fun testPermissionKindsExcludeNearbyWifiAndNotifications() {
+        assertEquals(
+            listOf(
+                AppPermissionKind.Camera,
+                AppPermissionKind.Files,
+                AppPermissionKind.LocalNetworkDiscovery
+            ),
+            AppPermissionKind.entries
+        )
+    }
+
+    @Test
     fun testResolvePermissionActionMatchesStatus() {
         assertEquals(AppPermissionAction.None, resolvePermissionAction(AppPermissionKind.Camera, AppPermissionStatus.Authorized))
         assertEquals(AppPermissionAction.RequestAccess, resolvePermissionAction(AppPermissionKind.Camera, AppPermissionStatus.NotDetermined))

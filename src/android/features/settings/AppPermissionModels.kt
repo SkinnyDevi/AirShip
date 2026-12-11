@@ -17,8 +17,6 @@ enum class AppPermissionKind(
 ) {
     Camera(title = "Camera"),
     Files(title = "Photos & Files"),
-    NearbyWifi(title = "Nearby Wi-Fi Devices"),
-    Notifications(title = "Notifications"),
     LocalNetworkDiscovery(title = "Local Network Discovery", opensDedicatedDetailView = true)
 }
 
@@ -90,8 +88,6 @@ class AndroidPermissionInspector(
         listOf(
             inspectCameraPermission(),
             inspectMediaPermission(),
-            inspectNearbyWifiPermission(),
-            inspectNotificationPermission(),
             buildLocalNetworkPermissionItem(networkState)
         )
 
@@ -118,46 +114,6 @@ class AndroidPermissionInspector(
             action = resolvePermissionAction(AppPermissionKind.Files, status),
             detailSummary = "Access photos, videos, and files to share with nearby peers.",
             runtimePermissions = permissions
-        )
-    }
-
-    private fun inspectNearbyWifiPermission(): AppPermissionItem {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            return AppPermissionItem(
-                kind = AppPermissionKind.NearbyWifi,
-                status = AppPermissionStatus.Authorized,
-                action = AppPermissionAction.None,
-                detailSummary = "Wi-Fi multicast discovery is available on this Android version."
-            )
-        }
-        val permission = Manifest.permission.NEARBY_WIFI_DEVICES
-        val status = if (isGranted(permission)) AppPermissionStatus.Authorized else AppPermissionStatus.NotDetermined
-        return AppPermissionItem(
-            kind = AppPermissionKind.NearbyWifi,
-            status = status,
-            action = resolvePermissionAction(AppPermissionKind.NearbyWifi, status),
-            detailSummary = "Discover nearby AirShip devices over local Wi-Fi.",
-            runtimePermissions = listOf(permission)
-        )
-    }
-
-    private fun inspectNotificationPermission(): AppPermissionItem {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            return AppPermissionItem(
-                kind = AppPermissionKind.Notifications,
-                status = AppPermissionStatus.Authorized,
-                action = AppPermissionAction.None,
-                detailSummary = "Transfer progress notifications are enabled."
-            )
-        }
-        val permission = Manifest.permission.POST_NOTIFICATIONS
-        val status = if (isGranted(permission)) AppPermissionStatus.Authorized else AppPermissionStatus.NotDetermined
-        return AppPermissionItem(
-            kind = AppPermissionKind.Notifications,
-            status = status,
-            action = resolvePermissionAction(AppPermissionKind.Notifications, status),
-            detailSummary = "Show foreground progress while transferring files.",
-            runtimePermissions = listOf(permission)
         )
     }
 

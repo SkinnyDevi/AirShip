@@ -35,7 +35,6 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
@@ -653,8 +652,7 @@ internal fun UserSettingsSubScreen(
 private fun permissionIcon(kind: AppPermissionKind): ImageVector = when (kind) {
     AppPermissionKind.Camera -> Icons.Rounded.CameraAlt
     AppPermissionKind.Files -> Icons.Rounded.Folder
-    AppPermissionKind.NearbyWifi, AppPermissionKind.LocalNetworkDiscovery -> Icons.Rounded.Wifi
-    AppPermissionKind.Notifications -> Icons.Rounded.Notifications
+    AppPermissionKind.LocalNetworkDiscovery -> Icons.Rounded.Wifi
 }
 
 @Composable

@@ -155,7 +155,7 @@ private fun SettingsRootContent(
                 )
                 SettingsListRow(
                     title = "Permissions",
-                    subtitle = "Camera, files, Wi-Fi & local network",
+                    subtitle = "Camera, files & local network",
                     icon = Icons.Rounded.VerifiedUser,
                     onClick = onOpenPermissions
                 )
