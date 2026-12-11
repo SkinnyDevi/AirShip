@@ -62,7 +62,8 @@ private func resolvedDiscoveredPeersById(
 			isTrusted: isTrusted,
 			avatarEmoji: peer.avatarEmoji,
 			deviceName: resolvedDeviceName,
-			isOwnAccountDevice: peer.isOwnAccountDevice || (stored?.isOwnAccountDevice ?? false)
+			isOwnAccountDevice: peer.isOwnAccountDevice || (stored?.isOwnAccountDevice ?? false),
+			isSaved: stored != nil
 		)
 	}
 
@@ -90,7 +91,16 @@ private func mergePeers(
 	)
 
 	for storedPeer in storedPeers where peersById[storedPeer.id] == nil {
-		peersById[storedPeer.id] = storedPeer
+		peersById[storedPeer.id] = PeerBridgeModel(
+			id: storedPeer.id,
+			displayAlias: storedPeer.displayAlias,
+			fingerprintHex: storedPeer.fingerprintHex,
+			isTrusted: storedPeer.isTrusted,
+			avatarEmoji: storedPeer.avatarEmoji,
+			deviceName: storedPeer.deviceName,
+			isOwnAccountDevice: storedPeer.isOwnAccountDevice,
+			isSaved: true
+		)
 	}
 
 	return sortedPeersByAlias(peersById.values)

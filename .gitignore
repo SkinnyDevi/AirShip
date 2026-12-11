@@ -3,6 +3,8 @@
 # Ignore the GoogleService-Info.plist file, which contains sensitive information for Firebase configuration.
 GoogleService-Info.plist 
 google-services.json
+.vscode
+firebase-debug.log
 
 # Rust / Cargo
 /target/
@@ -34,3 +36,4 @@ src/android/app/google-services.json
 # OS Specific
 .DS_Store
 Thumbs.db
+

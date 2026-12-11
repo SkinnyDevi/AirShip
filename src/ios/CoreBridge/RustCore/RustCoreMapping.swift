@@ -44,7 +44,8 @@ public func mapFfiPeer(_ peer: FfiPeerInfo) -> PeerBridgeModel {
 		fingerprintHex: peer.fingerprintHex,
 		isTrusted: peer.isTrusted,
 		avatarEmoji: resolvedPeerAvatarEmoji(peer.avatarEmoji),
-		deviceName: resolvedPeerDeviceName(peer.deviceName)
+		deviceName: resolvedPeerDeviceName(peer.deviceName),
+		isSaved: true
 	)
 }
 

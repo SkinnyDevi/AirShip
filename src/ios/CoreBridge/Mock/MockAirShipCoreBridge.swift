@@ -163,7 +163,11 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 	public func setPeerTrust(peerIdentifier: String, isTrusted: Bool) async throws {
 		try lock.withLock {
 			if let storedIndex = storedPeers.firstIndex(where: { $0.id == peerIdentifier }) {
-				storedPeers[storedIndex] = withTrustFlag(storedPeers[storedIndex], isTrusted: isTrusted)
+				storedPeers[storedIndex] = withTrustFlag(
+					storedPeers[storedIndex],
+					isTrusted: isTrusted,
+					isSaved: true
+				)
 				return
 			}
 
@@ -171,7 +175,7 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 				throw CoreBridgeError.peerNotFound(peerIdentifier)
 			}
 
-			storedPeers.append(withTrustFlag(discovered, isTrusted: isTrusted))
+			storedPeers.append(withTrustFlag(discovered, isTrusted: isTrusted, isSaved: true))
 		}
 		broadcastPeerSnapshot()
 	}
@@ -179,8 +183,10 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 	public func revokeCloudTrustSession() async throws {
 		lock.withLock {
 			revokeCloudTrustCallCount += 1
-			storedPeers = storedPeers.map { withTrustFlag($0, isTrusted: false) }
-			discoveredPeers = discoveredPeers.map { withTrustFlag($0, isTrusted: false) }
+			storedPeers = storedPeers.map { withTrustFlag($0, isTrusted: false, isSaved: true) }
+			discoveredPeers = discoveredPeers.map {
+				withTrustFlag($0, isTrusted: false, isSaved: false)
+			}
 		}
 
 		broadcastPeerSnapshot()
@@ -200,7 +206,8 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 			fingerprintHex: fingerprintHex,
 			isTrusted: isTrusted,
 			avatarEmoji: avatarEmoji,
-			deviceName: deviceName
+			deviceName: deviceName,
+			isSaved: true
 		)
 
 		lock.withLock {
@@ -219,7 +226,9 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 			let storedCount = storedPeers.count
 			storedPeers.removeAll { $0.id == identifier }
 			discoveredPeers = discoveredPeers.map { peer in
-				peer.id == identifier ? withTrustFlag(peer, isTrusted: false) : peer
+				peer.id == identifier
+					? withTrustFlag(peer, isTrusted: false, isSaved: false)
+					: peer
 			}
 
 			return storedPeers.count < storedCount
@@ -432,7 +441,11 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 		}
 	}
 
-	private func withTrustFlag(_ peer: PeerBridgeModel, isTrusted: Bool) -> PeerBridgeModel {
+	private func withTrustFlag(
+		_ peer: PeerBridgeModel,
+		isTrusted: Bool,
+		isSaved: Bool? = nil
+	) -> PeerBridgeModel {
 		PeerBridgeModel(
 			id: peer.id,
 			displayAlias: peer.displayAlias,
@@ -440,7 +453,8 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 			isTrusted: isTrusted,
 			avatarEmoji: peer.avatarEmoji,
 			deviceName: peer.deviceName,
-			isOwnAccountDevice: peer.isOwnAccountDevice
+			isOwnAccountDevice: peer.isOwnAccountDevice,
+			isSaved: isSaved ?? peer.isSaved
 		)
 	}
 
@@ -462,7 +476,8 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 				isTrusted: isTrusted,
 				avatarEmoji: peer.avatarEmoji,
 				deviceName: deviceName,
-				isOwnAccountDevice: peer.isOwnAccountDevice || (stored?.isOwnAccountDevice ?? false)
+				isOwnAccountDevice: peer.isOwnAccountDevice || (stored?.isOwnAccountDevice ?? false),
+				isSaved: stored != nil
 			)
 		}
 	}

@@ -18,7 +18,8 @@ public func annotatingOwnAccountDevices(
 			isTrusted: peer.isTrusted,
 			avatarEmoji: peer.avatarEmoji,
 			deviceName: peer.deviceName,
-			isOwnAccountDevice: ownDeviceIds.contains(peer.id)
+			isOwnAccountDevice: ownDeviceIds.contains(peer.id),
+			isSaved: peer.isSaved
 		)
 	}
 }

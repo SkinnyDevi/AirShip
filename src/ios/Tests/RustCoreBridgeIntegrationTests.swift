@@ -852,4 +852,54 @@ final class RustCoreBridgeIntegrationTests: XCTestCase {
 		)
 		XCTAssertEqual(customPreservedBridge.getLocalDeviceName(), "iPhone 18 Pro Max")
 	}
+
+	func testRustBridgeTracksIsSavedAcrossStoredAndDiscoveredPeers() async throws {
+		let storageURL = try makeTempDirectoryURL(label: "is_saved_storage")
+		let downloadsURL = try makeTempDirectoryURL(label: "is_saved_downloads")
+		let browser = LoopbackPeerBrowser()
+		let bridge = try RustAirShipCoreBridge(
+			storageDirectoryURL: storageURL,
+			downloadsDirectoryURL: downloadsURL,
+			defaultAlias: "Physical iPhone",
+			portAdvertiser: RecordingPortAdvertiser(),
+			browser: browser,
+			backgroundAssertion: NoopBackgroundAssertion(),
+			bindHost: "127.0.0.1"
+		)
+
+		let onlinePeer = PeerBridgeModel(
+			id: "USER_LAN_ALICE",
+			displayAlias: "Alice",
+			fingerprintHex: String(repeating: "a", count: 64),
+			isTrusted: false
+		)
+		await browser.setTargetPeer(onlinePeer, port: 53321)
+		try await bridge.startBroadcasting()
+		try await Task.sleep(for: .milliseconds(30))
+
+		let initialDiscovered = try await bridge.listPeers()
+		XCTAssertEqual(initialDiscovered.first(where: { $0.id == "USER_LAN_ALICE" })?.isSaved, false)
+
+		try await bridge.setPeerTrust(peerIdentifier: "USER_LAN_ALICE", isTrusted: true)
+		try await bridge.addPeer(
+			identifier: "USER_OFFLINE_BOB",
+			alias: "Bob",
+			fingerprintHex: String(repeating: "b", count: 64),
+			isTrusted: true
+		)
+
+		let savedPeers = try await bridge.listPeers()
+		XCTAssertEqual(savedPeers.first(where: { $0.id == "USER_LAN_ALICE" })?.isSaved, true)
+		XCTAssertEqual(savedPeers.first(where: { $0.id == "USER_OFFLINE_BOB" })?.isSaved, true)
+
+		_ = try await bridge.removePeer(identifier: "USER_LAN_ALICE")
+		_ = try await bridge.removePeer(identifier: "USER_OFFLINE_BOB")
+
+		let peersAfterRemove = try await bridge.listPeers()
+		XCTAssertEqual(peersAfterRemove.map(\.id), ["USER_LAN_ALICE"])
+		XCTAssertEqual(peersAfterRemove.first?.isSaved, false)
+		XCTAssertEqual(peersAfterRemove.first?.isTrusted, false)
+
+		try await bridge.stopBroadcasting()
+	}
 }
