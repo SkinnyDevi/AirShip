@@ -181,23 +181,34 @@ public struct AuthFlowSheetView: View {
 		.buttonStyle(.plain)
 		.disabled(!viewModel.canSubmit)
 		.opacity(viewModel.canSubmit ? 1.0 : 0.6)
+		.animation(.easeInOut(duration: 0.2), value: viewModel.canSubmit)
 		.padding(.top, 4)
+	}
+
+	private var submitButtonForeground: Color {
+		viewModel.canSubmit ? AirShipTheme.onAccentForeground : AirShipTheme.textSecondary
+	}
+
+	private var submitButtonGlass: Glass {
+		viewModel.canSubmit
+			? .regular.tint(AirShipTheme.accentCyan).interactive()
+			: .regular
 	}
 
 	private var submitButtonLabel: some View {
 		HStack(spacing: 8) {
 			if viewModel.isSubmitting {
 				ProgressView()
-					.tint(AirShipTheme.onAccentForeground)
+					.tint(submitButtonForeground)
 			}
 
 			Text(viewModel.mode.submitButtonTitle)
 				.font(.headline)
 		}
-		.foregroundStyle(AirShipTheme.onAccentForeground)
+		.foregroundStyle(submitButtonForeground)
 		.frame(maxWidth: .infinity)
 		.padding(.vertical, 12)
-		.glassEffect(.regular.tint(AirShipTheme.accentCyan).interactive(), in: .capsule)
+		.glassEffect(submitButtonGlass, in: .capsule)
 	}
 
 	@ViewBuilder

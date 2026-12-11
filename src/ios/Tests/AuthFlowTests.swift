@@ -427,6 +427,32 @@ final class AuthViewModelTests: XCTestCase {
 		XCTAssertEqual(service.currentSession(), .signedIn(createdAccount))
 	}
 
+	func testCreateAccountCanSubmitRequiresAllValidationRulesAndMatchingPasswords() {
+		let viewModel = AuthViewModel(authService: InMemoryAuthService(), initialMode: .createAccount)
+
+		viewModel.usernameInput = "A"
+		viewModel.emailInput = "bob@example.com"
+		viewModel.passwordInput = "Secret123!"
+		viewModel.confirmPasswordInput = "Secret123!"
+		XCTAssertFalse(viewModel.canSubmit)
+
+		viewModel.usernameInput = "Bob"
+		viewModel.emailInput = "invalid-email"
+		XCTAssertFalse(viewModel.canSubmit)
+
+		viewModel.emailInput = "bob@example.com"
+		viewModel.passwordInput = "secret123!"
+		viewModel.confirmPasswordInput = "secret123!"
+		XCTAssertFalse(viewModel.canSubmit)
+
+		viewModel.passwordInput = "Secret123!"
+		viewModel.confirmPasswordInput = "Different123!"
+		XCTAssertFalse(viewModel.canSubmit)
+
+		viewModel.confirmPasswordInput = "Secret123!"
+		XCTAssertTrue(viewModel.canSubmit)
+	}
+
 	func testForgotPasswordValidatesEmailAndShowsStatusBanner() async {
 		let seeded = makeSeededService()
 		let viewModel = AuthViewModel(authService: seeded.service)

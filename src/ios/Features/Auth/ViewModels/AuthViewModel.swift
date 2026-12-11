@@ -36,8 +36,16 @@ public final class AuthViewModel: ObservableObject {
 		let hasPassword = !passwordInput.isEmpty
 		guard hasEmail, hasPassword, !isSubmitting else { return false }
 		guard isCreateAccountMode else { return true }
-		return !usernameInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-			&& !confirmPasswordInput.isEmpty
+		return canSubmitCreateAccount
+	}
+
+	private var canSubmitCreateAccount: Bool {
+		let hasValidUsername = (try? AuthValidation.validateAuthUsername(usernameInput).get()) != nil
+		let hasValidEmail = (try? AuthValidation.validateAuthEmail(emailInput).get()) != nil
+		return hasValidUsername
+			&& hasValidEmail
+			&& passwordRequirements.satisfiesAll
+			&& doPasswordsMatch
 	}
 
 	private let authService: any AuthAuthenticating
