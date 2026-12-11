@@ -22,6 +22,7 @@
 		A10000010000000000000005 /* FirebaseAuthAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000006 /* FirebaseAuthAdapter.swift */; };
 		A10000010000000000000006 /* FirestoreUserAccountStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000007 /* FirestoreUserAccountStore.swift */; };
 		A10000010000000000000007 /* FirestoreDeviceRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000008 /* FirestoreDeviceRegistry.swift */; };
+		A10000010000000000000008 /* FirestoreTrustedContactsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000009 /* FirestoreTrustedContactsStore.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -34,6 +35,7 @@
 		A10000020000000000000006 /* FirebaseAuthAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FirebaseAuthAdapter.swift; path = Firebase/FirebaseAuthAdapter.swift; sourceTree = "<group>"; };
 		A10000020000000000000007 /* FirestoreUserAccountStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FirestoreUserAccountStore.swift; path = Firebase/FirestoreUserAccountStore.swift; sourceTree = "<group>"; };
 		A10000020000000000000008 /* FirestoreDeviceRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FirestoreDeviceRegistry.swift; path = Firebase/FirestoreDeviceRegistry.swift; sourceTree = "<group>"; };
+		A10000020000000000000009 /* FirestoreTrustedContactsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FirestoreTrustedContactsStore.swift; path = Firebase/FirestoreTrustedContactsStore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -82,6 +84,7 @@
 				A10000020000000000000006 /* FirebaseAuthAdapter.swift */,
 				A10000020000000000000007 /* FirestoreUserAccountStore.swift */,
 				A10000020000000000000008 /* FirestoreDeviceRegistry.swift */,
+				A10000020000000000000009 /* FirestoreTrustedContactsStore.swift */,
 			);
 			name = Firebase;
 			sourceTree = "<group>";
@@ -175,6 +178,7 @@
 				A10000010000000000000005 /* FirebaseAuthAdapter.swift in Sources */,
 				A10000010000000000000006 /* FirestoreUserAccountStore.swift in Sources */,
 				A10000010000000000000007 /* FirestoreDeviceRegistry.swift in Sources */,
+				A10000010000000000000008 /* FirestoreTrustedContactsStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -138,10 +138,8 @@ final class FirestoreDeviceRegistry: DeviceRegistrySyncing, PeerDirectoryLooking
 
 		do {
 			let account = try requireSignedInAccount()
-			let batch = firestore.batch()
-			batch.deleteDocument(deviceDocument(uid: account.uid, userNameId: trimmedId))
-			batch.deleteDocument(directoryDocument(userNameId: trimmedId))
-			try await batch.commit()
+			try await deviceDocument(uid: account.uid, userNameId: trimmedId).delete()
+			await deleteOwnedPeerDirectoryEntrySafely(uid: account.uid, userNameId: trimmedId)
 		} catch let error as DeviceRegistryError {
 			throw error
 		} catch {
@@ -155,16 +153,40 @@ final class FirestoreDeviceRegistry: DeviceRegistrySyncing, PeerDirectoryLooking
 			let snapshot = try await devicesCollection(uid: account.uid).getDocuments()
 			guard !snapshot.documents.isEmpty else { return }
 
+			for document in snapshot.documents {
+				let userNameId =
+					document.data()[FirestoreDeviceRegistrySchema.userNameIdField] as? String
+					?? document.documentID
+				await deleteOwnedPeerDirectoryEntrySafely(uid: account.uid, userNameId: userNameId)
+			}
+
 			let batch = firestore.batch()
 			for document in snapshot.documents {
 				batch.deleteDocument(document.reference)
-				batch.deleteDocument(directoryDocument(userNameId: document.documentID))
 			}
+
 			try await batch.commit()
 		} catch let error as DeviceRegistryError {
 			throw error
 		} catch {
 			throw DeviceRegistryError.deletionFailed(error.localizedDescription)
+		}
+	}
+
+	private func deleteOwnedPeerDirectoryEntrySafely(uid: String, userNameId: String) async {
+		let trimmedId = userNameId.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !trimmedId.isEmpty else { return }
+		do {
+			let directoryRef = directoryDocument(userNameId: trimmedId)
+			let snapshot = try await directoryRef.getDocument()
+			guard snapshot.exists,
+				let ownerUid = snapshot.data()?[FirestoreDeviceRegistrySchema.ownerUidField] as? String,
+				ownerUid == uid
+			else {
+				return
+			}
+			try await directoryRef.delete()
+		} catch {
 		}
 	}
 
