@@ -78,7 +78,16 @@ sealed class AuthError(val message: String) {
     data class UsernameTooLong(val maximumLength: Int) :
         AuthError("Username cannot exceed $maximumLength characters.")
     data object InvalidCredentials : AuthError("Invalid email or password.")
+    data object AccountNotFound : AuthError("No account found with this email address.")
+    data object EmailDomainNotFound :
+        AuthError("This email domain does not exist or cannot receive email.")
     data object EmailAlreadyInUse : AuthError("An account with this email already exists.")
+    data object RequiresRecentLogin :
+        AuthError("Please sign in again before completing this action.")
+    data object TooManyRequests :
+        AuthError("Too many attempts. Please wait a moment and try again.")
+    data object NetworkUnavailable :
+        AuthError("Network unavailable. Check your connection and try again.")
     data object NotAuthenticated : AuthError("You must be signed in to perform this action.")
     data class OperationFailed(val detail: String) : AuthError(detail)
 }

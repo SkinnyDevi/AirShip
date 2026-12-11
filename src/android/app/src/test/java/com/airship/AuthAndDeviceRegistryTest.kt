@@ -9,11 +9,16 @@ import com.airship.features.auth.AuthResult
 import com.airship.features.auth.AuthValidation
 import com.airship.features.auth.AuthViewModel
 import com.airship.features.auth.DeviceRegistryResult
+import com.airship.features.auth.DnsMxResponseParser
+import com.airship.features.auth.EmailDomainParser
+import com.airship.features.auth.EmailDomainValidating
 import com.airship.features.auth.InMemoryAuthService
 import com.airship.features.auth.InMemoryDeviceRegistry
 import com.airship.features.auth.InMemoryTrustedContactsStore
+import com.airship.features.auth.MxRecordInspector
 import com.airship.features.auth.RegisteredDeviceRecord
 import com.airship.features.auth.TrustedContactsSyncCoordinator
+import com.airship.firebase.mapFirebaseAuthErrorCode
 import com.airship.corebridge.BridgeResult
 import com.airship.features.settings.InMemoryUserAccountStore
 import com.airship.features.settings.SettingsViewModel
@@ -166,6 +171,85 @@ class AuthAndDeviceRegistryTest {
             "Password reset email sent to cris@airship.app",
             settingsViewModel.uiState.value.feedbackMessage
         )
+    }
+
+    @Test
+    fun testEmailDomainMxParserAndFirebaseErrorMapping() {
+        assertEquals(
+            AuthResult.Success("example.com"),
+            EmailDomainParser.extractDomain("  Cris@Example.COM ")
+        )
+        assertEquals(
+            AuthResult.Failure(AuthError.InvalidEmailFormat),
+            EmailDomainParser.extractDomain("not-an-email")
+        )
+
+        // Valid MX rdata: 2-byte preference (10) + non-null exchange label (0x04 'mail' 0x00)
+        val validMxRdata = byteArrayOf(0x00, 0x0A, 0x04, 'm'.code.toByte(), 'a'.code.toByte(), 'i'.code.toByte(), 'l'.code.toByte(), 0x00)
+        assertTrue(MxRecordInspector.isValidMailExchangeRecord(validMxRdata))
+
+        // RFC 7505 Null MX rdata: preference 0 + root label "." (0x00)
+        val nullMxRdata = byteArrayOf(0x00, 0x00, 0x00, 0x00)
+        assertFalse(MxRecordInspector.isValidMailExchangeRecord(nullMxRdata))
+
+        // Minimal DNS response packet with 0 questions, 1 valid MX answer
+        val validMxPacket = byteArrayOf(
+            0x12, 0x34, 0x81.toByte(), 0x80.toByte(), // Header: standard response, rcode=0
+            0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, // QD=0, AN=1
+            0x00, // Name: root
+            0x00, 0x0F, // Type: MX (15)
+            0x00, 0x01, // Class: IN (1)
+            0x00, 0x00, 0x00, 0x3C, // TTL
+            0x00, validMxRdata.size.toByte()
+        ) + validMxRdata
+        assertEquals(AuthResult.Success(Unit), DnsMxResponseParser.parse(validMxPacket))
+
+        // DNS response packet with NXDOMAIN (rcode = 3)
+        val nxDomainPacket = byteArrayOf(
+            0x12, 0x34, 0x81.toByte(), 0x83.toByte(),
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+        )
+        assertEquals(AuthResult.Failure(AuthError.EmailDomainNotFound), DnsMxResponseParser.parse(nxDomainPacket))
+
+        assertEquals(AuthError.AccountNotFound, mapFirebaseAuthErrorCode("ERROR_USER_NOT_FOUND", "fallback"))
+        assertEquals(AuthError.InvalidEmailFormat, mapFirebaseAuthErrorCode("ERROR_INVALID_EMAIL", "fallback"))
+        assertEquals(AuthError.EmailAlreadyInUse, mapFirebaseAuthErrorCode("ERROR_EMAIL_ALREADY_IN_USE", "fallback"))
+        assertEquals(AuthError.RequiresRecentLogin, mapFirebaseAuthErrorCode("ERROR_REQUIRES_RECENT_LOGIN", "fallback"))
+        assertEquals(AuthError.TooManyRequests, mapFirebaseAuthErrorCode("ERROR_TOO_MANY_REQUESTS", "fallback"))
+        assertEquals(AuthError.NetworkUnavailable, mapFirebaseAuthErrorCode("ERROR_NETWORK_REQUEST_FAILED", "fallback"))
+    }
+
+    @Test
+    fun testEmailDomainValidatorRejectsInvalidDomainInAuthAndForgotPasswordFlows() = runTest {
+        val rejectingValidator = object : EmailDomainValidating {
+            override suspend fun ensureDomainCanReceiveEmail(normalizedEmail: String): AuthResult<Unit> =
+                AuthResult.Failure(AuthError.EmailDomainNotFound)
+        }
+        val authService = InMemoryAuthService()
+        val authViewModel = AuthViewModel(
+            authService = authService,
+            emailDomainValidator = rejectingValidator
+        )
+
+        authViewModel.selectMode(AuthMode.CreateAccount)
+        authViewModel.updateUsername("Cris")
+        authViewModel.updateEmail("cris@nonexistent.invalid")
+        authViewModel.updatePassword("StrongPass1!")
+        authViewModel.updateConfirmPassword("StrongPass1!")
+        authViewModel.submit()
+
+        assertFalse(authService.currentSession.isAuthenticated)
+        assertEquals(AuthError.EmailDomainNotFound.message, authViewModel.uiState.value.errorMessage)
+
+        val forgotViewModel = authViewModel.makeForgotPasswordViewModel()
+        forgotViewModel.sendResetEmail()
+        assertFalse(forgotViewModel.uiState.value.didSendResetEmail)
+        assertEquals(AuthError.EmailDomainNotFound.message, forgotViewModel.uiState.value.errorMessage)
+
+        val signInMissingAccount = authService.signIn("missing@example.com", "StrongPass1!")
+        assertEquals(AuthResult.Failure(AuthError.AccountNotFound), signInMissingAccount)
+        val resetMissingAccount = authService.sendPasswordReset("missing@example.com")
+        assertEquals(AuthResult.Failure(AuthError.AccountNotFound), resetMissingAccount)
     }
 
     @Test

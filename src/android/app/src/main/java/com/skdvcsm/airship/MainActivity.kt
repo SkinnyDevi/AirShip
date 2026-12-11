@@ -33,6 +33,7 @@ import com.airship.designsystem.resolveAppearanceScheme
 import com.airship.features.auth.AccountDeviceRegistryCoordinator
 import com.airship.features.auth.AuthFlowSheet
 import com.airship.features.auth.AuthViewModel
+import com.airship.features.auth.DnsEmailDomainValidator
 import com.airship.features.auth.TrustedContactsSyncCoordinator
 import com.airship.features.home.HomeViewModel
 import com.airship.features.receive.ReceiveScreen
@@ -235,6 +236,7 @@ class MainActivity : ComponentActivity() {
         )
         onTrustContactsReconciled = { trustListViewModel.loadPeers() }
         contactsSyncCoordinator.startObserving(lifecycleScope)
+        val emailDomainValidator = DnsEmailDomainValidator()
         val settingsViewModel = SettingsViewModel(
             coreBridge = coreBridge,
             appearanceStore = SharedPreferencesAppearanceStore(applicationContext),
@@ -242,6 +244,7 @@ class MainActivity : ComponentActivity() {
             cloudUserAccountStore = cloudServices.cloudUserAccountStore,
             permissionInspector = AndroidPermissionInspector(applicationContext),
             authService = cloudServices.authService,
+            emailDomainValidator = emailDomainValidator,
             deviceRegistryCoordinator = deviceRegistryCoordinator,
             trustedContactsCoordinator = contactsSyncCoordinator,
             appVersionDescription = formattedAppVersionDescription(
@@ -257,6 +260,7 @@ class MainActivity : ComponentActivity() {
         var isAuthSheetVisible by mutableStateOf(false)
         val authViewModel = AuthViewModel(
             authService = cloudServices.authService,
+            emailDomainValidator = emailDomainValidator,
             onAuthenticated = { _ ->
                 isAuthSheetVisible = false
             }

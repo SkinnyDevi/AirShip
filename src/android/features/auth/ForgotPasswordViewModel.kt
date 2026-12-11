@@ -21,6 +21,7 @@ data class ForgotPasswordUiState(
 
 class ForgotPasswordViewModel(
     private val authService: AuthService,
+    private val emailDomainValidator: EmailDomainValidating = AllowAllEmailDomainValidator(),
     initialEmail: String = ""
 ) : ViewModel() {
 
@@ -82,6 +83,18 @@ class ForgotPasswordViewModel(
                     errorMessage = null,
                     statusMessage = null
                 )
+            }
+            val domainCheck = emailDomainValidator.ensureDomainCanReceiveEmail(normalizedEmail)
+            if (domainCheck is AuthResult.Failure) {
+                _uiState.update {
+                    it.copy(
+                        isSubmitting = false,
+                        didSendResetEmail = false,
+                        statusMessage = null,
+                        errorMessage = domainCheck.error.message
+                    )
+                }
+                return@launch
             }
             when (val result = authService.sendPasswordReset(normalizedEmail)) {
                 is AuthResult.Success -> _uiState.update {

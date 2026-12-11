@@ -35,7 +35,7 @@ class InMemoryAuthService(
     override suspend fun signIn(email: String, password: String): AuthResult<AuthenticatedAccount> {
         val normalized = email.trim().lowercase()
         val stored = accountsByEmail[normalized]
-            ?: return AuthResult.Failure(AuthError.InvalidCredentials)
+            ?: return AuthResult.Failure(AuthError.AccountNotFound)
         if (stored.password != password) {
             return AuthResult.Failure(AuthError.InvalidCredentials)
         }
@@ -68,7 +68,13 @@ class InMemoryAuthService(
 
     override suspend fun sendPasswordReset(email: String): AuthResult<Unit> =
         when (val validated = AuthValidation.validateAuthEmail(email)) {
-            is AuthResult.Success -> AuthResult.Success(Unit)
+            is AuthResult.Success -> {
+                if (accountsByEmail.containsKey(validated.value)) {
+                    AuthResult.Success(Unit)
+                } else {
+                    AuthResult.Failure(AuthError.AccountNotFound)
+                }
+            }
             is AuthResult.Failure -> validated
         }
 

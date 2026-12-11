@@ -46,6 +46,7 @@ data class AuthFormUiState(
 
 class AuthViewModel(
     private val authService: AuthService,
+    private val emailDomainValidator: EmailDomainValidating = AllowAllEmailDomainValidator(),
     private val onAuthenticated: (AuthenticatedAccount) -> Unit = {}
 ) : ViewModel() {
 
@@ -79,6 +80,7 @@ class AuthViewModel(
     fun makeForgotPasswordViewModel(): ForgotPasswordViewModel =
         ForgotPasswordViewModel(
             authService = authService,
+            emailDomainValidator = emailDomainValidator,
             initialEmail = _uiState.value.email
         )
 
@@ -100,6 +102,11 @@ class AuthViewModel(
         val email = (validatedEmail as AuthResult.Success).value
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true, errorMessage = null, infoMessage = null) }
+            val domainCheck = emailDomainValidator.ensureDomainCanReceiveEmail(email)
+            if (domainCheck is AuthResult.Failure) {
+                _uiState.update { it.copy(isSubmitting = false, errorMessage = domainCheck.error.message) }
+                return@launch
+            }
             when (val result = authService.sendPasswordReset(email)) {
                 is AuthResult.Success -> _uiState.update {
                     it.copy(isSubmitting = false, infoMessage = "Password reset email sent to $email.")
@@ -119,7 +126,7 @@ class AuthViewModel(
 
         val email = (emailResult as AuthResult.Success).value
         val password = (passwordResult as AuthResult.Success).value
-        executeAuthCall { authService.signIn(email, password) }
+        executeAuthCall(email) { authService.signIn(email, password) }
     }
 
     private fun submitCreateAccount(state: AuthFormUiState) {
@@ -135,12 +142,22 @@ class AuthViewModel(
         val username = (usernameResult as AuthResult.Success).value
         val email = (emailResult as AuthResult.Success).value
         val password = (passwordResult as AuthResult.Success).value
-        executeAuthCall { authService.createAccount(email, password, username) }
+        executeAuthCall(email) { authService.createAccount(email, password, username) }
     }
 
-    private fun executeAuthCall(call: suspend () -> AuthResult<AuthenticatedAccount>) {
+    private fun executeAuthCall(
+        normalizedEmail: String,
+        call: suspend () -> AuthResult<AuthenticatedAccount>
+    ) {
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true, errorMessage = null, infoMessage = null) }
+            val domainCheck = emailDomainValidator.ensureDomainCanReceiveEmail(normalizedEmail)
+            if (domainCheck is AuthResult.Failure) {
+                _uiState.update {
+                    it.copy(isSubmitting = false, errorMessage = domainCheck.error.message)
+                }
+                return@launch
+            }
             when (val result = call()) {
                 is AuthResult.Success -> {
                     _uiState.value = AuthFormUiState()

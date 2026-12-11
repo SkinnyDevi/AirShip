@@ -7,12 +7,14 @@ import com.airship.corebridge.BridgeResult
 import com.airship.corebridge.NetworkInterfaceState
 import com.airship.designsystem.AppearanceMode
 import com.airship.features.auth.AccountDeviceRegistryCoordinator
+import com.airship.features.auth.AllowAllEmailDomainValidator
 import com.airship.features.auth.AuthResult
 import com.airship.features.auth.AuthService
 import com.airship.features.auth.AuthSessionState
 import com.airship.features.auth.AuthValidation
 import com.airship.features.auth.AuthenticatedAccount
 import com.airship.features.auth.DeviceRegistryResult
+import com.airship.features.auth.EmailDomainValidating
 import com.airship.features.auth.TrustedContactsResult
 import com.airship.features.auth.TrustedContactsSyncCoordinator
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -82,6 +84,7 @@ class SettingsViewModel(
     private val cloudUserAccountStore: CloudUserAccountStore? = null,
     private val permissionInspector: PermissionInspector = MockPermissionInspector(),
     private val authService: AuthService? = null,
+    private val emailDomainValidator: EmailDomainValidating = AllowAllEmailDomainValidator(),
     private val deviceRegistryCoordinator: AccountDeviceRegistryCoordinator? = null,
     private val trustedContactsCoordinator: TrustedContactsSyncCoordinator? = null,
     appVersionDescription: String = formattedAppVersionDescription(AppVersionDefaults.FallbackShortVersion, null),
@@ -314,6 +317,11 @@ class SettingsViewModel(
         }
         val normalizedEmail = (validatedEmail as AuthResult.Success).value
         viewModelScope.launch {
+            val domainCheck = emailDomainValidator.ensureDomainCanReceiveEmail(normalizedEmail)
+            if (domainCheck is AuthResult.Failure) {
+                emitFeedback(domainCheck.error.message)
+                return@launch
+            }
             when (val result = service.sendPasswordReset(normalizedEmail)) {
                 is AuthResult.Success -> emitFeedback("Password reset email sent to $normalizedEmail")
                 is AuthResult.Failure -> emitFeedback(result.error.message)

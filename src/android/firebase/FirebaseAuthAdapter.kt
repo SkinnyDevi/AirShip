@@ -4,11 +4,18 @@ import com.airship.features.auth.AuthError
 import com.airship.features.auth.AuthResult
 import com.airship.features.auth.AuthService
 import com.airship.features.auth.AuthSessionState
+import com.airship.features.auth.AuthValidationDefaults
 import com.airship.features.auth.AuthenticatedAccount
+import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.FirebaseTooManyRequestsException
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.UserProfileChangeRequest
 import java.util.concurrent.atomic.AtomicBoolean
@@ -28,9 +35,38 @@ private fun FirebaseUser?.toAuthSessionState(): AuthSessionState {
     )
 }
 
+internal fun mapFirebaseAuthErrorCode(errorCode: String, fallbackMessage: String): AuthError =
+    when (errorCode) {
+        "ERROR_INVALID_EMAIL" -> AuthError.InvalidEmailFormat
+        "ERROR_MISSING_EMAIL" -> AuthError.EmptyEmail
+        "ERROR_USER_NOT_FOUND" -> AuthError.AccountNotFound
+        "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL" -> AuthError.InvalidCredentials
+        "ERROR_EMAIL_ALREADY_IN_USE" -> AuthError.EmailAlreadyInUse
+        "ERROR_WEAK_PASSWORD" -> AuthError.WeakPassword(AuthValidationDefaults.MinimumPasswordLength)
+        "ERROR_REQUIRES_RECENT_LOGIN" -> AuthError.RequiresRecentLogin
+        "ERROR_TOO_MANY_REQUESTS" -> AuthError.TooManyRequests
+        "ERROR_NETWORK_REQUEST_FAILED" -> AuthError.NetworkUnavailable
+        else -> AuthError.OperationFailed(fallbackMessage)
+    }
+
 private fun mapFirebaseAuthError(error: Throwable): AuthError = when (error) {
-    is FirebaseAuthInvalidCredentialsException -> AuthError.InvalidCredentials
+    is FirebaseNetworkException -> AuthError.NetworkUnavailable
+    is FirebaseTooManyRequestsException -> AuthError.TooManyRequests
+    is FirebaseAuthInvalidUserException -> AuthError.AccountNotFound
+    is FirebaseAuthRecentLoginRequiredException -> AuthError.RequiresRecentLogin
     is FirebaseAuthUserCollisionException -> AuthError.EmailAlreadyInUse
+    is FirebaseAuthWeakPasswordException ->
+        AuthError.WeakPassword(AuthValidationDefaults.MinimumPasswordLength)
+    is FirebaseAuthInvalidCredentialsException ->
+        mapFirebaseAuthErrorCode(
+            errorCode = error.errorCode,
+            fallbackMessage = AuthError.InvalidCredentials.message
+        )
+    is FirebaseAuthException ->
+        mapFirebaseAuthErrorCode(
+            errorCode = error.errorCode,
+            fallbackMessage = error.localizedMessage ?: "Authentication failed."
+        )
     else -> AuthError.OperationFailed(error.localizedMessage ?: "Authentication failed.")
 }
 
