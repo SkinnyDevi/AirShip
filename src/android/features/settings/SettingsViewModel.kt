@@ -361,6 +361,7 @@ class SettingsViewModel(
         viewModelScope.launch {
             coreBridge.updateLocalAvatarEmoji(normalizedEmoji)
             syncCloudAvatarEmojiIfAuthenticated(normalizedEmoji)
+            syncCurrentDeviceIfAuthenticated()
             onLocalIdentityChanged()
         }
     }

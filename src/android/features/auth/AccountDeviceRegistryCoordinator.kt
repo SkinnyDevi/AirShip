@@ -2,6 +2,7 @@ package com.airship.features.auth
 
 import android.util.Base64
 import com.airship.corebridge.AirShipCoreBridge
+import com.airship.corebridge.resolvedPeerAvatarEmoji
 import com.airship.corebridge.resolvedPeerDeviceName
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -63,6 +64,7 @@ class AccountDeviceRegistryCoordinator(
             userNameId = coreBridge.getLocalUserNameId(),
             deviceName = resolvedPeerDeviceName(coreBridge.getLocalDeviceName()),
             displayAlias = coreBridge.getLocalDisplayAlias(),
+            avatarEmoji = resolvedPeerAvatarEmoji(coreBridge.getLocalAvatarEmoji()),
             fingerprintHex = coreBridge.getLocalFingerprint(),
             publicKeyBase64 = encodePublicKeyBase64(coreBridge.getLocalPublicKeyBytes()),
             platform = platform,

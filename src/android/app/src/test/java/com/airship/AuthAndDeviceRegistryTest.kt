@@ -20,6 +20,7 @@ import com.airship.features.settings.SettingsViewModel
 import com.airship.features.trustlist.TrustListViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -103,6 +104,7 @@ class AuthAndDeviceRegistryTest {
         val mockBridge = MockCoreBridge(
             localUserNameId = "USER_ANDROID_1",
             localDisplayAlias = "Cris",
+            localAvatarEmoji = "🚀",
             localDeviceName = "Pixel 9"
         )
         val registry = InMemoryDeviceRegistry()
@@ -127,6 +129,8 @@ class AuthAndDeviceRegistryTest {
 
         val lookup = registry.lookupPeer("USER_ANDROID_1") as DeviceRegistryResult.Success
         assertEquals("Pixel 9", lookup.value?.deviceName)
+        assertEquals("🚀", lookup.value?.avatarEmoji)
+        assertEquals("Cris", lookup.value?.displayAlias)
 
         coordinator.unregisterCurrentDevice("uid_1")
         val afterSignOutLookup = registry.lookupPeer("USER_ANDROID_1") as DeviceRegistryResult.Success
@@ -159,6 +163,7 @@ class AuthAndDeviceRegistryTest {
                 userNameId = "USER_DIR_99",
                 deviceName = "iPhone 16 Pro",
                 displayAlias = "Felix Cloud",
+                avatarEmoji = "🦊",
                 fingerprintHex = "c".repeat(64),
                 publicKeyBase64 = "ZmFrZQ==",
                 platform = "ios",
@@ -178,13 +183,107 @@ class AuthAndDeviceRegistryTest {
         authService.createAccount("cris@airship.app", "StrongPass1!", "Cris")
         assertTrue(viewModel.uiState.value.isAuthenticated)
 
-        viewModel.updateNewUserId("USER_DIR_99")
+        viewModel.updateNewUserId("user_dir_99")
         viewModel.submitNewUser()
         val addedPeer = viewModel.uiState.value.peers.first { it.identifier == "USER_DIR_99" }
         assertEquals("Felix Cloud", addedPeer.displayAlias)
         assertEquals("iPhone 16 Pro", addedPeer.deviceName)
+        assertEquals("🦊", addedPeer.avatarEmoji)
         assertEquals("c".repeat(64), addedPeer.fingerprintHex)
         assertTrue(addedPeer.isTrusted)
+    }
+
+    @Test
+    fun testTrustListManualAddSurfacesDirectoryLookupErrorsWithoutAddingPlaceholder() = runTest {
+        val authService = InMemoryAuthService()
+        authService.createAccount("cris@airship.app", "StrongPass1!", "Cris")
+        val registry = InMemoryDeviceRegistry().apply {
+            simulatedLookupError = "network offline"
+        }
+        val mockBridge = MockCoreBridge(localUserNameId = "USER_ANDROID_1")
+        val viewModel = TrustListViewModel(
+            coreBridge = mockBridge,
+            authSessionProvider = authService,
+            peerDirectoryLookup = registry
+        )
+
+        viewModel.updateNewUserId("USER_DIR_BOB")
+        viewModel.submitNewUser()
+
+        assertTrue(viewModel.uiState.value.peers.isEmpty())
+        assertEquals("network offline", viewModel.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun testTrustListRefreshUpdatesSavedPeerProfileFromDirectoryWhileOfflineFromLan() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val authService = InMemoryAuthService()
+        val registry = InMemoryDeviceRegistry()
+        val contactsStore = InMemoryTrustedContactsStore()
+
+        registry.registerDevice(
+            uid = "uid-bob",
+            record = RegisteredDeviceRecord(
+                userNameId = "USER_DIR_BOB",
+                deviceName = "Bob's iPhone 17",
+                displayAlias = "Bob",
+                avatarEmoji = "😊",
+                fingerprintHex = "a".repeat(64),
+                publicKeyBase64 = "pk_bob",
+                platform = "ios",
+                ownerUid = "uid-bob"
+            )
+        )
+
+        authService.createAccount("alice@airship.app", "StrongPass1!", "Alice")
+        val aliceUid = authService.currentSession.currentAccount?.uid.orEmpty()
+        val mockBridge = MockCoreBridge(localUserNameId = "USER_ALICE")
+        val contactsCoordinator = TrustedContactsSyncCoordinator(
+            coreBridge = mockBridge,
+            authSessionProvider = authService,
+            trustedContactsStore = contactsStore
+        )
+        val viewModel = TrustListViewModel(
+            coreBridge = mockBridge,
+            authSessionProvider = authService,
+            peerDirectoryLookup = registry,
+            trustedContactsCoordinator = contactsCoordinator
+        )
+
+        viewModel.updateNewUserId("USER_DIR_BOB")
+        viewModel.submitNewUser()
+        assertEquals("Bob", viewModel.uiState.value.peers.first().displayAlias)
+        assertEquals("😊", viewModel.uiState.value.peers.first().avatarEmoji)
+
+        registry.registerDevice(
+            uid = "uid-bob",
+            record = RegisteredDeviceRecord(
+                userNameId = "USER_DIR_BOB",
+                deviceName = "Bob's iPhone 18 Pro",
+                displayAlias = "Bob Updated",
+                avatarEmoji = "🚀",
+                fingerprintHex = "b".repeat(64),
+                publicKeyBase64 = "pk_bob_2",
+                platform = "ios",
+                ownerUid = "uid-bob"
+            )
+        )
+
+        viewModel.refreshPeers()
+        testScheduler.advanceUntilIdle()
+
+        val refreshedPeer = viewModel.uiState.value.peers.first { it.identifier == "USER_DIR_BOB" }
+        assertEquals("Bob Updated", refreshedPeer.displayAlias)
+        assertEquals("🚀", refreshedPeer.avatarEmoji)
+        assertEquals("Bob's iPhone 18 Pro", refreshedPeer.deviceName)
+        assertEquals("b".repeat(64), refreshedPeer.fingerprintHex)
+
+        val syncedContacts = contactsStore.observeTrustedContacts(aliceUid).first()
+        val syncedContact = syncedContacts.first { it.peerIdentifier == "USER_DIR_BOB" }
+        assertEquals("Bob Updated", syncedContact.displayAlias)
+        assertEquals("🚀", syncedContact.avatarEmoji)
+        assertEquals("Bob's iPhone 18 Pro", syncedContact.deviceName)
+        assertEquals("uid-bob", syncedContact.linkedUid)
     }
 
     @Test

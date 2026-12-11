@@ -5,9 +5,11 @@ import androidx.lifecycle.viewModelScope
 import com.airship.corebridge.AirShipCoreBridge
 import com.airship.corebridge.BridgeResult
 import com.airship.corebridge.PeerBridgeModel
+import com.airship.corebridge.resolvedPeerAvatarEmoji
 import com.airship.features.auth.AuthSessionProvider
 import com.airship.features.auth.DeviceRegistryResult
 import com.airship.features.auth.OwnAccountDeviceProviding
+import com.airship.features.auth.PeerDirectoryEntry
 import com.airship.features.auth.PeerDirectoryLookingUp
 import com.airship.features.auth.TrustedContactRecord
 import com.airship.features.auth.TrustedContactsResult
@@ -23,6 +25,50 @@ enum class SocialFilterTab(val title: String) {
     All("All"),
     Trusted("Trusted"),
     Nearby("Nearby")
+}
+
+private fun isMeaningfulPeerAlias(alias: String, peerId: String): Boolean {
+    val trimmed = alias.trim()
+    return trimmed.isNotEmpty() && !trimmed.equals(peerId, ignoreCase = true)
+}
+
+private fun resolvedDirectoryPeerAlias(
+    entry: PeerDirectoryEntry,
+    existingPeer: PeerBridgeModel?
+): String {
+    if (isMeaningfulPeerAlias(entry.displayAlias, entry.userNameId)) {
+        return entry.displayAlias.trim()
+    }
+    if (existingPeer != null && isMeaningfulPeerAlias(existingPeer.displayAlias, entry.userNameId)) {
+        return existingPeer.displayAlias
+    }
+    val trimmedDirectoryAlias = entry.displayAlias.trim()
+    return trimmedDirectoryAlias.ifEmpty { entry.userNameId }
+}
+
+private fun resolvedUpdatedContactRecord(
+    entry: PeerDirectoryEntry,
+    existingPeer: PeerBridgeModel
+): TrustedContactRecord? {
+    val nextAlias = resolvedDirectoryPeerAlias(entry, existingPeer)
+    val nextEmoji = resolvedPeerAvatarEmoji(entry.avatarEmoji)
+    val nextDeviceName = entry.deviceName.ifBlank { existingPeer.deviceName }
+    val nextFingerprint = entry.fingerprintHex.ifBlank { existingPeer.fingerprintHex }
+    val hasChanged = nextAlias != existingPeer.displayAlias ||
+        nextEmoji != existingPeer.avatarEmoji ||
+        nextDeviceName != existingPeer.deviceName ||
+        !nextFingerprint.equals(existingPeer.fingerprintHex, ignoreCase = true)
+    if (!hasChanged) return null
+
+    return TrustedContactRecord(
+        peerIdentifier = existingPeer.identifier,
+        displayAlias = nextAlias,
+        deviceName = nextDeviceName,
+        avatarEmoji = nextEmoji,
+        fingerprintHex = nextFingerprint,
+        isTrusted = existingPeer.isTrusted,
+        linkedUid = entry.ownerUid.takeIf { it.isNotBlank() }
+    )
 }
 
 sealed class TrustListConfirmationAction {
@@ -105,6 +151,7 @@ class TrustListViewModel(
         )
     )
     val uiState: StateFlow<TrustListUiState> = _uiState.asStateFlow()
+    private val directoryRefreshedPeerIds = mutableSetOf<String>()
 
     init {
         observeAuthSession()
@@ -117,6 +164,9 @@ class TrustListViewModel(
         val provider = authSessionProvider ?: return
         viewModelScope.launch {
             provider.sessionFlow.collect { session ->
+                if (!session.isAuthenticated) {
+                    directoryRefreshedPeerIds.clear()
+                }
                 _uiState.update { current ->
                     current.copy(
                         isAuthenticated = session.isAuthenticated,
@@ -167,15 +217,8 @@ class TrustListViewModel(
 
     fun loadPeers() {
         viewModelScope.launch {
-            val latestSocialId = coreBridge.getLocalUserNameId()
-            when (val result = coreBridge.listPeers()) {
-                is BridgeResult.Success -> _uiState.update {
-                    it.copy(localSocialId = latestSocialId, peers = tagOwnAccountDevices(result.value))
-                }
-
-                is BridgeResult.Failure -> _uiState.update {
-                    it.copy(localSocialId = latestSocialId, errorMessage = result.message)
-                }
+            if (reloadLocalPeersSnapshot()) {
+                refreshPendingSavedPeersFromDirectory()
             }
         }
     }
@@ -183,24 +226,85 @@ class TrustListViewModel(
     fun refreshPeers() {
         viewModelScope.launch {
             val startedAtMillis = System.currentTimeMillis()
+            directoryRefreshedPeerIds.clear()
             _uiState.update { it.copy(isRefreshingPeers = true, errorMessage = null) }
             coreBridge.refreshDiscovery()
             val elapsedMillis = System.currentTimeMillis() - startedAtMillis
             val remainingMillis = (1_000L - elapsedMillis).coerceAtLeast(0L)
             if (remainingMillis > 0L) delay(remainingMillis)
-            val latestSocialId = coreBridge.getLocalUserNameId()
-            val refreshedPeers = when (val result = coreBridge.listPeers()) {
-                is BridgeResult.Success -> result.value
-                is BridgeResult.Failure -> _uiState.value.peers
+            if (reloadLocalPeersSnapshot()) {
+                refreshPendingSavedPeersFromDirectory()
             }
-            _uiState.update {
-                it.copy(
-                    localSocialId = latestSocialId,
-                    peers = refreshedPeers,
-                    isRefreshingPeers = false
-                )
+            _uiState.update { it.copy(isRefreshingPeers = false) }
+        }
+    }
+
+    private suspend fun reloadLocalPeersSnapshot(): Boolean {
+        val latestSocialId = coreBridge.getLocalUserNameId()
+        return when (val result = coreBridge.listPeers()) {
+            is BridgeResult.Success -> {
+                _uiState.update {
+                    it.copy(
+                        localSocialId = latestSocialId,
+                        peers = tagOwnAccountDevices(result.value)
+                    )
+                }
+                true
+            }
+
+            is BridgeResult.Failure -> {
+                _uiState.update {
+                    it.copy(localSocialId = latestSocialId, errorMessage = result.message)
+                }
+                false
             }
         }
+    }
+
+    private suspend fun refreshPendingSavedPeersFromDirectory() {
+        val lookup = peerDirectoryLookup ?: return
+        if (!isSessionAuthenticated()) return
+        val pendingPeers = _uiState.value.peers.filter { peer ->
+            (peer.isSaved || peer.isTrusted) &&
+                !peer.isNearby &&
+                peer.identifier !in directoryRefreshedPeerIds
+        }
+        if (pendingPeers.isEmpty()) return
+        pendingPeers.forEach { directoryRefreshedPeerIds.add(it.identifier) }
+
+        var didUpdateAny = false
+        for (peer in pendingPeers) {
+            if (refreshSavedPeerFromDirectory(peer, lookup)) {
+                didUpdateAny = true
+            }
+        }
+        if (didUpdateAny && isSessionAuthenticated()) {
+            reloadLocalPeersSnapshot()
+        }
+    }
+
+    private suspend fun refreshSavedPeerFromDirectory(
+        peer: PeerBridgeModel,
+        lookup: PeerDirectoryLookingUp
+    ): Boolean {
+        val entry = when (val result = lookup.lookupPeer(peer.identifier)) {
+            is DeviceRegistryResult.Success -> result.value
+            is DeviceRegistryResult.Failure -> null
+        } ?: return false
+
+        val updatedRecord = resolvedUpdatedContactRecord(entry, peer) ?: return false
+        coreBridge.addPeer(
+            identifier = peer.identifier,
+            alias = updatedRecord.displayAlias,
+            fingerprintHex = updatedRecord.fingerprintHex,
+            isTrusted = peer.isTrusted,
+            avatarEmoji = updatedRecord.avatarEmoji,
+            deviceName = updatedRecord.deviceName
+        )
+        if (peer.isTrusted) {
+            trustedContactsCoordinator?.syncUpsertContact(updatedRecord)
+        }
+        return true
     }
 
     fun selectFilter(filter: SocialFilterTab) {
@@ -301,29 +405,27 @@ class TrustListViewModel(
         }
 
         viewModelScope.launch {
-            val directoryEntry = lookupPeerDirectoryEntry(trimmedId)
-            val resolvedAlias = directoryEntry?.displayAlias?.takeIf { it.isNotBlank() } ?: trimmedId
-            val resolvedFingerprint = directoryEntry?.fingerprintHex?.takeIf { it.length == 64 }
-                ?: "0".repeat(64)
-            val resolvedDeviceName = directoryEntry?.deviceName.orEmpty()
+            val existingPeer = _uiState.value.peers.firstOrNull {
+                it.identifier.equals(trimmedId, ignoreCase = true)
+            }
+            val directoryEntry = when (val lookupResult = peerDirectoryLookup?.lookupPeer(trimmedId)) {
+                is DeviceRegistryResult.Success -> lookupResult.value
+                is DeviceRegistryResult.Failure -> {
+                    if (existingPeer == null) {
+                        _uiState.update { it.copy(errorMessage = lookupResult.message) }
+                        return@launch
+                    }
+                    null
+                }
+                null -> null
+            }
 
-            coreBridge.addPeer(
-                identifier = trimmedId,
-                alias = resolvedAlias,
-                fingerprintHex = resolvedFingerprint,
-                isTrusted = true,
-                deviceName = resolvedDeviceName
-            )
-            val syncResult = trustedContactsCoordinator?.syncUpsertContact(
-                TrustedContactRecord(
-                    peerIdentifier = trimmedId,
-                    displayAlias = resolvedAlias,
-                    deviceName = resolvedDeviceName,
-                    fingerprintHex = resolvedFingerprint,
-                    isTrusted = true,
-                    linkedUid = directoryEntry?.ownerUid
-                )
-            )
+            val contactRecord = when {
+                directoryEntry != null -> addDirectoryPeer(directoryEntry, existingPeer)
+                existingPeer != null -> addExistingPeer(existingPeer)
+                else -> addPlaceholderPeer(trimmedId)
+            }
+            val syncResult = trustedContactsCoordinator?.syncUpsertContact(contactRecord)
             if (syncResult is TrustedContactsResult.Failure) {
                 _uiState.update { it.copy(errorMessage = syncResult.message) }
             }
@@ -331,13 +433,73 @@ class TrustListViewModel(
                 newUserIdInput = "",
                 isAddDrawerExpanded = false
             )
-            loadPeers()
+            reloadLocalPeersSnapshot()
         }
     }
 
-    private suspend fun lookupPeerDirectoryEntry(userNameId: String) =
-        when (val result = peerDirectoryLookup?.lookupPeer(userNameId)) {
-            is DeviceRegistryResult.Success -> result.value
-            else -> null
-        }
+    private suspend fun addDirectoryPeer(
+        entry: PeerDirectoryEntry,
+        existingPeer: PeerBridgeModel?
+    ): TrustedContactRecord {
+        val resolvedAlias = resolvedDirectoryPeerAlias(entry, existingPeer)
+        val resolvedDeviceName = entry.deviceName.ifBlank { existingPeer?.deviceName.orEmpty() }
+        val resolvedEmoji = resolvedPeerAvatarEmoji(entry.avatarEmoji)
+        val resolvedFingerprint = entry.fingerprintHex.takeIf { it.length == 64 }
+            ?: existingPeer?.fingerprintHex?.takeIf { it.length == 64 }
+            ?: "0".repeat(64)
+        directoryRefreshedPeerIds.add(entry.userNameId)
+        coreBridge.addPeer(
+            identifier = entry.userNameId,
+            alias = resolvedAlias,
+            fingerprintHex = resolvedFingerprint,
+            isTrusted = true,
+            avatarEmoji = resolvedEmoji,
+            deviceName = resolvedDeviceName
+        )
+        return TrustedContactRecord(
+            peerIdentifier = entry.userNameId,
+            displayAlias = resolvedAlias,
+            deviceName = resolvedDeviceName,
+            avatarEmoji = resolvedEmoji,
+            fingerprintHex = resolvedFingerprint,
+            isTrusted = true,
+            linkedUid = entry.ownerUid.takeIf { it.isNotBlank() }
+        )
+    }
+
+    private suspend fun addExistingPeer(existingPeer: PeerBridgeModel): TrustedContactRecord {
+        val resolvedFingerprint = existingPeer.fingerprintHex.ifBlank { "0".repeat(64) }
+        coreBridge.addPeer(
+            identifier = existingPeer.identifier,
+            alias = existingPeer.displayAlias,
+            fingerprintHex = resolvedFingerprint,
+            isTrusted = true,
+            avatarEmoji = existingPeer.avatarEmoji,
+            deviceName = existingPeer.deviceName
+        )
+        return TrustedContactRecord(
+            peerIdentifier = existingPeer.identifier,
+            displayAlias = existingPeer.displayAlias,
+            deviceName = existingPeer.deviceName,
+            avatarEmoji = existingPeer.avatarEmoji,
+            fingerprintHex = resolvedFingerprint,
+            isTrusted = true
+        )
+    }
+
+    private suspend fun addPlaceholderPeer(identifier: String): TrustedContactRecord {
+        val placeholderFingerprint = "0".repeat(64)
+        coreBridge.addPeer(
+            identifier = identifier,
+            alias = identifier,
+            fingerprintHex = placeholderFingerprint,
+            isTrusted = true
+        )
+        return TrustedContactRecord(
+            peerIdentifier = identifier,
+            displayAlias = identifier,
+            fingerprintHex = placeholderFingerprint,
+            isTrusted = true
+        )
+    }
 }

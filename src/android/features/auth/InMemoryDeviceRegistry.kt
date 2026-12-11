@@ -1,16 +1,21 @@
 package com.airship.features.auth
 
+import com.airship.corebridge.resolvedPeerAvatarEmoji
 import com.airship.corebridge.resolvedPeerDeviceName
 
 class InMemoryDeviceRegistry : DeviceRegistrySyncing, PeerDirectoryLookingUp {
     private val devicesByUid = mutableMapOf<String, MutableMap<String, RegisteredDeviceRecord>>()
     private val directoryByUserNameId = mutableMapOf<String, PeerDirectoryEntry>()
+    var simulatedLookupError: String? = null
 
     override suspend fun registerDevice(
         uid: String,
         record: RegisteredDeviceRecord
     ): DeviceRegistryResult<Unit> {
-        val normalized = record.copy(deviceName = resolvedPeerDeviceName(record.deviceName))
+        val normalized = record.copy(
+            deviceName = resolvedPeerDeviceName(record.deviceName),
+            avatarEmoji = resolvedPeerAvatarEmoji(record.avatarEmoji)
+        )
         val userDevices = devicesByUid.getOrPut(uid) { mutableMapOf() }
         userDevices[normalized.userNameId] = normalized
         directoryByUserNameId[normalized.userNameId] = PeerDirectoryEntry(
@@ -18,6 +23,7 @@ class InMemoryDeviceRegistry : DeviceRegistrySyncing, PeerDirectoryLookingUp {
             userNameId = normalized.userNameId,
             displayAlias = normalized.displayAlias,
             deviceName = normalized.deviceName,
+            avatarEmoji = normalized.avatarEmoji,
             fingerprintHex = normalized.fingerprintHex
         )
         return DeviceRegistryResult.Success(Unit)
@@ -51,7 +57,14 @@ class InMemoryDeviceRegistry : DeviceRegistrySyncing, PeerDirectoryLookingUp {
     }
 
     override suspend fun lookupPeer(userNameId: String): DeviceRegistryResult<PeerDirectoryEntry?> {
+        simulatedLookupError?.let { return DeviceRegistryResult.Failure(it) }
         val trimmed = userNameId.trim()
-        return DeviceRegistryResult.Success(directoryByUserNameId[trimmed])
+        if (trimmed.isEmpty()) return DeviceRegistryResult.Success(null)
+        val exactMatch = directoryByUserNameId[trimmed]
+        if (exactMatch != null) return DeviceRegistryResult.Success(exactMatch)
+        val caseInsensitiveMatch = directoryByUserNameId.values.firstOrNull { entry ->
+            entry.userNameId.equals(trimmed, ignoreCase = true)
+        }
+        return DeviceRegistryResult.Success(caseInsensitiveMatch)
     }
 }

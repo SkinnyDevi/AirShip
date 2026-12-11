@@ -1,11 +1,13 @@
 package com.airship.firebase
 
+import com.airship.corebridge.resolvedPeerAvatarEmoji
 import com.airship.corebridge.resolvedPeerDeviceName
 import com.airship.features.auth.DeviceRegistryResult
 import com.airship.features.auth.DeviceRegistrySyncing
 import com.airship.features.auth.PeerDirectoryEntry
 import com.airship.features.auth.PeerDirectoryLookingUp
 import com.airship.features.auth.RegisteredDeviceRecord
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
@@ -26,10 +28,12 @@ class FirestoreDeviceRegistry(
         record: RegisteredDeviceRecord
     ): DeviceRegistryResult<Unit> = runCatching {
         val normalizedDeviceName = resolvedPeerDeviceName(record.deviceName)
+        val normalizedAvatarEmoji = resolvedPeerAvatarEmoji(record.avatarEmoji)
         val devicePayload = mapOf(
             "userNameId" to record.userNameId,
             "deviceName" to normalizedDeviceName,
             "displayAlias" to record.displayAlias,
+            "avatarEmoji" to normalizedAvatarEmoji,
             "fingerprintHex" to record.fingerprintHex,
             "publicKeyBase64" to record.publicKeyBase64,
             "platform" to record.platform,
@@ -41,6 +45,7 @@ class FirestoreDeviceRegistry(
             "userNameId" to record.userNameId,
             "displayAlias" to record.displayAlias,
             "deviceName" to normalizedDeviceName,
+            "avatarEmoji" to normalizedAvatarEmoji,
             "fingerprintHex" to record.fingerprintHex,
             "updatedAt" to FieldValue.serverTimestamp()
         )
@@ -75,6 +80,7 @@ class FirestoreDeviceRegistry(
                     userNameId = userNameId,
                     deviceName = resolvedPeerDeviceName(doc.getString("deviceName")),
                     displayAlias = doc.getString("displayAlias").orEmpty(),
+                    avatarEmoji = resolvedPeerAvatarEmoji(doc.getString("avatarEmoji")),
                     fingerprintHex = fingerprintHex,
                     publicKeyBase64 = doc.getString("publicKeyBase64").orEmpty(),
                     platform = doc.getString("platform") ?: "android",
@@ -116,19 +122,29 @@ class FirestoreDeviceRegistry(
         runCatching {
             val trimmed = userNameId.trim()
             if (trimmed.isEmpty()) return DeviceRegistryResult.Success(null)
-            val doc = peerDirectoryDocument(trimmed).get().await()
-            if (!doc.exists()) return DeviceRegistryResult.Success(null)
-            val entry = PeerDirectoryEntry(
-                ownerUid = doc.getString("ownerUid").orEmpty(),
-                userNameId = doc.getString("userNameId") ?: doc.id,
-                displayAlias = doc.getString("displayAlias").orEmpty(),
-                deviceName = resolvedPeerDeviceName(doc.getString("deviceName")),
-                fingerprintHex = doc.getString("fingerprintHex").orEmpty()
-            )
-            DeviceRegistryResult.Success(entry)
+            val exactDoc = peerDirectoryDocument(trimmed).get().await()
+            decodePeerDirectoryEntry(exactDoc)?.let { return DeviceRegistryResult.Success(it) }
+
+            val uppercased = trimmed.uppercase()
+            if (uppercased == trimmed) return DeviceRegistryResult.Success(null)
+            val uppercasedDoc = peerDirectoryDocument(uppercased).get().await()
+            DeviceRegistryResult.Success(decodePeerDirectoryEntry(uppercasedDoc))
         }.getOrElse { error ->
             DeviceRegistryResult.Failure(error.localizedMessage ?: "Failed to lookup peer")
         }
+
+    private fun decodePeerDirectoryEntry(doc: DocumentSnapshot): PeerDirectoryEntry? {
+        if (!doc.exists()) return null
+        val userNameId = doc.getString("userNameId")?.takeIf { it.isNotBlank() } ?: doc.id
+        return PeerDirectoryEntry(
+            ownerUid = doc.getString("ownerUid").orEmpty(),
+            userNameId = userNameId,
+            displayAlias = doc.getString("displayAlias")?.takeIf { it.isNotBlank() } ?: userNameId,
+            deviceName = resolvedPeerDeviceName(doc.getString("deviceName")),
+            avatarEmoji = resolvedPeerAvatarEmoji(doc.getString("avatarEmoji")),
+            fingerprintHex = doc.getString("fingerprintHex").orEmpty()
+        )
+    }
 
     private fun userDocument(uid: String) = firestore
         .collection(FirestoreRegistryCollections.Users)

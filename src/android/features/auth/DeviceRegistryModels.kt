@@ -1,5 +1,7 @@
 package com.airship.features.auth
 
+import com.airship.corebridge.TransferProtocolConstants
+import com.airship.corebridge.resolvedPeerAvatarEmoji
 import com.airship.corebridge.resolvedPeerDeviceName
 
 // -----------------------------------------------------------------------------
@@ -10,6 +12,7 @@ data class RegisteredDeviceRecord(
     val userNameId: String,
     val deviceName: String,
     val displayAlias: String,
+    val avatarEmoji: String = TransferProtocolConstants.DefaultAvatarEmoji,
     val fingerprintHex: String,
     val publicKeyBase64: String,
     val platform: String = "android",
@@ -17,6 +20,9 @@ data class RegisteredDeviceRecord(
 ) {
     val normalizedDeviceName: String
         get() = resolvedPeerDeviceName(deviceName)
+
+    val normalizedAvatarEmoji: String
+        get() = resolvedPeerAvatarEmoji(avatarEmoji)
 }
 
 data class PeerDirectoryEntry(
@@ -24,6 +30,7 @@ data class PeerDirectoryEntry(
     val userNameId: String,
     val displayAlias: String,
     val deviceName: String = "",
+    val avatarEmoji: String = TransferProtocolConstants.DefaultAvatarEmoji,
     val fingerprintHex: String
 )
 

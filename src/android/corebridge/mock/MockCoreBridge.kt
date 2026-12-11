@@ -121,17 +121,20 @@ class MockCoreBridge(
         avatarEmoji: String,
         deviceName: String
     ): BridgeResult<Unit> {
+        val existing = peerStateFlow.value.firstOrNull { it.identifier.equals(identifier, ignoreCase = true) }
         val newPeer = PeerBridgeModel(
             identifier = identifier,
             displayAlias = alias,
             fingerprintHex = fingerprintHex,
             isTrusted = isTrusted,
-            isNearby = false,
+            isNearby = existing?.isNearby ?: false,
             isSaved = true,
-            avatarEmoji = avatarEmoji,
+            avatarEmoji = resolvedPeerAvatarEmoji(avatarEmoji),
             deviceName = resolvedPeerDeviceName(deviceName)
         )
-        peerStateFlow.value = peerStateFlow.value + newPeer
+        peerStateFlow.value = peerStateFlow.value.filterNot {
+            it.identifier.equals(identifier, ignoreCase = true)
+        } + newPeer
         return BridgeResult.Success(Unit)
     }
 
