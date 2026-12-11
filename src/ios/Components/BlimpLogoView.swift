@@ -22,6 +22,6 @@ public struct BlimpLogoView: View {
 			.foregroundStyle(AirShipTheme.accentCyan)
 			.frame(width: size, height: size)
 			.glassEffect(.regular, in: .circle)
-			.accessibilityLabel("AirShip Blimp Logo")
+			.accessibilityLabel(AirShipLocalization.string("AirShip Blimp Logo"))
 	}
 }

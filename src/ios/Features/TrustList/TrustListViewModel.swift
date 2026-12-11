@@ -223,7 +223,7 @@ public final class TrustListViewModel: ObservableObject {
 		} catch {
 			updateErrorMessage(error.localizedDescription)
 		}
-		
+
 		await loadPeers()
 	}
 
@@ -270,7 +270,9 @@ public final class TrustListViewModel: ObservableObject {
 			return false
 		}
 
-		updateErrorMessage("You cannot add your own device to the trust list.")
+		updateErrorMessage(
+			AirShipLocalization.string("You cannot add your own device to the trust list.")
+		)
 		return true
 	}
 

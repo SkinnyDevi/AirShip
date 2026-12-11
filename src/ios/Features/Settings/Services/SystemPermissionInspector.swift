@@ -95,7 +95,7 @@ public final class SystemPermissionInspector: PermissionStatusInspecting, @unche
 		switch kind {
 		case .camera:
 			return await currentCameraStatus()
-		case .files:
+		case .files, .language:
 			return .authorized
 		case .bluetooth:
 			return mapBluetoothAuthorizationStatus(CBManager.authorization)
@@ -110,7 +110,7 @@ public final class SystemPermissionInspector: PermissionStatusInspecting, @unche
 			return await requestCameraAuthorization()
 		case .bluetooth:
 			return await requestBluetoothAuthorization()
-		case .files, .localNetworkDiscovery:
+		case .files, .localNetworkDiscovery, .language:
 			return await currentStatus(for: kind)
 		}
 	}

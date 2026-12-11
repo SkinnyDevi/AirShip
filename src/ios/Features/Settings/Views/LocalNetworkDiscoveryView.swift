@@ -24,7 +24,7 @@ public struct LocalNetworkDiscoveryView: View {
 			AirShipTheme.primaryDarkBackground.ignoresSafeArea()
 			discoveryScrollContent
 		}
-		.navigationTitle("Local Network Discovery")
+		.navigationTitle(AirShipLocalization.string("Local Network Discovery"))
 		#if os(iOS)
 			.navigationBarTitleDisplayMode(.inline)
 		#endif
@@ -33,13 +33,19 @@ public struct LocalNetworkDiscoveryView: View {
 			viewModel.refreshFingerprint()
 		}
 		.confirmationDialog(
-			"Reset Identity Certificate?",
+			AirShipLocalization.string(
+				"localNetwork.resetIdentity.dialogTitle",
+				defaultValue: "Reset Identity Certificate?"
+			),
 			isPresented: $isResetIdentityConfirmationPresented,
 			titleVisibility: .visible
 		) {
 			resetConfirmationButtons
 		} message: {
-			Text("Peers that previously trusted this device will need to verify your new fingerprint.")
+			Text(
+				airshipLocalized:
+					"Peers that previously trusted this device will need to verify your new fingerprint."
+			)
 		}
 	}
 
@@ -55,7 +61,7 @@ public struct LocalNetworkDiscoveryView: View {
 
 	private var networkStatusCard: some View {
 		VStack(alignment: .leading, spacing: 14) {
-			Text("Network Discovery")
+			Text(airshipLocalized: "Network Discovery")
 				.font(.subheadline.weight(.semibold))
 				.foregroundStyle(AirShipTheme.accentCyan)
 
@@ -75,7 +81,7 @@ public struct LocalNetworkDiscoveryView: View {
 
 	private var interfaceStatusRow: some View {
 		HStack {
-			Text("Interface Status")
+			Text(airshipLocalized: "Interface Status")
 				.foregroundStyle(AirShipTheme.textPrimary)
 			Spacer()
 			Text(viewModel.networkStatusDescription)
@@ -105,8 +111,8 @@ public struct LocalNetworkDiscoveryView: View {
 			}
 			Text(
 				viewModel.isReconnectingInterface
-					? "Reconnecting Interface..."
-					: "Restart Network Interface"
+					? AirShipLocalization.string("Reconnecting Interface...")
+					: AirShipLocalization.string("Restart Network Interface")
 			)
 			.foregroundStyle(AirShipTheme.accentCyan)
 		}
@@ -118,7 +124,10 @@ public struct LocalNetworkDiscoveryView: View {
 		Button {
 			viewModel.openLocalNetworkSettings()
 		} label: {
-			Label("Open Local Network Settings", systemImage: "gear")
+			Label(
+				AirShipLocalization.string("Open Local Network Settings"),
+				systemImage: "gear"
+			)
 				.foregroundStyle(AirShipTheme.textPrimary)
 				.frame(maxWidth: .infinity, alignment: .leading)
 				.padding(.vertical, 4)
@@ -128,7 +137,7 @@ public struct LocalNetworkDiscoveryView: View {
 
 	private var securityIdentityCard: some View {
 		VStack(alignment: .leading, spacing: 12) {
-			Text("Security & Identity")
+			Text(airshipLocalized: "Security & Identity")
 				.font(.subheadline.weight(.semibold))
 				.foregroundStyle(AirShipTheme.accentCyan)
 
@@ -148,7 +157,7 @@ public struct LocalNetworkDiscoveryView: View {
 
 	private var fingerprintBlock: some View {
 		VStack(alignment: .leading, spacing: 4) {
-			Text("Certificate Fingerprint")
+			Text(airshipLocalized: "Certificate Fingerprint")
 				.font(.caption)
 				.foregroundStyle(AirShipTheme.textSecondary)
 			Text(viewModel.certificateFingerprint)
@@ -161,7 +170,7 @@ public struct LocalNetworkDiscoveryView: View {
 		Button(role: .destructive) {
 			isResetIdentityConfirmationPresented = true
 		} label: {
-			Text("Reset Identity Certificate")
+			Text(airshipLocalized: "Reset Identity Certificate")
 				.font(.subheadline.weight(.semibold))
 				.foregroundStyle(.red)
 				.frame(maxWidth: .infinity, alignment: .leading)
@@ -172,9 +181,9 @@ public struct LocalNetworkDiscoveryView: View {
 
 	@ViewBuilder
 	private var resetConfirmationButtons: some View {
-		Button("Reset Certificate", role: .destructive) {
+		Button(AirShipLocalization.string("Reset Certificate"), role: .destructive) {
 			viewModel.resetCertificateIdentity()
 		}
-		Button("Cancel", role: .cancel) {}
+		Button(AirShipLocalization.string("Cancel"), role: .cancel) {}
 	}
 }

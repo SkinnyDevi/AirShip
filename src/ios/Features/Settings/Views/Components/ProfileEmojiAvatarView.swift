@@ -27,7 +27,7 @@ public struct ProfileEmojiAvatarView: View {
 				avatarCircleContent(showsEditBadge: true)
 			}
 			.buttonStyle(.plain)
-			.accessibilityLabel("Change profile emoji")
+			.accessibilityLabel(AirShipLocalization.string("Change profile emoji"))
 		} else {
 			avatarCircleContent(showsEditBadge: false)
 		}

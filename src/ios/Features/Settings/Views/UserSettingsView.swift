@@ -21,7 +21,7 @@ public struct UserSettingsView: View {
 			AirShipTheme.primaryDarkBackground.ignoresSafeArea()
 			settingsScrollContent
 		}
-		.navigationTitle("User Settings")
+		.navigationTitle(AirShipLocalization.string("User Settings"))
 		#if os(iOS)
 			.navigationBarTitleDisplayMode(.inline)
 		#endif
@@ -64,7 +64,7 @@ public struct UserSettingsView: View {
 				.font(.headline)
 				.foregroundStyle(AirShipTheme.textPrimary)
 			signedInEmailLabelIfPresent
-			Text("Tap emoji to customize")
+			Text(airshipLocalized: "Tap emoji to customize")
 				.font(.caption)
 				.foregroundStyle(AirShipTheme.textSecondary)
 		}
@@ -97,7 +97,7 @@ public struct UserSettingsView: View {
 				.font(.caption)
 				.foregroundStyle(color)
 			Spacer()
-			Button("Dismiss") {
+			Button(AirShipLocalization.string("Dismiss")) {
 				viewModel.dismissFeedback()
 			}
 			.font(.caption.weight(.semibold))
@@ -132,7 +132,10 @@ public struct UserSettingsView: View {
 				.font(.subheadline.weight(.semibold))
 				.foregroundStyle(AirShipTheme.accentCyan)
 
-			TextField("e.g. Felix's iPhone", text: $viewModel.deviceNameDraft)
+			TextField(
+				AirShipLocalization.string("e.g. Felix's iPhone"),
+				text: $viewModel.deviceNameDraft
+			)
 				.foregroundStyle(AirShipTheme.textPrimary)
 				.padding(12)
 				.glassEffect(.regular, in: .rect(cornerRadius: 12))
@@ -163,11 +166,17 @@ public struct UserSettingsView: View {
 
 	private var accountActionsCard: some View {
 		VStack(spacing: 12) {
-			secondaryActionButton(title: "Reset Password", tint: AirShipTheme.accentCyan) {
+			secondaryActionButton(
+				title: AirShipLocalization.string("Reset Password"),
+				tint: AirShipTheme.accentCyan
+			) {
 				viewModel.preparePasswordResetSheet()
 				isResetPasswordPresented = true
 			}
-			secondaryActionButton(title: "Sign Out", tint: AirShipTheme.textPrimary) {
+			secondaryActionButton(
+				title: AirShipLocalization.string("Sign Out"),
+				tint: AirShipTheme.textPrimary
+			) {
 				Task { await viewModel.signOut() }
 			}
 		}
@@ -189,7 +198,7 @@ public struct UserSettingsView: View {
 			viewModel.dismissFeedback()
 			isDeleteReauthPresented = true
 		} label: {
-			Text("Delete Account")
+			Text(airshipLocalized: "Delete Account")
 				.font(.headline)
 				.foregroundStyle(.red)
 				.frame(maxWidth: .infinity)

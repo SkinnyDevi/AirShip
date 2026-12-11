@@ -13,11 +13,16 @@ private func normalizedBundleValue(_ rawValue: Any?) -> String? {
 }
 
 public func formattedAppVersionDescription(from infoDictionary: [String: Any]?) -> String {
-	let shortVersion = normalizedBundleValue(infoDictionary?[AppVersionDisplayDefaults.shortVersionKey])
+	let shortVersion =
+		normalizedBundleValue(infoDictionary?[AppVersionDisplayDefaults.shortVersionKey])
 		?? AppVersionDisplayDefaults.fallbackShortVersion
-	guard let buildNumber = normalizedBundleValue(infoDictionary?[AppVersionDisplayDefaults.buildNumberKey]) else {
+	guard
+		let buildNumber = normalizedBundleValue(
+			infoDictionary?[AppVersionDisplayDefaults.buildNumberKey])
+	else {
 		return "AirShip v\(shortVersion)"
 	}
+
 	return "AirShip v\(shortVersion) (\(buildNumber))"
 }
 
@@ -29,7 +34,8 @@ public struct SettingsView: View {
 
 	public init(
 		viewModel: SettingsViewModel,
-		appVersionDescription: String = formattedAppVersionDescription(from: Bundle.main.infoDictionary),
+		appVersionDescription: String = formattedAppVersionDescription(
+			from: Bundle.main.infoDictionary),
 		onRequestSignIn: @escaping () -> Void = {}
 	) {
 		self.viewModel = viewModel
@@ -88,7 +94,7 @@ public struct SettingsView: View {
 	}
 
 	private var headerTitle: some View {
-		Text("Settings")
+		Text(airshipLocalized: "Settings")
 			.font(.title2.bold())
 			.foregroundStyle(AirShipTheme.textPrimary)
 	}
@@ -146,7 +152,7 @@ public struct SettingsView: View {
 			)
 		} label: {
 			SettingsNavigationRow(
-				title: "User Settings",
+				title: AirShipLocalization.string("User Settings"),
 				iconKind: .personWithGear
 			)
 		}
@@ -161,7 +167,7 @@ public struct SettingsView: View {
 			)
 		} label: {
 			SettingsNavigationRow(
-				title: "Permissions",
+				title: AirShipLocalization.string("Permissions"),
 				iconKind: .systemSymbol("checkmark.shield")
 			)
 		}

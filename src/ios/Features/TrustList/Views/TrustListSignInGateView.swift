@@ -33,13 +33,14 @@ public struct TrustListSignInGateView: View {
 				.font(.system(size: 42))
 				.foregroundStyle(AirShipTheme.accentCyan)
 
-			Text("Sign In to Use Trust List")
+			Text(airshipLocalized: "Sign In to Use Trust List")
 				.font(.title3.weight(.semibold))
 				.foregroundStyle(AirShipTheme.textPrimary)
 				.multilineTextAlignment(.center)
 
 			Text(
-				"Offline LAN Send & Receive remains available in guest mode with manual approval on every incoming transfer."
+				airshipLocalized:
+					"Offline LAN Send & Receive remains available in guest mode with manual approval on every incoming transfer."
 			)
 			.font(.subheadline)
 			.foregroundStyle(AirShipTheme.textSecondary)
@@ -52,12 +53,12 @@ public struct TrustListSignInGateView: View {
 			benefitRow(
 				iconName: "heart.fill",
 				iconColor: AirShipTheme.accentHeart,
-				description: "Enable auto-download from trusted peers"
+				description: AirShipLocalization.string("Enable auto-download from trusted peers")
 			)
 			benefitRow(
 				iconName: "icloud.fill",
 				iconColor: AirShipTheme.accentCyan,
-				description: "Sync your Trust List across your devices"
+				description: AirShipLocalization.string("Sync your Trust List across your devices")
 			)
 		}
 		.frame(maxWidth: .infinity, alignment: .leading)
@@ -78,7 +79,7 @@ public struct TrustListSignInGateView: View {
 
 	private var signInButton: some View {
 		Button(action: onRequestSignIn) {
-			Text("Sign In or Create Account")
+			Text(airshipLocalized: "Sign In or Create Account")
 				.font(.headline)
 				.foregroundStyle(AirShipTheme.onAccentForeground)
 				.frame(maxWidth: .infinity)

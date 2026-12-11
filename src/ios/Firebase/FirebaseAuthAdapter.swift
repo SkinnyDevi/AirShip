@@ -65,6 +65,7 @@ final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating, @unch
 
 	init(auth: Auth = Auth.auth()) {
 		self.auth = auth
+		auth.useAppLanguage()
 		self.sessionProvider = InMemoryAuthSessionProvider(
 			initialSession: mapFirebaseUserToSession(auth.currentUser)
 		)

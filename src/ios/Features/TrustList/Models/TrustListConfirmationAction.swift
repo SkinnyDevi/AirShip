@@ -7,32 +7,38 @@ public enum TrustListConfirmationAction: Equatable, Sendable {
 	public var title: String {
 		switch self {
 		case .addUser:
-			return "Add User to Trust List"
+			return AirShipLocalization.string("Add User to Trust List")
 		case .toggleTrust(let peer):
-			return peer.isTrusted ? "Remove from Trust List?" : "Add to Trust List?"
+			return peer.isTrusted
+				? AirShipLocalization.string("Remove from Trust List?")
+				: AirShipLocalization.string("Add to Trust List?")
 		}
 	}
 
 	public var message: String {
 		switch self {
 		case .addUser(let identifier, let alias):
-			return "Add \(alias) (\(identifier)) to your trust list?"
+			return AirShipLocalization.string("Add \(alias) (\(identifier)) to your trust list?")
 		case .toggleTrust(let peer):
 			if peer.isTrusted {
-				return
+				return AirShipLocalization.string(
 					"Incoming packages from \(peer.displayAlias) (\(peer.id)) will require manual approval."
+				)
 			}
-			return
+			return AirShipLocalization.string(
 				"Incoming packages from \(peer.displayAlias) (\(peer.id)) will be downloaded automatically."
+			)
 		}
 	}
 
 	public var confirmButtonTitle: String {
 		switch self {
 		case .addUser:
-			return "Add User"
+			return AirShipLocalization.string("Add User")
 		case .toggleTrust(let peer):
-			return peer.isTrusted ? "Remove Trust" : "Trust"
+			return peer.isTrusted
+				? AirShipLocalization.string("Remove Trust")
+				: AirShipLocalization.string("Trust")
 		}
 	}
 

@@ -17,7 +17,7 @@ public struct HomeView: View {
 				BlimpLogoView(size: 140)
 
 				VStack(spacing: 8) {
-					Text("Your Identity")
+					Text(airshipLocalized: "Your Identity")
 						.font(.subheadline)
 						.foregroundStyle(AirShipTheme.textSecondary)
 

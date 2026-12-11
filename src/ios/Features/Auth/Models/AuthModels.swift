@@ -51,18 +51,18 @@ public enum AuthMode: String, CaseIterable, Identifiable, Equatable, Sendable {
 	public var title: String {
 		switch self {
 		case .signIn:
-			return "Sign In"
+			return AirShipLocalization.string("Sign In")
 		case .createAccount:
-			return "Create Account"
+			return AirShipLocalization.string("Create Account")
 		}
 	}
 
 	public var submitButtonTitle: String {
 		switch self {
 		case .signIn:
-			return "Sign In"
+			return AirShipLocalization.string("Sign In")
 		case .createAccount:
-			return "Create Account"
+			return AirShipLocalization.string("Create Account")
 		}
 	}
 }

@@ -3,8 +3,12 @@ import Foundation
 import SwiftUI
 
 public enum SettingsAccountDisplayDefaults {
-	public static let guestModeSubtitle = "Guest Mode · Offline Only"
-	public static let signedInFallbackSubtitle = "Signed In"
+	public static var guestModeSubtitle: String {
+		AirShipLocalization.string("Guest Mode · Offline Only")
+	}
+	public static var signedInFallbackSubtitle: String {
+		AirShipLocalization.string("Signed In")
+	}
 }
 
 private func resolvedAccountSubtitle(for session: AuthSessionState) -> String {

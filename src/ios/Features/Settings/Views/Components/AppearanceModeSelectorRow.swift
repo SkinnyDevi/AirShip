@@ -27,7 +27,7 @@ public struct AppearanceModeSelectorRow: View {
 
 	private var headerRow: some View {
 		HStack {
-			Text("Appearance")
+			Text(airshipLocalized: "Appearance")
 				.font(.headline)
 				.foregroundStyle(AirShipTheme.textPrimary)
 			Spacer()

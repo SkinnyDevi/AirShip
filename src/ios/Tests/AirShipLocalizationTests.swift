@@ -103,7 +103,8 @@ final class AirShipLocalizationTests: XCTestCase {
 			"El nombre del dispositivo no puede superar los 64 bytes."
 		)
 		XCTAssertEqual(
-			AirShipLocalization.string("Unable to save account changes: \("disk")", locale: spanishLocale),
+			AirShipLocalization.string(
+				"Unable to save account changes: \("disk")", locale: spanishLocale),
 			"No se pudieron guardar los cambios de la cuenta: disk"
 		)
 		XCTAssertEqual(
@@ -118,7 +119,105 @@ final class AirShipLocalizationTests: XCTestCase {
 		XCTAssertFalse((DeviceRegistryError.authenticationRequired.errorDescription ?? "").isEmpty)
 		XCTAssertFalse((TrustedContactsError.invalidPeerIdentifier.errorDescription ?? "").isEmpty)
 		XCTAssertFalse((UserAccountValidationError.invalidAvatarEmoji.errorDescription ?? "").isEmpty)
-		XCTAssertFalse((UserAccountStorageError.accountDeletionFailed("test").errorDescription ?? "").isEmpty)
+		XCTAssertFalse(
+			(UserAccountStorageError.accountDeletionFailed("test").errorDescription ?? "").isEmpty)
 		XCTAssertFalse((AttachmentStagingError.emptyTextSnippet.errorDescription ?? "").isEmpty)
+	}
+
+	func testPluralizedPackageCountsResolveInEnglishAndSpanish() {
+		XCTAssertEqual(
+			AirShipLocalization.string("Ready to send \(1) items", locale: englishLocale),
+			"Ready to send 1 item"
+		)
+		XCTAssertEqual(
+			AirShipLocalization.string("Ready to send \(3) items", locale: englishLocale),
+			"Ready to send 3 items"
+		)
+		XCTAssertEqual(
+			AirShipLocalization.string("Ready to send \(1) items", locale: spanishLocale),
+			"Listo para enviar 1 elemento"
+		)
+		XCTAssertEqual(
+			AirShipLocalization.string("Ready to send \(3) items", locale: spanishLocale),
+			"Listo para enviar 3 elementos"
+		)
+
+		XCTAssertEqual(
+			AirShipLocalization.string("Send \(1) Items", locale: englishLocale),
+			"Send 1 Item"
+		)
+		XCTAssertEqual(
+			AirShipLocalization.string("Send \(4) Items", locale: spanishLocale),
+			"Enviar 4 elementos"
+		)
+	}
+
+	func testPhase4PermissionsAppearanceTrustListAndNetworkLocalization() {
+		XCTAssertEqual(
+			AirShipLocalization.string("Language", locale: englishLocale),
+			"Language"
+		)
+		XCTAssertEqual(
+			AirShipLocalization.string("Language", locale: spanishLocale),
+			"Idioma"
+		)
+		XCTAssertEqual(
+			AirShipLocalization.string("Auto", locale: spanishLocale),
+			"Automático"
+		)
+		XCTAssertEqual(
+			AirShipLocalization.string("Trusted", locale: spanishLocale),
+			"De confianza"
+		)
+		XCTAssertEqual(
+			AirShipLocalization.string(
+				"Add \("Alice") (\("alice-123")) to your trust list?",
+				locale: spanishLocale
+			),
+			"¿Añadir a Alice (alice-123) a tu Lista de confianza?"
+		)
+		XCTAssertEqual(
+			AirShipLocalization.string(
+				"Reconnecting Local Network (Attempt \(2))...",
+				locale: spanishLocale
+			),
+			"Reconectando red local (intento 2)..."
+		)
+		XCTAssertEqual(
+			AirShipLocalization.string("Sending \(50)%...", locale: spanishLocale),
+			"Enviando 50%..."
+		)
+		XCTAssertEqual(
+			AirShipLocalization.string(
+				"receive.alert.transferCancelledTitle",
+				defaultValue: "Transfer Cancelled",
+				locale: englishLocale
+			),
+			"Transfer Cancelled"
+		)
+		XCTAssertEqual(
+			AirShipLocalization.string(
+				"receive.alert.transferCancelledTitle",
+				defaultValue: "Transfer Cancelled",
+				locale: spanishLocale
+			),
+			"Transferencia cancelada"
+		)
+		XCTAssertEqual(
+			AirShipLocalization.string(
+				"peerRadar.accessibility.myDevice",
+				defaultValue: "my device",
+				locale: spanishLocale
+			),
+			"mi dispositivo"
+		)
+		XCTAssertEqual(
+			AirShipLocalization.string(
+				"localNetwork.resetIdentity.dialogTitle",
+				defaultValue: "Reset Identity Certificate?",
+				locale: spanishLocale
+			),
+			"¿Restablecer certificado de identidad?"
+		)
 	}
 }

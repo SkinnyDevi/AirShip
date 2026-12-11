@@ -4,7 +4,9 @@ import UniformTypeIdentifiers
 public enum AttachmentConstants {
 	public static let defaultJpegCompressionQuality: CGFloat = 0.9
 	public static let maxTextTitleLength: Int = 40
-	public static let defaultTextTitle: String = "Text Note"
+	public static var defaultTextTitle: String {
+		AirShipLocalization.string("Text Note")
+	}
 	public static let stagingFolderName: String = "AirShipStagedAttachments"
 	public static let incomingPhotoFolderName: String = "IncomingPhotos"
 }

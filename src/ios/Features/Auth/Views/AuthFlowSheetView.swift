@@ -25,7 +25,7 @@ public struct AuthFlowSheetView: View {
 			#endif
 			.toolbar {
 				ToolbarItem(placement: .cancellationAction) {
-					Button("Close") { closeSheet() }
+					Button(AirShipLocalization.string("Close")) { closeSheet() }
 						.foregroundStyle(AirShipTheme.accentCyan)
 				}
 			}
@@ -56,7 +56,10 @@ public struct AuthFlowSheetView: View {
 				.font(.system(size: 40))
 				.foregroundStyle(AirShipTheme.accentCyan)
 
-			Text("Sync your Trust List and enable auto-download from trusted devices.")
+			Text(
+				airshipLocalized:
+					"Sync your Trust List and enable auto-download from trusted devices."
+			)
 				.font(.subheadline)
 				.foregroundStyle(AirShipTheme.textSecondary)
 				.multilineTextAlignment(.center)
@@ -65,7 +68,7 @@ public struct AuthFlowSheetView: View {
 	}
 
 	private var modeSelector: some View {
-		Picker("Authentication Mode", selection: modeBinding) {
+		Picker(AirShipLocalization.string("Authentication Mode"), selection: modeBinding) {
 			ForEach(AuthMode.allCases) { authMode in
 				Text(authMode.title).tag(authMode)
 			}
@@ -95,7 +98,7 @@ public struct AuthFlowSheetView: View {
 				.font(.caption)
 				.foregroundStyle(color)
 			Spacer()
-			Button("Dismiss") { viewModel.dismissFeedback() }
+			Button(AirShipLocalization.string("Dismiss")) { viewModel.dismissFeedback() }
 				.font(.caption.weight(.semibold))
 				.foregroundStyle(AirShipTheme.textSecondary)
 		}
@@ -128,7 +131,7 @@ public struct AuthFlowSheetView: View {
 	}
 
 	private var usernameField: some View {
-		TextField("Username", text: $viewModel.usernameInput)
+		TextField(AirShipLocalization.string("Username"), text: $viewModel.usernameInput)
 			.foregroundStyle(AirShipTheme.textPrimary)
 			.autocorrectionDisabled()
 			.padding(12)
@@ -136,7 +139,7 @@ public struct AuthFlowSheetView: View {
 	}
 
 	private var emailField: some View {
-		TextField("Email address", text: $viewModel.emailInput)
+		TextField(AirShipLocalization.string("Email address"), text: $viewModel.emailInput)
 			.foregroundStyle(AirShipTheme.textPrimary)
 			.autocorrectionDisabled()
 			#if os(iOS)
@@ -148,14 +151,17 @@ public struct AuthFlowSheetView: View {
 	}
 
 	private var passwordField: some View {
-		SecureField("Password", text: $viewModel.passwordInput)
+		SecureField(AirShipLocalization.string("Password"), text: $viewModel.passwordInput)
 			.foregroundStyle(AirShipTheme.textPrimary)
 			.padding(12)
 			.glassEffect(.regular, in: .rect(cornerRadius: 12))
 	}
 
 	private var confirmPasswordField: some View {
-		SecureField("Confirm password", text: $viewModel.confirmPasswordInput)
+		SecureField(
+			AirShipLocalization.string("Confirm password"),
+			text: $viewModel.confirmPasswordInput
+		)
 			.foregroundStyle(AirShipTheme.textPrimary)
 			.padding(12)
 			.glassEffect(.regular, in: .rect(cornerRadius: 12))
@@ -192,7 +198,7 @@ public struct AuthFlowSheetView: View {
 	@ViewBuilder
 	private var forgotPasswordButtonIfNeeded: some View {
 		if !viewModel.isCreateAccountMode {
-			Button("Forgot Password?") {
+			Button(AirShipLocalization.string("Forgot Password?")) {
 				Task { await viewModel.sendPasswordReset() }
 			}
 			.font(.subheadline.weight(.medium))

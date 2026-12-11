@@ -1,9 +1,5 @@
 import SwiftUI
 
-private func packageItemCountLabel(count: Int) -> String {
-	return count == 1 ? "1 item" : "\(count) items"
-}
-
 public struct NearbyPeerSelectorView: View {
 	@StateObject private var viewModel: NearbyPeerSelectorViewModel
 	@Environment(\.dismiss) private var dismiss
@@ -23,7 +19,7 @@ public struct NearbyPeerSelectorView: View {
 			}
 			.padding(.top)
 		}
-		.navigationTitle("Select Recipient")
+		.navigationTitle(AirShipLocalization.string("Select Recipient"))
 		#if os(iOS)
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar(.visible, for: .navigationBar)
@@ -37,8 +33,8 @@ public struct NearbyPeerSelectorView: View {
 			await viewModel.loadNearbyPeers()
 			await viewModel.startObservingNearbyPeers()
 		}
-		.alert("Transfer Error", isPresented: errorAlertBinding) {
-			Button("OK", role: .cancel) {
+		.alert(AirShipLocalization.string("Transfer Error"), isPresented: errorAlertBinding) {
+			Button(AirShipLocalization.string("OK"), role: .cancel) {
 				viewModel.dismissError()
 			}
 		} message: {
@@ -63,7 +59,7 @@ public struct NearbyPeerSelectorView: View {
 				.foregroundStyle(AirShipTheme.accentCyan)
 
 			VStack(alignment: .leading, spacing: 2) {
-				Text("Ready to send \(packageItemCountLabel(count: viewModel.stagedItems.count))")
+				Text(airshipLocalized: "Ready to send \(viewModel.stagedItems.count) items")
 					.font(.subheadline.weight(.semibold))
 					.foregroundStyle(AirShipTheme.textPrimary)
 				Text(formattedByteSize(viewModel.totalStagedByteSize))
@@ -127,7 +123,7 @@ public struct NearbyPeerSelectorView: View {
 				.glassEffect(.regular.interactive(), in: .capsule)
 		}
 		.buttonStyle(.plain)
-		.accessibilityLabel("Show nearby users in a list")
+		.accessibilityLabel(AirShipLocalization.string("Show nearby users in a list"))
 	}
 
 	@ViewBuilder
@@ -137,14 +133,14 @@ public struct NearbyPeerSelectorView: View {
 				ProgressView()
 					.controlSize(.small)
 					.tint(AirShipTheme.accentCyan)
-				Text("Searching for nearby users...")
+				Text(airshipLocalized: "Searching for nearby users...")
 					.font(.subheadline)
 					.foregroundStyle(AirShipTheme.textSecondary)
 			}
 		} else if viewModel.nearbyPeers.isEmpty {
 			emptyRadarStatus
 		} else {
-			Text("Tap a nearby user to send")
+			Text(airshipLocalized: "Tap a nearby user to send")
 				.font(.subheadline.weight(.medium))
 				.foregroundStyle(AirShipTheme.textSecondary)
 		}
@@ -152,10 +148,10 @@ public struct NearbyPeerSelectorView: View {
 
 	private var emptyRadarStatus: some View {
 		VStack(spacing: 8) {
-			Text("No nearby users found")
+			Text(airshipLocalized: "No nearby users found")
 				.font(.title3.weight(.semibold))
 				.foregroundStyle(AirShipTheme.textPrimary)
-			Text("Make sure recipients are on the same Wi-Fi network.")
+			Text(airshipLocalized: "Make sure recipients are on the same Wi-Fi network.")
 				.font(.footnote)
 				.foregroundStyle(AirShipTheme.textSecondary)
 				.multilineTextAlignment(.center)
@@ -185,7 +181,10 @@ public struct NearbyPeerSelectorView: View {
 		Button {
 			viewModel.showPeerRadar()
 		} label: {
-			Label("Radar View", systemImage: "dot.radiowaves.left.and.right")
+			Label(
+				AirShipLocalization.string("Radar View"),
+				systemImage: "dot.radiowaves.left.and.right"
+			)
 				.font(.subheadline.weight(.semibold))
 				.foregroundStyle(AirShipTheme.accentCyan)
 				.padding(.horizontal, 18)
@@ -201,7 +200,7 @@ public struct NearbyPeerSelectorView: View {
 			BlimpLogoView(size: 96)
 			ProgressView()
 				.tint(AirShipTheme.accentCyan)
-			Text("Searching for nearby users...")
+			Text(airshipLocalized: "Searching for nearby users...")
 				.font(.headline)
 				.foregroundStyle(AirShipTheme.textPrimary)
 			Spacer()
@@ -212,10 +211,10 @@ public struct NearbyPeerSelectorView: View {
 		VStack(spacing: 16) {
 			Spacer()
 			BlimpLogoView(size: 96)
-			Text("No nearby users found")
+			Text(airshipLocalized: "No nearby users found")
 				.font(.headline)
 				.foregroundStyle(AirShipTheme.textPrimary)
-			Text("Make sure recipients are on the same Wi-Fi network.")
+			Text(airshipLocalized: "Make sure recipients are on the same Wi-Fi network.")
 				.font(.subheadline)
 				.foregroundStyle(AirShipTheme.textSecondary)
 				.multilineTextAlignment(.center)
@@ -229,7 +228,7 @@ public struct NearbyPeerSelectorView: View {
 		Button {
 			Task { await viewModel.refreshNearbyPeers() }
 		} label: {
-			Text("Scan Again")
+			Text(airshipLocalized: "Scan Again")
 				.font(.subheadline.weight(.semibold))
 				.foregroundStyle(AirShipTheme.primaryDarkBackground)
 				.padding(.horizontal, 24)
@@ -257,7 +256,7 @@ public struct NearbyPeerSelectorView: View {
 						.font(.headline)
 						.foregroundStyle(AirShipTheme.textPrimary)
 					if peer.isOwnAccountDevice {
-						Text("My Device")
+						Text(airshipLocalized: "My Device")
 							.font(.caption2.weight(.semibold))
 							.foregroundStyle(AirShipTheme.accentCyan)
 							.padding(.horizontal, 6)
@@ -317,7 +316,7 @@ public struct NearbyPeerSelectorView: View {
 		Button {
 			Task { await viewModel.cancelActiveTransfer() }
 		} label: {
-			Text("Cancel")
+			Text(airshipLocalized: "Cancel")
 				.font(.subheadline.weight(.semibold))
 				.foregroundStyle(AirShipTheme.textSecondary)
 				.padding(.horizontal, 24)
@@ -333,7 +332,7 @@ public struct NearbyPeerSelectorView: View {
 			Image(systemName: "checkmark.circle.fill")
 				.font(.system(size: 64))
 				.foregroundStyle(Color.green)
-			Text("Package Sent!")
+			Text(airshipLocalized: "Package Sent!")
 				.font(.title2.bold())
 				.foregroundStyle(AirShipTheme.textPrimary)
 			doneButton
@@ -346,7 +345,7 @@ public struct NearbyPeerSelectorView: View {
 			viewModel.finishCompletedTransfer()
 			dismiss()
 		} label: {
-			Text("Done")
+			Text(airshipLocalized: "Done")
 				.font(.headline)
 				.foregroundStyle(AirShipTheme.primaryDarkBackground)
 				.frame(maxWidth: .infinity)

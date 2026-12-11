@@ -5,19 +5,22 @@ public enum AppPermissionKind: String, CaseIterable, Identifiable, Equatable, Se
 	case files
 	case bluetooth
 	case localNetworkDiscovery
+	case language
 
 	public var id: String { rawValue }
 
 	public var title: String {
 		switch self {
 		case .camera:
-			return "Camera"
+			return AirShipLocalization.string("Camera")
 		case .files:
-			return "Files"
+			return AirShipLocalization.string("Files")
 		case .bluetooth:
-			return "Bluetooth"
+			return AirShipLocalization.string("Bluetooth")
 		case .localNetworkDiscovery:
-			return "Local Network Discovery"
+			return AirShipLocalization.string("Local Network Discovery")
+		case .language:
+			return AirShipLocalization.string("Language")
 		}
 	}
 
@@ -31,11 +34,17 @@ public enum AppPermissionKind: String, CaseIterable, Identifiable, Equatable, Se
 			return "dot.radiowaves.left.and.right"
 		case .localNetworkDiscovery:
 			return "wifi"
+		case .language:
+			return "globe"
 		}
 	}
 
 	public var opensDedicatedDetailView: Bool {
 		self == .localNetworkDiscovery
+	}
+
+	public var showsStatusBadge: Bool {
+		self != .language
 	}
 }
 
@@ -49,15 +58,15 @@ public enum AppPermissionStatus: Equatable, Sendable {
 	public var displayLabel: String {
 		switch self {
 		case .authorized:
-			return "Allowed"
+			return AirShipLocalization.string("Allowed")
 		case .notDetermined:
-			return "Not Asked"
+			return AirShipLocalization.string("Not Asked")
 		case .denied:
-			return "Denied"
+			return AirShipLocalization.string("Denied")
 		case .restricted:
-			return "Restricted"
+			return AirShipLocalization.string("Restricted")
 		case .unavailable:
-			return "Unavailable"
+			return AirShipLocalization.string("Unavailable")
 		}
 	}
 }
@@ -91,9 +100,11 @@ public func resolvedPermissionAction(
 	if kind == .localNetworkDiscovery {
 		return .openDetailView
 	}
-	if kind == .files {
+
+	if kind == .files || kind == .language {
 		return .openSystemSettings
 	}
+
 	switch status {
 	case .notDetermined:
 		return .requestAccess

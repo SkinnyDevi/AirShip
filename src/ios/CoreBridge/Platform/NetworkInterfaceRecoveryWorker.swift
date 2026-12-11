@@ -39,17 +39,17 @@ public enum NetworkInterfaceState: Equatable, Sendable {
 	public var statusDescription: String {
 		switch self {
 		case .starting:
-			return "Starting Local Network..."
+			return AirShipLocalization.string("Starting Local Network...")
 		case .active:
-			return "Wi-Fi LAN Active"
+			return AirShipLocalization.string("Wi-Fi LAN Active")
 		case .waitingForPermission:
-			return "Waiting for Local Network Permission"
+			return AirShipLocalization.string("Waiting for Local Network Permission")
 		case .reconnecting(let attempt):
-			return "Reconnecting Local Network (Attempt \(attempt))..."
+			return AirShipLocalization.string("Reconnecting Local Network (Attempt \(attempt))...")
 		case .failed(let reason, _):
-			return "Listener Error: \(reason)"
+			return AirShipLocalization.string("Listener Error: \(reason)")
 		case .stopped:
-			return "Stopped"
+			return AirShipLocalization.string("Stopped")
 		}
 	}
 

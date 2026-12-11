@@ -77,8 +77,8 @@ public struct TrustListView: View {
 				TrustListSignInGateView(onRequestSignIn: onRequestSignIn)
 			}
 		}
-		.alert("Trust List", isPresented: errorAlertBinding) {
-			Button("OK", role: .cancel) {
+		.alert(AirShipLocalization.string("Trust List"), isPresented: errorAlertBinding) {
+			Button(AirShipLocalization.string("OK"), role: .cancel) {
 				viewModel.dismissError()
 			}
 		} message: {
@@ -123,7 +123,10 @@ public struct TrustListView: View {
 		HStack {
 			Image(systemName: "magnifyingglass")
 				.foregroundStyle(AirShipTheme.textSecondary)
-			TextField("Search by name, device, or ID", text: $viewModel.searchQuery)
+			TextField(
+				AirShipLocalization.string("Search by name, device, or ID"),
+				text: $viewModel.searchQuery
+			)
 				.foregroundStyle(AirShipTheme.textPrimary)
 		}
 		.padding(10)
@@ -147,16 +150,22 @@ public struct TrustListView: View {
 
 	private var UserDrawer: some View {
 		VStack(spacing: 12) {
-			TextField("Remote USER_NAME_ID", text: $viewModel.newUserIdInput)
+			TextField(
+				AirShipLocalization.string("Remote USER_NAME_ID"),
+				text: $viewModel.newUserIdInput
+			)
 				.textFieldStyle(.roundedBorder)
 
-			TextField("Display Alias (optional)", text: $viewModel.newUserAliasInput)
+			TextField(
+				AirShipLocalization.string("Display Alias (optional)"),
+				text: $viewModel.newUserAliasInput
+			)
 				.textFieldStyle(.roundedBorder)
 
 			Button {
 				viewModel.requestAddUserConfirmation()
 			} label: {
-				Text("Add User")
+				Text(airshipLocalized: "Add User")
 					.font(.headline)
 					.foregroundStyle(AirShipTheme.onAccentForeground)
 					.frame(maxWidth: .infinity)
@@ -238,7 +247,7 @@ public struct TrustListView: View {
 			Image(systemName: "wifi")
 				.font(.caption2.weight(.semibold))
 			if !isCompact {
-				Text("Nearby")
+				Text(airshipLocalized: "Nearby")
 					.font(.caption2.weight(.semibold))
 			}
 		}
@@ -247,7 +256,7 @@ public struct TrustListView: View {
 		.padding(.vertical, TrustListRowMetrics.pillVerticalPadding)
 		.background(AirShipTheme.accentCyan, in: Capsule())
 		.fixedSize(horizontal: true, vertical: false)
-		.accessibilityLabel("Nearby")
+		.accessibilityLabel(AirShipLocalization.string("Nearby"))
 	}
 
 	private func heartTrustButton(for peer: PeerBridgeModel) -> some View {
@@ -290,7 +299,7 @@ public struct TrustListView: View {
 		Button(action.confirmButtonTitle, role: action.isDestructive ? .destructive : nil) {
 			Task { await viewModel.confirmAction(action) }
 		}
-		Button("Cancel", role: .cancel) {
+		Button(AirShipLocalization.string("Cancel"), role: .cancel) {
 			viewModel.cancelPendingConfirmation()
 		}
 	}

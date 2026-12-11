@@ -30,26 +30,22 @@ private func makeOutgoingTransferItem(from stagedItem: StagedItem) -> OutgoingTr
 private func describeTransferPhase(_ phase: TransferProgressPhase) -> (String, Double?) {
 	switch phase {
 	case .connecting:
-		return ("Connecting to recipient...", nil)
+		return (AirShipLocalization.string("Connecting to recipient..."), nil)
 	case .awaitingApproval:
-		return ("Waiting for recipient to accept...", nil)
+		return (AirShipLocalization.string("Waiting for recipient to accept..."), nil)
 	case .transferring(let completedBytes, let totalBytes):
 		guard totalBytes > 0 else {
-			return ("Sending package...", nil)
+			return (AirShipLocalization.string("Sending package..."), nil)
 		}
 		let fraction = min(max(Double(completedBytes) / Double(totalBytes), 0.0), 1.0)
 		let percent = Int((fraction * 100.0).rounded())
-		return ("Sending \(percent)%...", fraction)
+		return (AirShipLocalization.string("Sending \(percent)%..."), fraction)
 	case .completed:
-		return ("Package Sent!", 1.0)
+		return (AirShipLocalization.string("Package Sent!"), 1.0)
 	case .failed(let reason):
 		return (reason, nil)
 	}
 }
-
-// -----------------------------------------------------------------------------
-// 2. Nearby Peer Selector ViewModel
-// -----------------------------------------------------------------------------
 
 @MainActor
 public final class NearbyPeerSelectorViewModel: ObservableObject {
@@ -150,7 +146,7 @@ public final class NearbyPeerSelectorViewModel: ObservableObject {
 		selectedRecipientPeerId = peerId
 		transferState = .sending
 		transferProgressFraction = nil
-		transferStatusMessage = "Connecting to recipient..."
+		transferStatusMessage = AirShipLocalization.string("Connecting to recipient...")
 
 		let outgoingItems = stagedItems.map(makeOutgoingTransferItem)
 		do {
