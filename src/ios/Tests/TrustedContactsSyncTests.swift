@@ -476,6 +476,7 @@ final class TrustListCloudSyncIntegrationTests: XCTestCase {
 				userNameId: "USER_DIR_BOB",
 				deviceName: "Bob's iPhone 17 Pro",
 				displayAlias: "Bob Cloud",
+				avatarEmoji: "🦊",
 				fingerprintHex: String(repeating: "f", count: 64),
 				publicKeyBase64: "pk_bob",
 				ownerUid: "uid-bob"
@@ -527,6 +528,7 @@ final class TrustListCloudSyncIntegrationTests: XCTestCase {
 		XCTAssertEqual(storedRecords.count, 1)
 		XCTAssertEqual(storedRecords.first?.linkedUid, "uid-bob")
 		XCTAssertEqual(storedRecords.first?.displayAlias, "Bob Cloud")
+		XCTAssertEqual(storedRecords.first?.avatarEmoji, "🦊")
 		XCTAssertEqual(storedRecords.first?.deviceName, "Bob's iPhone 17 Pro")
 		XCTAssertEqual(storedRecords.first?.fingerprintHex, String(repeating: "f", count: 64))
 
@@ -535,6 +537,7 @@ final class TrustListCloudSyncIntegrationTests: XCTestCase {
 		}
 		let syncedOnB = try XCTUnwrap(trustListB.peers.first { $0.id == "USER_DIR_BOB" })
 		XCTAssertEqual(syncedOnB.displayAlias, "Bob Cloud")
+		XCTAssertEqual(syncedOnB.avatarEmoji, "🦊")
 		XCTAssertEqual(syncedOnB.deviceName, "Bob's iPhone 17 Pro")
 	}
 

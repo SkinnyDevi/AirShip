@@ -194,6 +194,11 @@ final class DeviceRegistryTests: XCTestCase {
 		let selfRecord = syncedDevices.first { $0.userNameId == "USER_THIS_IPHONE" }
 		XCTAssertEqual(selfRecord?.deviceName, "Felix's iPhone 18 Pro Max")
 		XCTAssertEqual(selfRecord?.displayAlias, "FelixCloud")
+		XCTAssertEqual(selfRecord?.avatarEmoji, "🚀")
+
+		let directorySelf = try await registry.lookupPeer(userNameId: "USER_THIS_IPHONE")
+		XCTAssertEqual(directorySelf?.avatarEmoji, "🚀")
+		XCTAssertEqual(directorySelf?.displayAlias, "FelixCloud")
 
 		await coordinator.unregisterCurrentDeviceAndClear()
 		try await Task.sleep(for: .milliseconds(30))
@@ -213,6 +218,7 @@ final class DeviceRegistryTests: XCTestCase {
 				userNameId: "USER_DIR_BOB",
 				deviceName: "Bob's iPhone 17 Pro",
 				displayAlias: "Bob",
+				avatarEmoji: "🦊",
 				fingerprintHex: String(repeating: "f", count: 64),
 				publicKeyBase64: "pk_bob",
 				ownerUid: "uid-bob"
@@ -225,15 +231,108 @@ final class DeviceRegistryTests: XCTestCase {
 			authSessionProvider: authProvider,
 			peerDirectoryLookup: registry
 		)
-		viewModel.newUserIdInput = "USER_DIR_BOB"
+		viewModel.newUserIdInput = "user_dir_bob"
 		await viewModel.submitNewUser()
 
 		let addedPeer = try XCTUnwrap(viewModel.peers.first { $0.id == "USER_DIR_BOB" })
 		XCTAssertEqual(addedPeer.displayAlias, "Bob")
 		XCTAssertEqual(addedPeer.deviceName, "Bob's iPhone 17 Pro")
-		XCTAssertEqual(addedPeer.avatarEmoji, TransferProtocolConstants.defaultAvatarEmoji)
+		XCTAssertEqual(addedPeer.avatarEmoji, "🦊")
 		XCTAssertEqual(addedPeer.fingerprintHex, String(repeating: "f", count: 64))
 		XCTAssertTrue(addedPeer.isTrusted)
+	}
+
+	func testTrustListManualAddSurfacesDirectoryLookupErrorsWithoutAddingPlaceholder() async throws {
+		let authProvider = InMemoryAuthSessionProvider(
+			initialSession: .signedIn(
+				AuthenticatedAccount(uid: "uid-alice", email: "alice@example.com")
+			)
+		)
+		let registry = InMemoryDeviceRegistry(authSessionProvider: authProvider)
+		registry.setSimulatedError(DeviceRegistryError.lookupFailed("network offline"))
+
+		let bridge = MockCoreBridge()
+		let viewModel = TrustListViewModel(
+			coreBridge: bridge,
+			authSessionProvider: authProvider,
+			peerDirectoryLookup: registry
+		)
+		viewModel.newUserIdInput = "USER_DIR_BOB"
+		await viewModel.submitNewUser()
+
+		XCTAssertTrue(viewModel.peers.isEmpty)
+		XCTAssertEqual(
+			viewModel.errorMessage,
+			DeviceRegistryError.lookupFailed("network offline").errorDescription
+		)
+	}
+
+	func testTrustListRefreshUpdatesSavedPeerProfileFromDirectoryWhileOfflineFromLan() async throws {
+		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedOut)
+		let registry = InMemoryDeviceRegistry(authSessionProvider: authProvider)
+
+		let bobAccount = AuthenticatedAccount(uid: "uid-bob", email: "bob@example.com")
+		authProvider.updateSession(.signedIn(bobAccount))
+		try await registry.registerOrUpdateCurrentDevice(
+			RegisteredDeviceRecord(
+				userNameId: "USER_DIR_BOB",
+				deviceName: "Bob's iPhone 17",
+				displayAlias: "Bob",
+				avatarEmoji: "😊",
+				fingerprintHex: String(repeating: "a", count: 64),
+				publicKeyBase64: "pk_bob",
+				ownerUid: "uid-bob"
+			)
+		)
+
+		let aliceAccount = AuthenticatedAccount(uid: "uid-alice", email: "alice@example.com")
+		authProvider.updateSession(.signedIn(aliceAccount))
+		let bridge = MockCoreBridge(localUserNameId: "USER_ALICE")
+		let contactsStore = InMemoryTrustedContactsStore()
+		let contactsCoordinator = TrustedContactsSyncCoordinator(
+			coreBridge: bridge,
+			authSessionProvider: authProvider,
+			trustedContactsStore: contactsStore
+		)
+		let viewModel = TrustListViewModel(
+			coreBridge: bridge,
+			authSessionProvider: authProvider,
+			peerDirectoryLookup: registry,
+			trustedContactsCoordinator: contactsCoordinator
+		)
+
+		viewModel.newUserIdInput = "USER_DIR_BOB"
+		await viewModel.submitNewUser()
+		XCTAssertEqual(viewModel.peers.first?.displayAlias, "Bob")
+		XCTAssertEqual(viewModel.peers.first?.avatarEmoji, "😊")
+
+		authProvider.updateSession(.signedIn(bobAccount))
+		try await registry.registerOrUpdateCurrentDevice(
+			RegisteredDeviceRecord(
+				userNameId: "USER_DIR_BOB",
+				deviceName: "Bob's iPhone 18 Pro",
+				displayAlias: "Bob Updated",
+				avatarEmoji: "🚀",
+				fingerprintHex: String(repeating: "b", count: 64),
+				publicKeyBase64: "pk_bob_2",
+				ownerUid: "uid-bob"
+			)
+		)
+
+		authProvider.updateSession(.signedIn(aliceAccount))
+		await viewModel.refreshPeers()
+
+		let refreshedPeer = try XCTUnwrap(viewModel.peers.first { $0.id == "USER_DIR_BOB" })
+		XCTAssertEqual(refreshedPeer.displayAlias, "Bob Updated")
+		XCTAssertEqual(refreshedPeer.avatarEmoji, "🚀")
+		XCTAssertEqual(refreshedPeer.deviceName, "Bob's iPhone 18 Pro")
+		XCTAssertEqual(refreshedPeer.fingerprintHex, String(repeating: "b", count: 64))
+
+		let syncedContact = try XCTUnwrap(contactsStore.currentContacts(uid: "uid-alice").first)
+		XCTAssertEqual(syncedContact.displayAlias, "Bob Updated")
+		XCTAssertEqual(syncedContact.avatarEmoji, "🚀")
+		XCTAssertEqual(syncedContact.deviceName, "Bob's iPhone 18 Pro")
+		XCTAssertEqual(syncedContact.linkedUid, "uid-bob")
 	}
 
 	func testSettingsSignOutAndDeleteInvokeDeviceRegistryCleanupWhileAuthenticated() async throws {

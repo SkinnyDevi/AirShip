@@ -125,10 +125,14 @@ public final class AccountDeviceRegistryCoordinator: OwnAccountDeviceProviding, 
 			nonEmptyTrimmed(profile?.username)
 			?? nonEmptyTrimmed(account.displayName)
 			?? coreBridge.getLocalDisplayAlias()
+		let resolvedAvatarEmoji = resolvedPeerAvatarEmoji(
+			profile?.avatarEmoji ?? coreBridge.getLocalAvatarEmoji()
+		)
 		return RegisteredDeviceRecord(
 			userNameId: coreBridge.getLocalUserNameId(),
 			deviceName: coreBridge.getLocalDeviceName(),
 			displayAlias: resolvedAlias,
+			avatarEmoji: resolvedAvatarEmoji,
 			fingerprintHex: coreBridge.getLocalFingerprint(),
 			publicKeyBase64: coreBridge.getLocalPublicKeyBase64(),
 			platform: platform,

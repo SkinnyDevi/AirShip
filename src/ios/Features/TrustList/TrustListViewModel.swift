@@ -1,6 +1,52 @@
 import Combine
 import Foundation
 
+private func isMeaningfulPeerAlias(_ alias: String, peerId: String) -> Bool {
+	let trimmed = alias.trimmingCharacters(in: .whitespacesAndNewlines)
+	return !trimmed.isEmpty && trimmed.caseInsensitiveCompare(peerId) != .orderedSame
+}
+
+private func resolvedDirectoryPeerAlias(
+	entry: PeerDirectoryEntry,
+	existingPeer: PeerBridgeModel?
+) -> String {
+	if isMeaningfulPeerAlias(entry.displayAlias, peerId: entry.userNameId) {
+		return entry.displayAlias.trimmingCharacters(in: .whitespacesAndNewlines)
+	}
+	if let existingPeer, isMeaningfulPeerAlias(existingPeer.displayAlias, peerId: entry.userNameId) {
+		return existingPeer.displayAlias
+	}
+	let trimmedDirectoryAlias = entry.displayAlias.trimmingCharacters(in: .whitespacesAndNewlines)
+	return trimmedDirectoryAlias.isEmpty ? entry.userNameId : trimmedDirectoryAlias
+}
+
+private func resolvedUpdatedContactRecord(
+	from entry: PeerDirectoryEntry,
+	existingPeer: PeerBridgeModel
+) -> TrustedContactRecord? {
+	let nextAlias = resolvedDirectoryPeerAlias(entry: entry, existingPeer: existingPeer)
+	let nextEmoji = resolvedPeerAvatarEmoji(entry.avatarEmoji)
+	let nextDeviceName = entry.deviceName.isEmpty ? existingPeer.deviceName : entry.deviceName
+	let nextFingerprint =
+		entry.fingerprintHex.isEmpty ? existingPeer.fingerprintHex : entry.fingerprintHex
+	let hasChanged =
+		nextAlias != existingPeer.displayAlias
+		|| nextEmoji != existingPeer.avatarEmoji
+		|| nextDeviceName != existingPeer.deviceName
+		|| nextFingerprint.caseInsensitiveCompare(existingPeer.fingerprintHex) != .orderedSame
+	guard hasChanged else { return nil }
+
+	return TrustedContactRecord(
+		peerIdentifier: existingPeer.id,
+		displayAlias: nextAlias,
+		deviceName: nextDeviceName,
+		avatarEmoji: nextEmoji,
+		fingerprintHex: nextFingerprint,
+		isTrusted: existingPeer.isTrusted,
+		linkedUid: entry.ownerUid
+	)
+}
+
 private func peersExcludingLocalDevice(
 	_ peers: [PeerBridgeModel],
 	localUserNameId: String
@@ -76,6 +122,7 @@ public final class TrustListViewModel: ObservableObject {
 	private let ownAccountDeviceProvider: (any OwnAccountDeviceProviding)?
 	private let trustedContactsCoordinator: (any TrustedContactsCoordinating)?
 	private var ownDeviceIds: Set<String>
+	private var directoryRefreshedPeerIds: Set<String> = []
 	private var copyFeedbackResetTask: Task<Void, Never>?
 	private var isShowingAuthenticationRequiredError: Bool = false
 
@@ -143,10 +190,8 @@ public final class TrustListViewModel: ObservableObject {
 		}
 
 		do {
-			let fetchedPeers = try await coreBridge.listPeers()
-			peers = annotatingOwnAccountDevices(fetchedPeers, ownDeviceIds: ownDeviceIds)
-			let discoveredPeers = try await coreBridge.listDiscoveredPeers()
-			nearbyPeerIds = Set(discoveredPeers.map(\.id))
+			try await reloadLocalPeersSnapshot()
+			await refreshPendingSavedPeersFromDirectory()
 		} catch {
 			updateErrorMessage(error.localizedDescription)
 		}
@@ -154,6 +199,7 @@ public final class TrustListViewModel: ObservableObject {
 
 	public func refreshPeers() async {
 		guard isAuthenticated else { return }
+		directoryRefreshedPeerIds.removeAll()
 		try? await coreBridge.refreshDiscovery()
 		await loadPeers()
 	}
@@ -270,18 +316,68 @@ public final class TrustListViewModel: ObservableObject {
 		return true
 	}
 
-	private func addTrustedPeer(identifier: String) async throws
-		-> TrustedContactRecord
-	{
-		if let directoryEntry = try? await peerDirectoryLookup?.lookupPeer(userNameId: identifier) {
-			return try await addDirectoryPeer(identifier: identifier, entry: directoryEntry)
+	private func addTrustedPeer(identifier: String) async throws -> TrustedContactRecord {
+		let existingPeer = peers.first(where: {
+			$0.id.caseInsensitiveCompare(identifier) == .orderedSame
+		})
+
+		if let directoryEntry = try await lookupDirectoryPeerIfAvailable(
+			identifier: identifier,
+			existingPeer: existingPeer
+		) {
+			return try await addDirectoryPeer(entry: directoryEntry, existingPeer: existingPeer)
 		}
 
-		if let existingPeer = peers.first(where: { $0.id == identifier }) {
-			return try await addExistingPeer(
-				identifier: identifier, existingPeer: existingPeer)
+		if let existingPeer {
+			return try await addExistingPeer(identifier: existingPeer.id, existingPeer: existingPeer)
 		}
 
+		return try await addPlaceholderPeer(identifier: identifier)
+	}
+
+	private func lookupDirectoryPeerIfAvailable(
+		identifier: String,
+		existingPeer: PeerBridgeModel?
+	) async throws -> PeerDirectoryEntry? {
+		guard let peerDirectoryLookup else { return nil }
+		do {
+			return try await peerDirectoryLookup.lookupPeer(userNameId: identifier)
+		} catch {
+			guard existingPeer != nil else { throw error }
+			return nil
+		}
+	}
+
+	private func addDirectoryPeer(
+		entry: PeerDirectoryEntry,
+		existingPeer: PeerBridgeModel?
+	) async throws -> TrustedContactRecord {
+		let resolvedAlias = resolvedDirectoryPeerAlias(entry: entry, existingPeer: existingPeer)
+		let resolvedDeviceName =
+			entry.deviceName.isEmpty ? (existingPeer?.deviceName ?? "") : entry.deviceName
+		let resolvedEmoji = resolvedPeerAvatarEmoji(entry.avatarEmoji)
+		directoryRefreshedPeerIds.insert(entry.userNameId)
+		try await coreBridge.addPeer(
+			identifier: entry.userNameId,
+			alias: resolvedAlias,
+			fingerprintHex: entry.fingerprintHex,
+			isTrusted: true,
+			avatarEmoji: resolvedEmoji,
+			deviceName: resolvedDeviceName
+		)
+
+		return TrustedContactRecord(
+			peerIdentifier: entry.userNameId,
+			displayAlias: resolvedAlias,
+			deviceName: resolvedDeviceName,
+			avatarEmoji: resolvedEmoji,
+			fingerprintHex: entry.fingerprintHex,
+			isTrusted: true,
+			linkedUid: entry.ownerUid
+		)
+	}
+
+	private func addPlaceholderPeer(identifier: String) async throws -> TrustedContactRecord {
 		let placeholderFingerprint = String(repeating: "0", count: 64)
 		try await coreBridge.addPeer(
 			identifier: identifier,
@@ -298,29 +394,57 @@ public final class TrustListViewModel: ObservableObject {
 		)
 	}
 
-	private func addDirectoryPeer(
-		identifier: String,
-		entry: PeerDirectoryEntry
-	) async throws -> TrustedContactRecord {
-		let defaultEmoji = TransferProtocolConstants.defaultAvatarEmoji
-		try await coreBridge.addPeer(
-			identifier: identifier,
-			alias: entry.displayAlias,
-			fingerprintHex: entry.fingerprintHex,
-			isTrusted: true,
-			avatarEmoji: defaultEmoji,
-			deviceName: entry.deviceName
-		)
+	private func reloadLocalPeersSnapshot() async throws {
+		let fetchedPeers = try await coreBridge.listPeers()
+		peers = annotatingOwnAccountDevices(fetchedPeers, ownDeviceIds: ownDeviceIds)
+		let discoveredPeers = try await coreBridge.listDiscoveredPeers()
+		nearbyPeerIds = Set(discoveredPeers.map(\.id))
+	}
 
-		return TrustedContactRecord(
-			peerIdentifier: identifier,
-			displayAlias: entry.displayAlias,
-			deviceName: entry.deviceName,
-			avatarEmoji: defaultEmoji,
-			fingerprintHex: entry.fingerprintHex,
-			isTrusted: true,
-			linkedUid: entry.ownerUid
+	private func refreshPendingSavedPeersFromDirectory() async {
+		guard let peerDirectoryLookup else { return }
+		let pendingPeers = peers.filter {
+			($0.isSaved || $0.isTrusted)
+				&& !nearbyPeerIds.contains($0.id)
+				&& !directoryRefreshedPeerIds.contains($0.id)
+		}
+		guard !pendingPeers.isEmpty else { return }
+		pendingPeers.forEach { directoryRefreshedPeerIds.insert($0.id) }
+
+		var didUpdateAny = false
+		for peer in pendingPeers {
+			if await refreshSavedPeer(peer, using: peerDirectoryLookup) {
+				didUpdateAny = true
+			}
+		}
+
+		if didUpdateAny && isAuthenticated {
+			try? await reloadLocalPeersSnapshot()
+		}
+	}
+
+	private func refreshSavedPeer(
+		_ peer: PeerBridgeModel,
+		using lookup: any PeerDirectoryLookingUp
+	) async -> Bool {
+		guard let entry = try? await lookup.lookupPeer(userNameId: peer.id),
+			let updatedRecord = resolvedUpdatedContactRecord(from: entry, existingPeer: peer)
+		else {
+			return false
+		}
+
+		try? await coreBridge.addPeer(
+			identifier: peer.id,
+			alias: updatedRecord.displayAlias,
+			fingerprintHex: updatedRecord.fingerprintHex,
+			isTrusted: peer.isTrusted,
+			avatarEmoji: updatedRecord.avatarEmoji,
+			deviceName: updatedRecord.deviceName
 		)
+		if peer.isTrusted {
+			try? await trustedContactsCoordinator?.syncUpsertContact(updatedRecord)
+		}
+		return true
 	}
 
 	private func addExistingPeer(
@@ -393,6 +517,7 @@ public final class TrustListViewModel: ObservableObject {
 		pendingConfirmation = nil
 		peers = []
 		nearbyPeerIds = []
+		directoryRefreshedPeerIds.removeAll()
 		selectedFilter = .all
 		searchQuery = ""
 		clearAddDrawerInputs()

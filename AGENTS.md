@@ -218,6 +218,7 @@ firestore-root/
 * **`peerDirectory/{userNameId}` (Top-level exact-ID lookup index)**:
   * `ownerUid` (`string`, Firebase Auth `uid` of the device owner)
   * `userNameId` (`string`, matches document ID)
+	* `avatarEmoji` (`string`, single emoji character, mirrors `users/{ownerUid}.avatarEmoji` for public discovery)
   * `displayAlias` (`string`)
   * `deviceName` (`string`, physical device label)
   * `fingerprintHex` (`string`)
