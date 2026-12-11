@@ -113,6 +113,8 @@ final class AuthValidationTests: XCTestCase {
 			.usernameTooShort(minimumLength: 2),
 			.usernameTooLong(maximumLength: 32),
 			.invalidCredentials,
+			.accountNotFound,
+			.emailDomainNotFound,
 			.emailAlreadyInUse,
 			.requiresRecentLogin,
 			.tooManyRequests,
@@ -282,6 +284,28 @@ final class InMemoryAuthServiceTests: XCTestCase {
 		let reSignedIn = try await service.signIn(
 			email: "alice@example.com", password: "NewPassword1!")
 		XCTAssertEqual(reSignedIn, account)
+	}
+
+	func testSignInAndPasswordResetThrowAccountNotFoundForUnregisteredEmail() async {
+		let service = InMemoryAuthService()
+
+		do {
+			_ = try await service.signIn(email: "missing@example.com", password: "Password123!")
+			XCTFail("Expected accountNotFound error on signIn")
+		} catch let authError as AuthError {
+			XCTAssertEqual(authError, .accountNotFound)
+		} catch {
+			XCTFail("Unexpected error: \(error)")
+		}
+
+		do {
+			try await service.sendPasswordReset(email: "missing@example.com")
+			XCTFail("Expected accountNotFound error on sendPasswordReset")
+		} catch let authError as AuthError {
+			XCTAssertEqual(authError, .accountNotFound)
+		} catch {
+			XCTFail("Unexpected error: \(error)")
+		}
 	}
 }
 
@@ -511,5 +535,116 @@ final class ForgotPasswordViewModelTests: XCTestCase {
 		XCTAssertEqual(resetSender.sentEmails(), ["bob@example.com"])
 		XCTAssertTrue(authService.recordedPasswordResetEmails().isEmpty)
 		XCTAssertTrue(forgotViewModel.didSendResetEmail)
+	}
+}
+
+// -----------------------------------------------------------------------------
+// 5. Email Domain & Existence Gate Tests
+// -----------------------------------------------------------------------------
+
+private final class RecordingEmailDomainValidator: EmailDomainValidating, @unchecked Sendable {
+	private let lock = NSLock()
+	private var validatedEmails: [String] = []
+	private var errorToThrow: Error?
+
+	init(errorToThrow: Error? = nil) {
+		self.errorToThrow = errorToThrow
+	}
+
+	func recordedEmails() -> [String] {
+		lock.withLock { validatedEmails }
+	}
+
+	func ensureDomainCanReceiveEmail(for normalizedEmail: String) async throws {
+		let pendingError = lock.withLock {
+			validatedEmails.append(normalizedEmail)
+			return errorToThrow
+		}
+		if let pendingError {
+			throw pendingError
+		}
+	}
+}
+
+final class EmailDomainValidationTests: XCTestCase {
+	func testEmailDomainParserExtractsLowercasedDomainAndRejectsMalformed() throws {
+		XCTAssertEqual(
+			try EmailDomainParser.extractDomain(from: " Alice@Example.COM "),
+			"example.com"
+		)
+		XCTAssertThrowsError(try EmailDomainParser.extractDomain(from: "invalid")) { error in
+			XCTAssertEqual(error as? AuthError, .invalidEmailFormat)
+		}
+	}
+
+	func testMxRecordInspectorRejectsNullMxAndAcceptsNonRootExchange() {
+		XCTAssertFalse(MxRecordInspector.isValidMailExchangeRecord(Data()))
+		XCTAssertFalse(MxRecordInspector.isValidMailExchangeRecord(Data([0x00, 0x00])))
+		XCTAssertFalse(MxRecordInspector.isValidMailExchangeRecord(Data([0x00, 0x00, 0x00])))
+		XCTAssertTrue(
+			MxRecordInspector.isValidMailExchangeRecord(
+				Data([0x00, 0x0A, 0x04, 0x6D, 0x61, 0x69, 0x6C, 0x00])
+			)
+		)
+	}
+
+	@MainActor
+	func testAuthFlowsValidateEmailDomainBeforeSubmittingToServices() async {
+		let domainValidator = RecordingEmailDomainValidator(errorToThrow: AuthError.emailDomainNotFound)
+		let authService = InMemoryAuthService()
+		let resetSender = StubPasswordResetSender()
+
+		let signInModel = AuthViewModel(
+			authService: authService,
+			passwordResetService: resetSender,
+			emailDomainValidator: domainValidator
+		)
+		signInModel.emailInput = "nobody@fake-domain.invalid"
+		signInModel.passwordInput = "Secret123!"
+		await signInModel.submit()
+		XCTAssertEqual(signInModel.errorMessage, AuthError.emailDomainNotFound.errorDescription)
+		XCTAssertNil(signInModel.authenticatedAccount)
+
+		await signInModel.sendPasswordReset()
+		XCTAssertEqual(signInModel.errorMessage, AuthError.emailDomainNotFound.errorDescription)
+		XCTAssertTrue(resetSender.sentEmails().isEmpty)
+
+		let forgotModel = signInModel.makeForgotPasswordViewModel()
+		await forgotModel.sendResetEmail()
+		XCTAssertEqual(forgotModel.errorMessage, AuthError.emailDomainNotFound.errorDescription)
+		XCTAssertFalse(forgotModel.didSendResetEmail)
+		XCTAssertTrue(resetSender.sentEmails().isEmpty)
+
+		signInModel.selectMode(.createAccount)
+		signInModel.usernameInput = "Alice"
+		signInModel.confirmPasswordInput = "Secret123!"
+		await signInModel.submit()
+		XCTAssertEqual(signInModel.errorMessage, AuthError.emailDomainNotFound.errorDescription)
+		XCTAssertEqual(authService.currentSession(), .signedOut)
+
+		XCTAssertEqual(
+			domainValidator.recordedEmails(),
+			[
+				"nobody@fake-domain.invalid",
+				"nobody@fake-domain.invalid",
+				"nobody@fake-domain.invalid",
+				"nobody@fake-domain.invalid",
+			]
+		)
+	}
+
+	@MainActor
+	func testAuthAndForgotPasswordViewModelsSurfaceAccountNotFoundError() async {
+		let authService = InMemoryAuthService()
+		let authViewModel = AuthViewModel(authService: authService)
+		authViewModel.emailInput = "missing@example.com"
+		authViewModel.passwordInput = "Secret123!"
+		await authViewModel.submit()
+		XCTAssertEqual(authViewModel.errorMessage, AuthError.accountNotFound.errorDescription)
+
+		let forgotViewModel = authViewModel.makeForgotPasswordViewModel()
+		await forgotViewModel.sendResetEmail()
+		XCTAssertEqual(forgotViewModel.errorMessage, AuthError.accountNotFound.errorDescription)
+		XCTAssertFalse(forgotViewModel.didSendResetEmail)
 	}
 }

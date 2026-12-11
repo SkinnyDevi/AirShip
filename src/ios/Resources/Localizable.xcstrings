@@ -1721,6 +1721,23 @@
         }
       }
     },
+    "No account found with this email address." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No account found with this email address."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontró ninguna cuenta con este correo electrónico."
+          }
+        }
+      }
+    },
     "No files selected" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3332,6 +3349,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "El remitente canceló la transferencia."
+          }
+        }
+      }
+    },
+    "This email domain does not exist or cannot receive email." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This email domain does not exist or cannot receive email."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este dominio de correo no existe o no puede recibir correos."
           }
         }
       }

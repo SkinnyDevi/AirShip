@@ -42,16 +42,19 @@ public final class AuthViewModel: ObservableObject {
 
 	private let authService: any AuthAuthenticating
 	private let passwordResetService: any PasswordResetSending
+	private let emailDomainValidator: any EmailDomainValidating
 	private let onAuthenticated: @MainActor (AuthenticatedAccount) -> Void
 
 	public init(
 		authService: any AuthAuthenticating,
 		passwordResetService: (any PasswordResetSending)? = nil,
+		emailDomainValidator: any EmailDomainValidating = AllowAllEmailDomainValidator(),
 		initialMode: AuthMode = .signIn,
 		onAuthenticated: @escaping @MainActor (AuthenticatedAccount) -> Void = { _ in }
 	) {
 		self.authService = authService
 		self.passwordResetService = passwordResetService ?? authService
+		self.emailDomainValidator = emailDomainValidator
 		self.mode = initialMode
 		self.onAuthenticated = onAuthenticated
 	}
@@ -79,6 +82,7 @@ public final class AuthViewModel: ObservableObject {
 	public func makeForgotPasswordViewModel() -> ForgotPasswordViewModel {
 		ForgotPasswordViewModel(
 			passwordResetService: passwordResetService,
+			emailDomainValidator: emailDomainValidator,
 			initialEmail: emailInput
 		)
 	}
@@ -90,6 +94,7 @@ public final class AuthViewModel: ObservableObject {
 
 		do {
 			let normalizedEmail = try AuthValidation.validateAuthEmail(emailInput).get()
+			try await emailDomainValidator.ensureDomainCanReceiveEmail(for: normalizedEmail)
 			try await passwordResetService.sendPasswordReset(email: normalizedEmail)
 			errorMessage = nil
 			statusMessage = AuthFlowDisplayCopy.passwordResetSentMessage
@@ -109,6 +114,8 @@ public final class AuthViewModel: ObservableObject {
 			let password = try AuthValidation.validateAuthPassword(
 				passwordInput, enforceMinimumLength: false
 			).get()
+
+			try await emailDomainValidator.ensureDomainCanReceiveEmail(for: normalizedEmail)
 			let account = try await authService.signIn(email: normalizedEmail, password: password)
 			completeAuthentication(account)
 		} catch {
@@ -127,6 +134,7 @@ public final class AuthViewModel: ObservableObject {
 			try AuthValidation.validatePasswordConfirmation(
 				password: password, confirmation: confirmPasswordInput
 			).get()
+			try await emailDomainValidator.ensureDomainCanReceiveEmail(for: email)
 
 			let account = try await authService.createAccount(
 				email: email, password: password, username: username)

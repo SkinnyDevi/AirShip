@@ -82,6 +82,7 @@ public final class InMemoryAuthService: AuthSessionProviding, AuthAuthenticating
 	public func sendPasswordReset(email: String) async throws {
 		try throwIfConfiguredError()
 		let normalizedEmail = try AuthValidation.validateAuthEmail(email).get()
+		try ensureAccountExists(for: normalizedEmail)
 
 		lock.withLock {
 			passwordResetEmails.append(normalizedEmail)
@@ -160,9 +161,21 @@ public final class InMemoryAuthService: AuthSessionProviding, AuthAuthenticating
 		return account
 	}
 
+	private func ensureAccountExists(for email: String) throws {
+		try lock.withLock {
+			guard credentialsByEmail[email] != nil else {
+				throw AuthError.accountNotFound
+			}
+		}
+	}
+
 	private func verifyCredentials(email: String, password: String) throws -> AuthenticatedAccount {
 		try lock.withLock {
-			guard let stored = credentialsByEmail[email], stored.password == password else {
+			guard let stored = credentialsByEmail[email] else {
+				throw AuthError.accountNotFound
+			}
+			
+			guard stored.password == password else {
 				throw AuthError.invalidCredentials
 			}
 

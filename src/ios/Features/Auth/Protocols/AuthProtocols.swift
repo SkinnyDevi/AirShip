@@ -9,6 +9,10 @@ public protocol PasswordResetSending: Sendable {
 	func sendPasswordReset(email: String) async throws
 }
 
+public protocol EmailDomainValidating: Sendable {
+	func ensureDomainCanReceiveEmail(for normalizedEmail: String) async throws
+}
+
 public protocol AuthAuthenticating: PasswordResetSending {
 	func signIn(email: String, password: String) async throws -> AuthenticatedAccount
 	func createAccount(email: String, password: String, username: String) async throws

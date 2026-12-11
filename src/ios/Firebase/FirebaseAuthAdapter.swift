@@ -7,7 +7,7 @@ private let firebaseAuthErrorMap: [AuthErrorCode: AuthError] = [
 	.missingEmail: .emptyEmail,
 	.wrongPassword: .invalidCredentials,
 	.invalidCredential: .invalidCredentials,
-	.userNotFound: .invalidCredentials,
+	.userNotFound: .accountNotFound,
 	.emailAlreadyInUse: .emailAlreadyInUse,
 	.weakPassword: .weakPassword(minimumLength: AuthValidationDefaults.minimumPasswordLength),
 	.requiresRecentLogin: .requiresRecentLogin,
@@ -27,17 +27,6 @@ private func mapFirebaseAuthError(_ error: Error) -> AuthError {
 		return mapped
 	}
 	return .operationFailed(error.localizedDescription)
-}
-
-private func mapPasswordResetFirebaseError(_ error: Error) -> AuthError? {
-	let nsError = error as NSError
-	if nsError.domain == AuthErrorDomain,
-		AuthErrorCode(rawValue: nsError.code) == .userNotFound
-	{
-		return nil
-	}
-
-	return mapFirebaseAuthError(error)
 }
 
 private func mapFirebaseUserToAccount(_ user: User) -> AuthenticatedAccount {
@@ -156,9 +145,7 @@ final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating, @unch
 		do {
 			try await auth.sendPasswordReset(withEmail: normalizedEmail)
 		} catch {
-			if let mappedError = mapPasswordResetFirebaseError(error) {
-				throw mappedError
-			}
+			throw mapFirebaseAuthError(error)
 		}
 	}
 

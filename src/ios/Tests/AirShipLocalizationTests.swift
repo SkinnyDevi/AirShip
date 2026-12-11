@@ -233,6 +233,20 @@ final class AirShipLocalizationTests: XCTestCase {
 		)
 
 		XCTAssertFalse((AuthError.authenticationRequired.errorDescription ?? "").isEmpty)
+		XCTAssertEqual(
+			AirShipLocalization.string(
+				"No account found with this email address.",
+				locale: spanishLocale
+			),
+			"No se encontró ninguna cuenta con este correo electrónico."
+		)
+		XCTAssertEqual(
+			AirShipLocalization.string(
+				"This email domain does not exist or cannot receive email.",
+				locale: spanishLocale
+			),
+			"Este dominio de correo no existe o no puede recibir correos."
+		)
 		XCTAssertFalse((DeviceRegistryError.authenticationRequired.errorDescription ?? "").isEmpty)
 		XCTAssertFalse((TrustedContactsError.invalidPeerIdentifier.errorDescription ?? "").isEmpty)
 		XCTAssertFalse((UserAccountValidationError.invalidAvatarEmoji.errorDescription ?? "").isEmpty)

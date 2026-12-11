@@ -16,6 +16,8 @@ public enum AuthError: Error, LocalizedError, Equatable, Sendable {
 	case usernameTooShort(minimumLength: Int)
 	case usernameTooLong(maximumLength: Int)
 	case invalidCredentials
+	case accountNotFound
+	case emailDomainNotFound
 	case emailAlreadyInUse
 	case requiresRecentLogin
 	case tooManyRequests
@@ -29,6 +31,10 @@ public enum AuthError: Error, LocalizedError, Equatable, Sendable {
 
 		if let accountMessage = accountValidationDescription {
 			return accountMessage
+		}
+
+		if let emailLookupMessage = emailLookupFailureDescription {
+			return emailLookupMessage
 		}
 
 		return serviceFailureDescription
@@ -84,6 +90,19 @@ public enum AuthError: Error, LocalizedError, Equatable, Sendable {
 		case .usernameTooLong(let maximumLength):
 			return AirShipLocalization.string(
 				"Username cannot exceed \(maximumLength) characters."
+			)
+		default:
+			return nil
+		}
+	}
+
+	private var emailLookupFailureDescription: String? {
+		switch self {
+		case .accountNotFound:
+			return AirShipLocalization.string("No account found with this email address.")
+		case .emailDomainNotFound:
+			return AirShipLocalization.string(
+				"This email domain does not exist or cannot receive email."
 			)
 		default:
 			return nil

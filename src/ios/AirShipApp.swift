@@ -23,6 +23,7 @@ public struct AirShipApp: App {
 		let bridge = RustAirShipCoreBridge()
 		self.coreBridge = bridge
 		let authAdapter = FirebaseAuthAdapter()
+		let emailDomainValidator = DnsEmailDomainValidator()
 		let localAccountStore = LocalUserAccountStore {
 			bridge.getLocalDisplayAlias()
 		}
@@ -76,6 +77,7 @@ public struct AirShipApp: App {
 			accountStore: sessionAccountStore,
 			authSessionProvider: authAdapter,
 			authService: authAdapter,
+			emailDomainValidator: emailDomainValidator,
 			onBeforeSignOut: {
 				await deviceCoordinator.unregisterCurrentDeviceAndClear()
 				await contactsCoordinator.revokeLocalSavedPeers()
@@ -92,7 +94,10 @@ public struct AirShipApp: App {
 			receiveModel.refreshIdentity()
 			trustModel.refreshIdentity()
 		}
-		let authCoordinator = AuthSheetCoordinator(authService: authAdapter)
+		let authCoordinator = AuthSheetCoordinator(
+			authService: authAdapter,
+			emailDomainValidator: emailDomainValidator
+		)
 
 		_homeViewModel = StateObject(wrappedValue: homeModel)
 		_sendViewModel = StateObject(wrappedValue: sendModel)
@@ -122,7 +127,7 @@ public struct AirShipApp: App {
 					await trustedContactsCoordinator.setOnContactsReconciled {
 						await trustModel.loadPeers()
 					}
-					
+
 					await trustedContactsCoordinator.startObservingAuthSession()
 				}
 				.onChange(of: scenePhase) { _, updatedPhase in
