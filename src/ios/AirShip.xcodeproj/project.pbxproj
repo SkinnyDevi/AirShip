@@ -23,6 +23,7 @@
 		A10000010000000000000006 /* FirestoreUserAccountStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000007 /* FirestoreUserAccountStore.swift */; };
 		A10000010000000000000007 /* FirestoreDeviceRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000008 /* FirestoreDeviceRegistry.swift */; };
 		A10000010000000000000008 /* FirestoreTrustedContactsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000009 /* FirestoreTrustedContactsStore.swift */; };
+		A10000010000000000000009 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1000002000000000000000A /* InfoPlist.xcstrings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -36,6 +37,7 @@
 		A10000020000000000000007 /* FirestoreUserAccountStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FirestoreUserAccountStore.swift; path = Firebase/FirestoreUserAccountStore.swift; sourceTree = "<group>"; };
 		A10000020000000000000008 /* FirestoreDeviceRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FirestoreDeviceRegistry.swift; path = Firebase/FirestoreDeviceRegistry.swift; sourceTree = "<group>"; };
 		A10000020000000000000009 /* FirestoreTrustedContactsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FirestoreTrustedContactsStore.swift; path = Firebase/FirestoreTrustedContactsStore.swift; sourceTree = "<group>"; };
+		A1000002000000000000000A /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -63,6 +65,7 @@
 				A10000020000000000000001 /* AirShipApp.swift */,
 				A10000040000000000000003 /* Firebase */,
 				A10000020000000000000002 /* Info.plist */,
+				A1000002000000000000000A /* InfoPlist.xcstrings */,
 				A10000020000000000000004 /* Assets.xcassets */,
 				815CD30C30C58CB500E4E553 /* GoogleService-Info.plist */,
 				A10000040000000000000002 /* Products */,
@@ -140,6 +143,7 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				es,
 				Base,
 			);
 			mainGroup = A10000040000000000000001;
@@ -162,6 +166,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000010000000000000003 /* Assets.xcassets in Resources */,
+				A10000010000000000000009 /* InfoPlist.xcstrings in Resources */,
 				815CD30D30C58CB500E4E553 /* GoogleService-Info.plist in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
