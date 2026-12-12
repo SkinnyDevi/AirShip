@@ -3,6 +3,7 @@ package com.airship.firebase
 import android.util.Log
 import com.airship.corebridge.resolvedPeerAvatarEmoji
 import com.airship.corebridge.resolvedPeerDeviceName
+import com.airship.designsystem.AirShipLocalization
 import com.airship.features.auth.TrustedContactRecord
 import com.airship.features.auth.TrustedContactsResult
 import com.airship.features.auth.TrustedContactsSyncing
@@ -57,7 +58,7 @@ class FirestoreTrustedContactsStore(
     ): TrustedContactsResult<Unit> = runCatching {
         val normalized = contact.normalized()
         if (normalized.peerIdentifier.isEmpty()) {
-            return TrustedContactsResult.Failure("Peer identifier cannot be empty")
+            return TrustedContactsResult.Failure(AirShipLocalization.string("Peer identifier cannot be empty"))
         }
         val payload = buildMap<String, Any> {
             put("peerIdentifier", normalized.peerIdentifier)
@@ -75,7 +76,7 @@ class FirestoreTrustedContactsStore(
         TrustedContactsResult.Success(Unit)
     }.getOrElse { error ->
         Log.e("AirShipFirestore", "upsertTrustedContact failed for uid=$uid peer=${contact.peerIdentifier}", error)
-        TrustedContactsResult.Failure(error.localizedMessage ?: "Failed to save trusted contact")
+        TrustedContactsResult.Failure(error.localizedMessage ?: AirShipLocalization.string("Failed to save trusted contact"))
     }
 
     override suspend fun deleteTrustedContact(
@@ -88,7 +89,7 @@ class FirestoreTrustedContactsStore(
         TrustedContactsResult.Success(Unit)
     }.getOrElse { error ->
         Log.e("AirShipFirestore", "deleteTrustedContact failed for uid=$uid peer=$peerIdentifier", error)
-        TrustedContactsResult.Failure(error.localizedMessage ?: "Failed to delete trusted contact")
+        TrustedContactsResult.Failure(error.localizedMessage ?: AirShipLocalization.string("Failed to delete trusted contact"))
     }
 
     override suspend fun deleteAllTrustedContacts(uid: String): TrustedContactsResult<Unit> =
@@ -100,7 +101,7 @@ class FirestoreTrustedContactsStore(
             batch.commit().await()
             TrustedContactsResult.Success(Unit)
         }.getOrElse { error ->
-            TrustedContactsResult.Failure(error.localizedMessage ?: "Failed to clear trusted contacts")
+            TrustedContactsResult.Failure(error.localizedMessage ?: AirShipLocalization.string("Failed to clear trusted contacts"))
         }
 
     private fun trustedContactsCollection(uid: String) = firestore

@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import com.airship.designsystem.AirShipLocalization
 
 internal object SendDocumentDefaults {
     val PhotoMimeFilter = arrayOf("image/*", "video/*")
@@ -56,14 +57,15 @@ internal fun resolveDocumentMetadata(
 ): SelectedDocumentMetadata {
     val projection = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
     val resolvedMimeType = contentResolver.getType(documentUri) ?: fallbackMimeType
+    val resolvedFallbackName = AirShipLocalization.string(fallbackName)
     val cursor = contentResolver.query(documentUri, projection, null, null, null)
-        ?: return SelectedDocumentMetadata(fallbackName, 0L, resolvedMimeType)
+        ?: return SelectedDocumentMetadata(resolvedFallbackName, 0L, resolvedMimeType)
 
     return cursor.use { activeCursor ->
         if (!activeCursor.moveToFirst()) {
-            return@use SelectedDocumentMetadata(fallbackName, 0L, resolvedMimeType)
+            return@use SelectedDocumentMetadata(resolvedFallbackName, 0L, resolvedMimeType)
         }
-        val displayName = activeCursor.readStringOrNull(OpenableColumns.DISPLAY_NAME) ?: fallbackName
+        val displayName = activeCursor.readStringOrNull(OpenableColumns.DISPLAY_NAME) ?: resolvedFallbackName
         val byteSize = activeCursor.readLongOrZero(OpenableColumns.SIZE)
         SelectedDocumentMetadata(displayName, byteSize, resolvedMimeType)
     }

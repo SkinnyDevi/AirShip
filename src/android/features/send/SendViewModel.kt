@@ -9,6 +9,7 @@ import com.airship.corebridge.PeerBridgeModel
 import com.airship.corebridge.TransferProgressUpdate
 import com.airship.corebridge.platform.NoOpTransferConfirmationAlert
 import com.airship.corebridge.platform.TransferConfirmationAlerting
+import com.airship.designsystem.AirShipLocalization
 import com.airship.designsystem.TransferModeOption
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -157,7 +158,7 @@ class SendViewModel(
     fun addTextSnippet(snippet: String) {
         val byteSize = snippet.toByteArray(Charsets.UTF_8).size.toLong()
         val item = createStagedItem(
-            name = StagedAttachmentDefaults.DefaultTextItemName,
+            name = AirShipLocalization.string(StagedAttachmentDefaults.DefaultTextItemName),
             byteSize = byteSize,
             mimeType = StagedAttachmentDefaults.PlainTextMimeType,
             typeLabel = StagedAttachmentDefaults.TextTypeLabel,

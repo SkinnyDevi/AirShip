@@ -9,6 +9,7 @@ import com.airship.corebridge.TransferProgressUpdate
 import com.airship.corebridge.platform.ForegroundTransferGuarding
 import com.airship.corebridge.platform.NsdPeerBrowsing
 import com.airship.corebridge.platform.ReceivedFileExporting
+import com.airship.designsystem.AirShipLocalization
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -57,10 +58,15 @@ internal class TransferSessionCoordinator(
         items: List<OutgoingAttachmentBridgeModel>,
         onProgress: (TransferProgressUpdate) -> Unit
     ) {
-        if (items.isEmpty()) throw CoreBridgeError.InvalidPayload("Package is empty")
+        if (items.isEmpty()) throw CoreBridgeError.InvalidPayload(AirShipLocalization.string("Package is empty"))
         val endpoint = peerBrowser.findPeerEndpoint(targetPeerId)
             ?: throw CoreBridgeError.PeerNotFound(targetPeerId)
-        withForegroundGuard("Sending ${items.size} item(s)...") {
+        val statusText = if (items.size == 1) {
+            AirShipLocalization.string("Sending 1 item...")
+        } else {
+            AirShipLocalization.format("Sending %d items...", items.size)
+        }
+        withForegroundGuard(statusText) {
             rustCore.sendPackage(endpoint.hostAddress, endpoint.port, items, onProgress)
         }
     }
@@ -73,10 +79,17 @@ internal class TransferSessionCoordinator(
         packageId: String,
         itemIds: List<String>,
         onProgress: (TransferProgressUpdate) -> Unit
-    ): List<IncomingItemBridgeModel> = withForegroundGuard("Receiving ${itemIds.size} item(s)...") {
-        val downloaded = rustCore.downloadIncomingItems(packageId, itemIds, onProgress)
-        val metadataById = activeOfferItemsByPackageId[packageId].orEmpty()
-        downloaded.map { result -> exportDownloadedItem(result, metadataById[result.itemId]) }
+    ): List<IncomingItemBridgeModel> {
+        val statusText = if (itemIds.size == 1) {
+            AirShipLocalization.string("Receiving 1 item...")
+        } else {
+            AirShipLocalization.format("Receiving %d items...", itemIds.size)
+        }
+        return withForegroundGuard(statusText) {
+            val downloaded = rustCore.downloadIncomingItems(packageId, itemIds, onProgress)
+            val metadataById = activeOfferItemsByPackageId[packageId].orEmpty()
+            downloaded.map { result -> exportDownloadedItem(result, metadataById[result.itemId]) }
+        }
     }
 
     fun finishIncomingPackage(packageId: String) {

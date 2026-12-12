@@ -23,6 +23,7 @@ import com.airship.corebridge.platform.MediaStoreStorageExporter
 import com.airship.corebridge.platform.NsdPeerBrowser
 import com.airship.corebridge.platform.NsdPeerBrowsing
 import com.airship.corebridge.platform.NsdPortAdvertiser
+import com.airship.designsystem.AirShipLocalization
 import com.airship.corebridge.platform.NsdPortAdvertising
 import com.airship.corebridge.platform.ReceivedFileExporting
 import com.airship.corebridge.platform.defaultAndroidDeviceName
@@ -161,7 +162,7 @@ class RustAirShipCoreBridge(
     override suspend fun refreshDiscovery(): BridgeResult<Unit> = withContext(ioDispatcher) {
         if (wifiMonitor?.hasActiveWifi() == false) {
             recoveryWorker.handleWifiLost()
-            return@withContext BridgeResult.Failure("Wi-Fi is not connected")
+            return@withContext BridgeResult.Failure(AirShipLocalization.string("Wi-Fi is not connected"))
         }
         if (rustCore.boundListeningPort() == null || !recoveryWorker.stateFlow.value.isHealthy) {
             return@withContext recoveryWorker.triggerManualRecovery()
@@ -173,7 +174,9 @@ class RustAirShipCoreBridge(
         wifiMonitor?.startObserving()
         if (wifiMonitor?.hasActiveWifi() == false) {
             recoveryWorker.handleWifiLost()
-            return@withContext BridgeResult.Failure("Wi-Fi is turned off. Connect to a Wi-Fi network first.")
+            return@withContext BridgeResult.Failure(
+                AirShipLocalization.string("Wi-Fi is turned off. Connect to a Wi-Fi network first.")
+            )
         }
         recoveryWorker.triggerManualRecovery()
     }
@@ -226,7 +229,9 @@ class RustAirShipCoreBridge(
 
     override suspend fun updateLocalDeviceAlias(newAlias: String): BridgeResult<Unit> = withContext(ioDispatcher) {
         val trimmed = newAlias.trim()
-        if (trimmed.isEmpty()) return@withContext BridgeResult.Failure("Device alias cannot be empty")
+        if (trimmed.isEmpty()) {
+            return@withContext BridgeResult.Failure(AirShipLocalization.string("Device alias cannot be empty"))
+        }
         mutateLocalIdentity { rustCore.updateLocalAlias(trimmed) }
     }
 

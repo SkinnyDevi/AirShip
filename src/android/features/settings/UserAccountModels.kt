@@ -1,6 +1,7 @@
 package com.airship.features.settings
 
 import android.content.Context
+import com.airship.designsystem.AirShipLocalization
 
 // -----------------------------------------------------------------------------
 // 1. Constants & Profile Value Types
@@ -37,10 +38,20 @@ sealed class ValidationOutcome {
 fun validateAccountUsername(rawUsername: String): ValidationOutcome {
     val trimmed = rawUsername.trim()
     if (trimmed.length < UserAccountDefaults.MinUsernameLength) {
-        return ValidationOutcome.Invalid("Username must be at least ${UserAccountDefaults.MinUsernameLength} characters.")
+        return ValidationOutcome.Invalid(
+            AirShipLocalization.format(
+                "Username must be at least %d characters.",
+                UserAccountDefaults.MinUsernameLength
+            )
+        )
     }
     if (trimmed.length > UserAccountDefaults.MaxUsernameLength) {
-        return ValidationOutcome.Invalid("Username must be ${UserAccountDefaults.MaxUsernameLength} characters or fewer.")
+        return ValidationOutcome.Invalid(
+            AirShipLocalization.format(
+                "Username must be %d characters or fewer.",
+                UserAccountDefaults.MaxUsernameLength
+            )
+        )
     }
     return ValidationOutcome.Valid(trimmed)
 }
@@ -48,11 +59,16 @@ fun validateAccountUsername(rawUsername: String): ValidationOutcome {
 fun validateDeviceName(rawDeviceName: String): ValidationOutcome {
     val trimmed = rawDeviceName.trim()
     if (trimmed.isEmpty()) {
-        return ValidationOutcome.Invalid("Device name cannot be empty.")
+        return ValidationOutcome.Invalid(
+            AirShipLocalization.string("Device name cannot be empty.")
+        )
     }
     if (trimmed.toByteArray(Charsets.UTF_8).size > UserAccountDefaults.MaxDeviceNameUtf8Bytes) {
         return ValidationOutcome.Invalid(
-            "Device name cannot exceed ${UserAccountDefaults.MaxDeviceNameUtf8Bytes} bytes."
+            AirShipLocalization.format(
+                "Device name cannot exceed %d bytes.",
+                UserAccountDefaults.MaxDeviceNameUtf8Bytes
+            )
         )
     }
     return ValidationOutcome.Valid(trimmed)
@@ -63,14 +79,20 @@ fun validateAccountEmail(rawEmail: String): ValidationOutcome {
     if (trimmed.isEmpty()) return ValidationOutcome.Valid("")
     val emailPattern = Regex("^[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}$")
     if (!emailPattern.matches(trimmed)) {
-        return ValidationOutcome.Invalid("Please enter a valid email address.")
+        return ValidationOutcome.Invalid(
+            AirShipLocalization.string("Please enter a valid email address.")
+        )
     }
     return ValidationOutcome.Valid(trimmed)
 }
 
 fun validateAvatarEmoji(rawEmoji: String): ValidationOutcome {
     val trimmed = rawEmoji.trim()
-    if (trimmed.isEmpty()) return ValidationOutcome.Invalid("Please select an emoji.")
+    if (trimmed.isEmpty()) {
+        return ValidationOutcome.Invalid(
+            AirShipLocalization.string("Please select an emoji.")
+        )
+    }
     return ValidationOutcome.Valid(trimmed)
 }
 

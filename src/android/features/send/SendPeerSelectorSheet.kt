@@ -71,8 +71,10 @@ import com.airship.designsystem.BlimpLogo
 import com.airship.designsystem.PeerEmojiAvatar
 import com.airship.designsystem.PeerRadarView
 import com.airship.designsystem.airShipGlassSurface
+import com.airship.designsystem.localizedErrorMessage
 import com.airship.designsystem.localizedString
 import com.airship.designsystem.radarPeerDisplayLabel
+import com.airship.designsystem.localizedFormat
 
 // -----------------------------------------------------------------------------
 // 1. Display Mode Enum & Formatting Helpers
@@ -108,7 +110,7 @@ private fun SelectRecipientTopBar(
         IconButton(onClick = onBack) {
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = "Back",
+                contentDescription = localizedString("Back"),
                 tint = AirShipColors.TextPrimary
             )
         }
@@ -128,7 +130,7 @@ private fun SelectRecipientTopBar(
             } else {
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
-                    contentDescription = "Refresh peers",
+                    contentDescription = localizedString("Refresh peers"),
                     tint = AirShipColors.AccentCyan
                 )
             }
@@ -151,7 +153,7 @@ private fun PackageSummaryCard(
     ) {
         Icon(
             imageVector = Icons.Rounded.Inventory2,
-            contentDescription = "Package",
+            contentDescription = localizedString("Package"),
             tint = AirShipColors.AccentCyan,
             modifier = Modifier.size(26.dp)
         )
@@ -187,7 +189,7 @@ private fun ShowListModeButton(onClick: () -> Unit) {
     ) {
         Icon(
             imageVector = Icons.Rounded.MoreHoriz,
-            contentDescription = "Show nearby users in a list",
+            contentDescription = localizedString("Show nearby users in a list"),
             modifier = Modifier.size(20.dp)
         )
     }
@@ -205,7 +207,7 @@ private fun ShowRadarModeButton(onClick: () -> Unit) {
     ) {
         Icon(
             imageVector = Icons.Rounded.Radar,
-            contentDescription = "Radar View",
+            contentDescription = localizedString("Radar View"),
             modifier = Modifier.size(18.dp)
         )
         Spacer(modifier = Modifier.size(8.dp))
@@ -349,14 +351,14 @@ private fun NearbyPeerOptionRow(
         if (peer.isTrusted) {
             Icon(
                 imageVector = Icons.Rounded.Favorite,
-                contentDescription = "Trusted",
+                contentDescription = localizedString("Trusted"),
                 tint = AirShipColors.AccentHeart,
                 modifier = Modifier.size(16.dp)
             )
         }
         Icon(
             imageVector = AirShipIcon,
-            contentDescription = "Send to $displayLabel",
+            contentDescription = localizedFormat("Send to %s", displayLabel),
             tint = AirShipColors.AccentCyan,
             modifier = Modifier.size(22.dp)
         )
@@ -483,7 +485,7 @@ private fun CompletedTransferView(
     ) {
         Icon(
             imageVector = Icons.Rounded.CheckCircle,
-            contentDescription = "Sent",
+            contentDescription = localizedString("Sent"),
             tint = AirShipColors.StatusGreen,
             modifier = Modifier.size(64.dp)
         )
@@ -537,7 +539,11 @@ private fun TransferErrorDialog(
     message: String,
     onDismiss: () -> Unit
 ) {
-    val dialogTitle = if (message.contains("rejected", ignoreCase = true)) {
+    val localizedMessage = localizedErrorMessage(message)
+    val rejectedPrefix = localizedString("Transfer rejected: %s").substringBefore("%").trim()
+    val isRejected = message.contains("rejected", ignoreCase = true) ||
+        (rejectedPrefix.isNotEmpty() && localizedMessage.startsWith(rejectedPrefix, ignoreCase = true))
+    val dialogTitle = if (isRejected) {
         localizedString("Transfer Rejected")
     } else {
         localizedString("Transfer Error")
@@ -566,7 +572,7 @@ private fun TransferErrorDialog(
         },
         text = {
             Text(
-                text = message,
+                text = localizedMessage,
                 color = AirShipColors.TextSecondary
             )
         },

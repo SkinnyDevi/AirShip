@@ -1,5 +1,6 @@
 package com.airship
 
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -25,6 +26,7 @@ import com.airship.corebridge.AirShipCoreBridge
 import com.airship.corebridge.platform.AndroidTransferVibrator
 import com.airship.corebridge.rustcore.RustAirShipCoreBridge
 import com.airship.designsystem.AirShipColors
+import com.airship.designsystem.AirShipLocalization
 import com.airship.designsystem.AirShipTheme
 import com.airship.designsystem.AppNavigationTab
 import com.airship.designsystem.ResolvedAppearanceScheme
@@ -195,6 +197,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        syncConfiguredAppLocale(resources.configuration)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
@@ -315,8 +318,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val updatedResources = createConfigurationContext(newConfig).resources
+        AirShipLocalization.bindResources(updatedResources)
+        val primaryLocale = newConfig.locales.takeIf { !it.isEmpty }?.get(0)
+        AirShipLocalization.updateAppLocale(primaryLocale)
+    }
+
     override fun onResume() {
         super.onResume()
+        syncConfiguredAppLocale(resources.configuration)
         activeSettingsViewModel?.verifyCloudSessionOnForeground()
         val bridge = activeBridge ?: return
         val shouldRestartFromBackground = wasStoppedInBackground
@@ -348,5 +360,11 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch { bridge.stopBroadcasting() }
         }
         super.onDestroy()
+    }
+
+    private fun syncConfiguredAppLocale(configuration: Configuration) {
+        AirShipLocalization.bindResources(resources)
+        val primaryLocale = configuration.locales.takeIf { !it.isEmpty }?.get(0)
+        AirShipLocalization.updateAppLocale(primaryLocale)
     }
 }

@@ -1,5 +1,6 @@
 package com.airship.corebridge
 
+import com.airship.designsystem.AirShipLocalization
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -36,12 +37,12 @@ sealed class NetworkInterfaceState {
 
     val statusDescription: String
         get() = when (this) {
-            Starting -> "Starting Local Network..."
-            Active -> "Wi-Fi / Hotspot LAN Active"
-            WaitingForWifi -> "Waiting for Wi-Fi or Hotspot"
-            is Reconnecting -> "Reconnecting Local Network (Attempt $attempt)..."
-            is Failed -> "Network Error: $reason"
-            Stopped -> "Stopped"
+            Starting -> AirShipLocalization.string("Starting Local Network...")
+            Active -> AirShipLocalization.string("Wi-Fi / Hotspot LAN Active")
+            WaitingForWifi -> AirShipLocalization.string("Waiting for Wi-Fi or Hotspot")
+            is Reconnecting -> AirShipLocalization.format("Reconnecting Local Network (Attempt %d)...", attempt)
+            is Failed -> AirShipLocalization.format("Network Error: %s", AirShipLocalization.localizeErrorMessage(reason))
+            Stopped -> AirShipLocalization.string("Stopped")
         }
 
     val isHealthy: Boolean

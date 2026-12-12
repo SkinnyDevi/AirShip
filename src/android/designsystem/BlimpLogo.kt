@@ -27,7 +27,7 @@ fun BlimpLogo(
     ) {
         Icon(
             imageVector = AirShipIcon,
-            contentDescription = "AirShip Blimp Logo",
+            contentDescription = localizedString("AirShip Blimp Logo"),
             tint = AirShipColors.AccentCyan,
             modifier = Modifier.size(size * BlimpLogoMetrics.GlyphScaleFactor)
         )

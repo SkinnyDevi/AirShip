@@ -2,6 +2,7 @@ package com.airship.firebase
 
 import com.airship.corebridge.resolvedPeerAvatarEmoji
 import com.airship.corebridge.resolvedPeerDeviceName
+import com.airship.designsystem.AirShipLocalization
 import com.airship.features.auth.DeviceRegistryResult
 import com.airship.features.auth.DeviceRegistrySyncing
 import com.airship.features.auth.PeerDirectoryEntry
@@ -56,7 +57,7 @@ class FirestoreDeviceRegistry(
         batch.commit().await()
         DeviceRegistryResult.Success(Unit)
     }.getOrElse { error ->
-        DeviceRegistryResult.Failure(error.localizedMessage ?: "Failed to register device")
+        DeviceRegistryResult.Failure(error.localizedMessage ?: AirShipLocalization.string("Failed to register device"))
     }
 
     override suspend fun unregisterDevice(
@@ -67,7 +68,7 @@ class FirestoreDeviceRegistry(
         deleteOwnedPeerDirectoryEntrySafely(uid, userNameId)
         DeviceRegistryResult.Success(Unit)
     }.getOrElse { error ->
-        DeviceRegistryResult.Failure(error.localizedMessage ?: "Failed to unregister device")
+        DeviceRegistryResult.Failure(error.localizedMessage ?: AirShipLocalization.string("Failed to unregister device"))
     }
 
     override suspend fun listDevices(uid: String): DeviceRegistryResult<List<RegisteredDeviceRecord>> =
@@ -89,7 +90,7 @@ class FirestoreDeviceRegistry(
             }
             DeviceRegistryResult.Success(records)
         }.getOrElse { error ->
-            DeviceRegistryResult.Failure(error.localizedMessage ?: "Failed to list devices")
+            DeviceRegistryResult.Failure(error.localizedMessage ?: AirShipLocalization.string("Failed to list devices"))
         }
 
     override suspend fun deleteAllDevicesForAccount(uid: String): DeviceRegistryResult<Unit> =
@@ -106,7 +107,7 @@ class FirestoreDeviceRegistry(
             batch.commit().await()
             DeviceRegistryResult.Success(Unit)
         }.getOrElse { error ->
-            DeviceRegistryResult.Failure(error.localizedMessage ?: "Failed to delete account devices")
+            DeviceRegistryResult.Failure(error.localizedMessage ?: AirShipLocalization.string("Failed to delete account devices"))
         }
 
     private suspend fun deleteOwnedPeerDirectoryEntrySafely(uid: String, userNameId: String) {
@@ -130,7 +131,7 @@ class FirestoreDeviceRegistry(
             val uppercasedDoc = peerDirectoryDocument(uppercased).get().await()
             DeviceRegistryResult.Success(decodePeerDirectoryEntry(uppercasedDoc))
         }.getOrElse { error ->
-            DeviceRegistryResult.Failure(error.localizedMessage ?: "Failed to lookup peer")
+            DeviceRegistryResult.Failure(error.localizedMessage ?: AirShipLocalization.string("Failed to lookup peer"))
         }
 
     private fun decodePeerDirectoryEntry(doc: DocumentSnapshot): PeerDirectoryEntry? {

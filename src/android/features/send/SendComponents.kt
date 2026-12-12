@@ -148,7 +148,7 @@ private fun EmptyStagingPlaceholder() {
     ) {
         Icon(
             imageVector = Icons.Rounded.Inbox,
-            contentDescription = "Empty package",
+            contentDescription = localizedString("Empty package"),
             tint = AirShipColors.TextSecondary,
             modifier = Modifier.size(SendComponentMetrics.EmptyStateIconSize)
         )
@@ -174,7 +174,7 @@ private fun StagedItemRow(
     ) {
         Icon(
             imageVector = iconForStagedItem(item.typeLabel),
-            contentDescription = item.typeLabel,
+            contentDescription = localizedString(item.typeLabel),
             tint = AirShipColors.AccentCyan,
             modifier = Modifier.size(SendComponentMetrics.StagedItemIconSize)
         )
@@ -194,7 +194,7 @@ private fun StagedItemRow(
         }
         Icon(
             imageVector = Icons.Rounded.Cancel,
-            contentDescription = "Remove",
+            contentDescription = localizedString("Remove"),
             tint = AirShipColors.TextSecondary,
             modifier = Modifier
                 .size(SendComponentMetrics.StagedItemIconSize)
@@ -252,7 +252,7 @@ internal fun SendPackageActionButton(
     ) {
         Icon(
             imageVector = Icons.Rounded.Send,
-            contentDescription = "Send Package",
+            contentDescription = localizedString("Send Package"),
             tint = AirShipColors.PrimaryDarkBackground,
             modifier = Modifier.size(SendComponentMetrics.SendButtonIconSize)
         )

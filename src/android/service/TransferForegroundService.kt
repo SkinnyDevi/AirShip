@@ -8,6 +8,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import com.airship.designsystem.AirShipLocalization
 
 class TransferForegroundService : Service() {
 
@@ -20,13 +21,14 @@ class TransferForegroundService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        AirShipLocalization.bindResources(resources)
         createNotificationChannel()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val statusText = intent?.getStringExtra(EXTRA_STATUS_TEXT)
             ?.takeIf { it.isNotBlank() }
-            ?: DEFAULT_STATUS_TEXT
+            ?: AirShipLocalization.string(DEFAULT_STATUS_TEXT)
         val notification = buildForegroundNotification(statusText)
         startForeground(NOTIFICATION_ID, notification)
         return START_NOT_STICKY
@@ -38,7 +40,7 @@ class TransferForegroundService : Service() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "AirShip Active Transfers",
+            AirShipLocalization.string("AirShip Active Transfers"),
             NotificationManager.IMPORTANCE_LOW
         )
         val notificationManager = getSystemService(NotificationManager::class.java)
@@ -47,7 +49,7 @@ class TransferForegroundService : Service() {
 
     private fun buildForegroundNotification(contentText: String): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("AirShip Transfer")
+            .setContentTitle(AirShipLocalization.string("AirShip Transfer"))
             .setContentText(contentText)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setOngoing(true)

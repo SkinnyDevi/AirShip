@@ -91,7 +91,7 @@ fun radarPeerDisplayLabel(peer: PeerBridgeModel): String {
     val trimmedIdentifier = peer.identifier.trim()
     val isUnresolvedAlias = trimmedAlias.isEmpty() ||
         trimmedAlias.equals(trimmedIdentifier, ignoreCase = true)
-    return if (isUnresolvedAlias) PeerRadarMetrics.LoadingPeerLabel else trimmedAlias
+    return if (isUnresolvedAlias) AirShipLocalization.string(PeerRadarMetrics.LoadingPeerLabel) else trimmedAlias
 }
 
 fun radarPeerDeviceLabel(peer: PeerBridgeModel): String? {
@@ -214,7 +214,7 @@ private fun PeerAvatarWithTrustBadge(peer: PeerBridgeModel, displayLabel: String
         if (peer.isTrusted) {
             Icon(
                 imageVector = Icons.Rounded.Favorite,
-                contentDescription = "Trusted $displayLabel",
+                contentDescription = localizedFormat("Trusted %s", displayLabel),
                 tint = AirShipColors.AccentHeart,
                 modifier = Modifier
                     .offset(x = 2.dp, y = (-2).dp)

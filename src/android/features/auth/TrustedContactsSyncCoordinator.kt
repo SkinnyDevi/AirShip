@@ -3,6 +3,7 @@ package com.airship.features.auth
 import com.airship.corebridge.AirShipCoreBridge
 import com.airship.corebridge.BridgeResult
 import com.airship.corebridge.PeerBridgeModel
+import com.airship.designsystem.AirShipLocalization
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -50,13 +51,13 @@ class TrustedContactsSyncCoordinator(
 
     suspend fun syncUpsertContact(contact: TrustedContactRecord): TrustedContactsResult<Unit> {
         val uid = authSessionProvider.currentSession.currentAccount?.uid
-            ?: return TrustedContactsResult.Failure("Not authenticated")
+            ?: return TrustedContactsResult.Failure(AirShipLocalization.string("Not authenticated"))
         return trustedContactsStore.upsertTrustedContact(uid, contact.normalized())
     }
 
     suspend fun syncDeleteContact(peerIdentifier: String): TrustedContactsResult<Unit> {
         val uid = authSessionProvider.currentSession.currentAccount?.uid
-            ?: return TrustedContactsResult.Failure("Not authenticated")
+            ?: return TrustedContactsResult.Failure(AirShipLocalization.string("Not authenticated"))
         return trustedContactsStore.deleteTrustedContact(uid, peerIdentifier)
     }
 

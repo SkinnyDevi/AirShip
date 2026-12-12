@@ -130,7 +130,7 @@ internal fun ProfileEmojiAvatar(
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = Icons.Rounded.Edit,
-                    contentDescription = "Change avatar",
+                    contentDescription = localizedString("Change avatar"),
                     tint = AirShipColors.OnAccentForeground,
                     modifier = Modifier.size(15.dp)
                 )
@@ -152,7 +152,7 @@ internal fun SubScreenTopBar(
         IconButton(onClick = onBack) {
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = "Back",
+                contentDescription = localizedString("Back"),
                 tint = AirShipColors.TextPrimary
             )
         }
@@ -845,7 +845,7 @@ private fun PermissionRowCard(
                 if (item.action == AppPermissionAction.OpenDetailView) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = "Open details",
+                        contentDescription = localizedString("Open details"),
                         tint = AirShipColors.TextSecondary
                     )
                 } else if (item.action == AppPermissionAction.RequestAccess) {

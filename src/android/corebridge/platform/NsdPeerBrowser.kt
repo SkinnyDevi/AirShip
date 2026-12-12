@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import com.airship.corebridge.PeerBridgeModel
 import com.airship.corebridge.TransferProtocolConstants
+import com.airship.designsystem.AirShipLocalization
 import com.airship.corebridge.resolvedPeerAvatarEmoji
 import com.airship.corebridge.resolvedPeerDeviceName
 import kotlinx.coroutines.CompletableDeferred
@@ -162,7 +163,7 @@ class NsdPeerBrowser(
             )
         }.onFailure { error ->
             discoveryListener = null
-            failureCallback(error.message ?: "Failed starting NSD discovery", true)
+            failureCallback(error.message ?: AirShipLocalization.string("Failed starting NSD discovery"), true)
         }
     }
 
@@ -186,7 +187,7 @@ class NsdPeerBrowser(
             override fun onDiscoveryStopped(serviceType: String) = Unit
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
                 stopDiscoverySession()
-                failureCallback("NSD discovery failed (code $errorCode)", true)
+                failureCallback(AirShipLocalization.format("NSD discovery failed (code %d)", errorCode), true)
             }
 
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit

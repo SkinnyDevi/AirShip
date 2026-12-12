@@ -5,6 +5,7 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import com.airship.corebridge.LocalDeviceIdentity
 import com.airship.corebridge.TransferProtocolConstants
+import com.airship.designsystem.AirShipLocalization
 import com.airship.corebridge.resolvedPeerDeviceName
 
 fun truncatedUtf8Prefix(rawValue: String, maxBytes: Int): String {
@@ -81,7 +82,7 @@ class NsdPortAdvertiser(
             nsdManager.registerService(serviceInfo, NsdManager.PROTOCOL_DNS_SD, listener)
         }.onFailure { error ->
             registrationListener = null
-            onRegistrationFailed(error.message ?: "NSD registration threw exception", true)
+            onRegistrationFailed(error.message ?: AirShipLocalization.string("NSD registration threw exception"), true)
         }
     }
 
@@ -104,7 +105,7 @@ class NsdPortAdvertiser(
 
         override fun onRegistrationFailed(info: NsdServiceInfo, errorCode: Int) {
             registrationListener = null
-            onRegistrationFailed("NSD registration failed (code $errorCode)", true)
+            onRegistrationFailed(AirShipLocalization.format("NSD registration failed (code %d)", errorCode), true)
         }
 
         override fun onServiceUnregistered(info: NsdServiceInfo) = Unit

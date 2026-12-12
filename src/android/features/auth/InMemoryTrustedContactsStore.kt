@@ -1,5 +1,6 @@
 package com.airship.features.auth
 
+import com.airship.designsystem.AirShipLocalization
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -20,7 +21,7 @@ class InMemoryTrustedContactsStore : TrustedContactsSyncing {
     ): TrustedContactsResult<Unit> {
         val normalized = contact.normalized()
         if (normalized.peerIdentifier.isEmpty()) {
-            return TrustedContactsResult.Failure("Peer identifier cannot be empty")
+            return TrustedContactsResult.Failure(AirShipLocalization.string("Peer identifier cannot be empty"))
         }
         contactsByUidFlow.update { current ->
             val updatedUserMap = current[uid].orEmpty() + (normalized.peerIdentifier to normalized)

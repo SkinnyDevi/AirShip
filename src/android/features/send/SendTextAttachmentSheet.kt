@@ -141,7 +141,7 @@ private fun PasteClipboardButton(onPaste: () -> Unit) {
     ) {
         Icon(
             imageVector = Icons.Rounded.ContentPaste,
-            contentDescription = "Paste",
+            contentDescription = localizedString("Paste"),
             modifier = Modifier.size(TextAttachmentSheetMetrics.PasteIconSize)
         )
         Spacer(modifier = Modifier.size(TextAttachmentSheetMetrics.PasteContentSpacing))
