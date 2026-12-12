@@ -1,5 +1,4 @@
 import AirShipDomain
-import AirShipCoreBridge
 import CryptoKit
 import Foundation
 
@@ -13,50 +12,6 @@ public enum IdentityStorageKeys {
 	internal static let displayAlias = "airship.identity.displayAlias"
 	internal static let avatarEmoji = "airship.identity.avatarEmoji"
 }
-
-public protocol DeviceIdentityStoring: Sendable {
-	func loadOrCreateIdentity() -> LocalDeviceIdentity
-	func updateDisplayAlias(_ alias: String) -> LocalDeviceIdentity
-	func updateAvatarEmoji(_ emoji: String) -> LocalDeviceIdentity
-	func regenerateIdentity() -> LocalDeviceIdentity
-}
-
-private func computePublicKeyFingerprintHex(_ publicKeyBytes: Data) -> String {
-	let digest = SHA256.hash(data: publicKeyBytes)
-	return digest.map { String(format: "%02x", $0) }.joined()
-}
-
-private func deriveUserNameId(from fingerprintHex: String) -> String {
-	return "USER_\(fingerprintHex.prefix(8).uppercased())"
-}
-
-private func defaultDeviceAlias(for userNameId: String) -> String {
-	let suffix = String(userNameId.suffix(4))
-	#if canImport(UIKit)
-		let rawDeviceName = resolveCurrentUIKitDeviceName()
-		let trimmedName = rawDeviceName.trimmingCharacters(in: .whitespacesAndNewlines)
-		if trimmedName.isEmpty || trimmedName == "iPhone" || trimmedName == "iPad" {
-			let baseLabel = trimmedName.isEmpty ? "iPhone" : trimmedName
-			return "\(baseLabel) (\(suffix))"
-		}
-		return trimmedName
-	#else
-		let hostName = Host.current().localizedName ?? "Mac"
-		let trimmedHost = hostName.trimmingCharacters(in: .whitespacesAndNewlines)
-		return trimmedHost.isEmpty ? "AirShip (\(suffix))" : trimmedHost
-	#endif
-}
-
-#if canImport(UIKit)
-	private func resolveCurrentUIKitDeviceName() -> String {
-		if Thread.isMainThread {
-			return MainActor.assumeIsolated { UIDevice.current.name }
-		}
-		return DispatchQueue.main.sync {
-			UIDevice.current.name
-		}
-	}
-#endif
 
 public final class UserDefaultsIdentityStore: DeviceIdentityStoring, @unchecked Sendable {
 	private let lock = NSLock()
@@ -164,4 +119,41 @@ public final class UserDefaultsIdentityStore: DeviceIdentityStoring, @unchecked 
 			avatarEmoji: resolvedEmoji
 		)
 	}
+
+	private func computePublicKeyFingerprintHex(_ publicKeyBytes: Data) -> String {
+		let digest = SHA256.hash(data: publicKeyBytes)
+		return digest.map { String(format: "%02x", $0) }.joined()
+	}
+
+	private func deriveUserNameId(from fingerprintHex: String) -> String {
+		return "USER_\(fingerprintHex.prefix(8).uppercased())"
+	}
+
+	private func defaultDeviceAlias(for userNameId: String) -> String {
+		let suffix = String(userNameId.suffix(4))
+		#if canImport(UIKit)
+			let rawDeviceName = resolveCurrentUIKitDeviceName()
+			let trimmedName = rawDeviceName.trimmingCharacters(in: .whitespacesAndNewlines)
+			if trimmedName.isEmpty || trimmedName == "iPhone" || trimmedName == "iPad" {
+				let baseLabel = trimmedName.isEmpty ? "iPhone" : trimmedName
+				return "\(baseLabel) (\(suffix))"
+			}
+			return trimmedName
+		#else
+			let hostName = Host.current().localizedName ?? "Mac"
+			let trimmedHost = hostName.trimmingCharacters(in: .whitespacesAndNewlines)
+			return trimmedHost.isEmpty ? "AirShip (\(suffix))" : trimmedHost
+		#endif
+	}
+
+	#if canImport(UIKit)
+		private func resolveCurrentUIKitDeviceName() -> String {
+			if Thread.isMainThread {
+				return MainActor.assumeIsolated { UIDevice.current.name }
+			}
+			return DispatchQueue.main.sync {
+				UIDevice.current.name
+			}
+		}
+	#endif
 }

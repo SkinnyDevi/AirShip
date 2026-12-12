@@ -1,31 +1,7 @@
-import AirShipDomain
 import AirShipCoreBridge
+import AirShipDomain
 import Foundation
 import Network
-
-/// Protocol defining the interface for a Bonjour peer advertiser, which is responsible for
-/// advertising the local device identity over Bonjour and handling incoming connections.
-public protocol PeerAdvertiserProtocol: Sendable {
-	/// Starts advertising the local device identity over Bonjour, and listens for incoming connections.
-	/// The provided callbacks are invoked on the main actor.
-	func startAdvertising(
-		identity: LocalDeviceIdentity,
-		onIncomingChannel: @escaping @Sendable (any FramedByteChannel) -> Void,
-		onStateChange: @escaping @Sendable (NetworkInterfaceState) -> Void
-	) async throws
-	func stopAdvertising() async
-	func currentListeningPort() async -> UInt16?
-}
-
-private func buildTxtRecord(for identity: LocalDeviceIdentity) -> NWTXTRecord {
-	var txtRecord = NWTXTRecord()
-	txtRecord[TransferProtocolConstants.txtPeerIdKey] = identity.userNameId
-	txtRecord[TransferProtocolConstants.txtAliasKey] = identity.displayAlias
-	txtRecord[TransferProtocolConstants.txtAvatarEmojiKey] = identity.avatarEmoji
-	txtRecord[TransferProtocolConstants.txtFingerprintKey] = identity.fingerprintHex
-	txtRecord[TransferProtocolConstants.txtVersionKey] = TransferProtocolConstants.protocolVersion
-	return txtRecord
-}
 
 public actor BonjourPeerAdvertiser: PeerAdvertiserProtocol {
 	private let listenerQueue = DispatchQueue(label: "com.skdvcsm.airship.bonjour.listener")
@@ -83,6 +59,7 @@ public actor BonjourPeerAdvertiser: PeerAdvertiserProtocol {
 			guard sessionGate.isCurrent(sessionToken) else { return }
 			onStateChange(classifyListenerState(newState))
 		}
+
 		listener.newConnectionHandler = { incomingConnection in
 			Task {
 				let channel = NetworkFramedChannel(
@@ -97,5 +74,15 @@ public actor BonjourPeerAdvertiser: PeerAdvertiserProtocol {
 				}
 			}
 		}
+	}
+
+	private func buildTxtRecord(for identity: LocalDeviceIdentity) -> NWTXTRecord {
+		var txtRecord = NWTXTRecord()
+		txtRecord[TransferProtocolConstants.txtPeerIdKey] = identity.userNameId
+		txtRecord[TransferProtocolConstants.txtAliasKey] = identity.displayAlias
+		txtRecord[TransferProtocolConstants.txtAvatarEmojiKey] = identity.avatarEmoji
+		txtRecord[TransferProtocolConstants.txtFingerprintKey] = identity.fingerprintHex
+		txtRecord[TransferProtocolConstants.txtVersionKey] = TransferProtocolConstants.protocolVersion
+		return txtRecord
 	}
 }

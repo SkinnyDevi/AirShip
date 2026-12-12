@@ -8,34 +8,6 @@ public enum NetworkErrorCodeConstants {
 	public static let dnsPolicyDenied: Int32 = -65570
 }
 
-public struct NetworkRecoveryPolicy: Equatable, Sendable {
-	public let initialDelayNanoseconds: UInt64
-	public let maximumDelayNanoseconds: UInt64
-	public let maxConsecutiveAttempts: Int
-
-	public static let standard = NetworkRecoveryPolicy(
-		initialDelayNanoseconds: 500_000_000,
-		maximumDelayNanoseconds: 15_000_000_000,
-		maxConsecutiveAttempts: 5
-	)
-
-	public init(
-		initialDelayNanoseconds: UInt64,
-		maximumDelayNanoseconds: UInt64,
-		maxConsecutiveAttempts: Int
-	) {
-		self.initialDelayNanoseconds = initialDelayNanoseconds
-		self.maximumDelayNanoseconds = maximumDelayNanoseconds
-		self.maxConsecutiveAttempts = maxConsecutiveAttempts
-	}
-}
-
-public enum NetworkPathEvent: Equatable, Sendable {
-	case becameAvailable
-	case becameUnavailable
-	case interfacesChanged
-}
-
 package final class SessionTokenGate: Sendable {
 	private let currentToken = Mutex<UUID?>(nil)
 
@@ -129,15 +101,6 @@ public func computeRecoveryBackoffNanoseconds(
 		return maximumDelay
 	}
 	return min(scaledDelay, maximumDelay)
-}
-
-public protocol NetworkPathMonitoring: Sendable {
-	func startMonitoring(onEvent: @escaping @Sendable (NetworkPathEvent) -> Void) async
-	func stopMonitoring() async
-}
-
-public protocol RecoveryDelayScheduling: Sendable {
-	func sleep(nanoseconds: UInt64) async throws
 }
 
 public struct LiveRecoveryDelayScheduler: RecoveryDelayScheduling {

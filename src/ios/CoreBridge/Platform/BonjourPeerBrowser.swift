@@ -2,40 +2,6 @@ import AirShipDomain
 import Foundation
 import Network
 
-public struct DiscoveredPeerRecord: Equatable, Sendable {
-	public let peerModel: PeerBridgeModel
-	public let endpoint: NWEndpoint
-	public let prefersWifiInterface: Bool
-
-	public init(
-		peerModel: PeerBridgeModel,
-		endpoint: NWEndpoint,
-		prefersWifiInterface: Bool = false
-	) {
-		self.peerModel = peerModel
-		self.endpoint = endpoint
-		self.prefersWifiInterface = prefersWifiInterface
-	}
-}
-
-public protocol PeerBrowserProtocol: Sendable {
-	func startBrowsing(
-		localUserNameId: String,
-		onPeersChanged: @escaping @Sendable ([DiscoveredPeerRecord]) -> Void,
-		onFailure: @escaping @Sendable (NetworkInterfaceState) -> Void
-	) async
-	func stopBrowsing() async
-	func currentDiscoveredPeers() async -> [DiscoveredPeerRecord]
-	func endpoint(forPeerId peerId: String) async -> NWEndpoint?
-}
-
-private func extractTxtMetadata(from result: NWBrowser.Result) -> NWTXTRecord? {
-	guard case .bonjour(let txtRecord) = result.metadata else {
-		return nil
-	}
-	return txtRecord
-}
-
 internal func parsePeerModel(
 	serviceName: String,
 	txtRecord: NWTXTRecord?,
@@ -46,7 +12,8 @@ internal func parsePeerModel(
 		return nil
 	}
 	let resolvedAlias = txtRecord?[TransferProtocolConstants.txtAliasKey] ?? resolvedId
-	let resolvedEmoji = resolvedPeerAvatarEmoji(txtRecord?[TransferProtocolConstants.txtAvatarEmojiKey])
+	let resolvedEmoji = resolvedPeerAvatarEmoji(
+		txtRecord?[TransferProtocolConstants.txtAvatarEmojiKey])
 	let resolvedDeviceName = resolvedPeerDeviceName(
 		txtRecord?[TransferProtocolConstants.txtDeviceNameKey]
 	)
@@ -59,75 +26,6 @@ internal func parsePeerModel(
 		avatarEmoji: resolvedEmoji,
 		deviceName: resolvedDeviceName
 	)
-}
-
-private func parsePeerRecord(
-	from result: NWBrowser.Result,
-	localUserNameId: String
-) -> DiscoveredPeerRecord? {
-	guard case .service(let serviceName, _, _, _) = result.endpoint else {
-		return nil
-	}
-
-	let txtRecord = extractTxtMetadata(from: result)
-	guard
-		let peerModel = parsePeerModel(
-			serviceName: serviceName,
-			txtRecord: txtRecord,
-			localUserNameId: localUserNameId
-		)
-	else {
-		return nil
-	}
-	
-	let usesWifi = result.interfaces.contains { $0.type == .wifi }
-	return DiscoveredPeerRecord(
-		peerModel: peerModel,
-		endpoint: result.endpoint,
-		prefersWifiInterface: usesWifi
-	)
-}
-
-private func shouldReplaceExistingRecord(
-	_ existing: DiscoveredPeerRecord,
-	with candidate: DiscoveredPeerRecord
-) -> Bool {
-	if existing.peerModel.fingerprintHex.isEmpty && !candidate.peerModel.fingerprintHex.isEmpty {
-		return true
-	}
-	return !existing.prefersWifiInterface && candidate.prefersWifiInterface
-}
-
-private func deduplicatedSortedPeers(
-	from results: Set<NWBrowser.Result>,
-	localUserNameId: String
-) -> [String: DiscoveredPeerRecord] {
-	var recordsById: [String: DiscoveredPeerRecord] = [:]
-	for result in results {
-		guard let candidate = parsePeerRecord(from: result, localUserNameId: localUserNameId) else {
-			continue
-		}
-		let peerId = candidate.peerModel.id
-		if let existing = recordsById[peerId], !shouldReplaceExistingRecord(existing, with: candidate) {
-			continue
-		}
-		recordsById[peerId] = candidate
-	}
-	return recordsById
-}
-
-private func sortedPeerRecords(_ recordsById: [String: DiscoveredPeerRecord])
-	-> [DiscoveredPeerRecord]
-{
-	return recordsById.values.sorted { leftRecord, rightRecord in
-		let aliasOrder = leftRecord.peerModel.displayAlias.localizedCaseInsensitiveCompare(
-			rightRecord.peerModel.displayAlias
-		)
-		if aliasOrder != .orderedSame {
-			return aliasOrder == .orderedAscending
-		}
-		return leftRecord.peerModel.id < rightRecord.peerModel.id
-	}
 }
 
 public actor BonjourPeerBrowser: PeerBrowserProtocol {
@@ -214,5 +112,82 @@ public actor BonjourPeerBrowser: PeerBrowserProtocol {
 		guard sessionGate.isCurrent(sessionToken) else { return }
 		discoveredById = deduplicatedSortedPeers(from: results, localUserNameId: localUserNameId)
 		onPeersChanged(sortedPeerRecords(discoveredById))
+	}
+
+	private func parsePeerRecord(
+		from result: NWBrowser.Result,
+		localUserNameId: String
+	) -> DiscoveredPeerRecord? {
+		guard case .service(let serviceName, _, _, _) = result.endpoint else {
+			return nil
+		}
+
+		let txtRecord = extractTxtMetadata(from: result)
+		guard
+			let peerModel = parsePeerModel(
+				serviceName: serviceName,
+				txtRecord: txtRecord,
+				localUserNameId: localUserNameId
+			)
+		else {
+			return nil
+		}
+
+		let usesWifi = result.interfaces.contains { $0.type == .wifi }
+		return DiscoveredPeerRecord(
+			peerModel: peerModel,
+			endpoint: result.endpoint,
+			prefersWifiInterface: usesWifi
+		)
+	}
+
+	private func shouldReplaceExistingRecord(
+		_ existing: DiscoveredPeerRecord,
+		with candidate: DiscoveredPeerRecord
+	) -> Bool {
+		if existing.peerModel.fingerprintHex.isEmpty && !candidate.peerModel.fingerprintHex.isEmpty {
+			return true
+		}
+		return !existing.prefersWifiInterface && candidate.prefersWifiInterface
+	}
+
+	private func deduplicatedSortedPeers(
+		from results: Set<NWBrowser.Result>,
+		localUserNameId: String
+	) -> [String: DiscoveredPeerRecord] {
+		var recordsById: [String: DiscoveredPeerRecord] = [:]
+		for result in results {
+			guard let candidate = parsePeerRecord(from: result, localUserNameId: localUserNameId) else {
+				continue
+			}
+			let peerId = candidate.peerModel.id
+			if let existing = recordsById[peerId], !shouldReplaceExistingRecord(existing, with: candidate)
+			{
+				continue
+			}
+			recordsById[peerId] = candidate
+		}
+		return recordsById
+	}
+
+	private func sortedPeerRecords(_ recordsById: [String: DiscoveredPeerRecord])
+		-> [DiscoveredPeerRecord]
+	{
+		return recordsById.values.sorted { leftRecord, rightRecord in
+			let aliasOrder = leftRecord.peerModel.displayAlias.localizedCaseInsensitiveCompare(
+				rightRecord.peerModel.displayAlias
+			)
+			if aliasOrder != .orderedSame {
+				return aliasOrder == .orderedAscending
+			}
+			return leftRecord.peerModel.id < rightRecord.peerModel.id
+		}
+	}
+
+	private func extractTxtMetadata(from result: NWBrowser.Result) -> NWTXTRecord? {
+		guard case .bonjour(let txtRecord) = result.metadata else {
+			return nil
+		}
+		return txtRecord
 	}
 }

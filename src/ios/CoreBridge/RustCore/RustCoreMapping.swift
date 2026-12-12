@@ -1,5 +1,5 @@
-import AirShipDomain
 import AirShipCoreBindings
+import AirShipDomain
 import Foundation
 
 public func mapFfiError(_ error: Error) -> CoreBridgeError {

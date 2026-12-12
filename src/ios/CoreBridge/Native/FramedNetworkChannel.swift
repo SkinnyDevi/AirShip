@@ -1,13 +1,7 @@
-import AirShipDomain
 import AirShipCoreBridge
+import AirShipDomain
 import Foundation
 import Network
-
-public protocol FramedByteChannel: Sendable {
-	func readFrame() async throws -> WireFrame
-	func writeFrame(_ frame: WireFrame) async throws
-	func close() async
-}
 
 private final class OneShotFlag: @unchecked Sendable {
 	private let lock = NSLock()
@@ -181,14 +175,17 @@ public actor NetworkFramedChannel: FramedByteChannel {
 					)
 					return
 				}
+
 				if let receivedBytes, !receivedBytes.isEmpty {
 					continuation.resume(returning: receivedBytes)
 					return
 				}
+
 				if isComplete {
 					continuation.resume(returning: Data())
 					return
 				}
+
 				continuation.resume(
 					throwing: CoreBridgeError.transferFailed("Empty socket read before EOF")
 				)

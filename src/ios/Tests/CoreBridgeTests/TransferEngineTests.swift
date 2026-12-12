@@ -189,27 +189,30 @@ final class TransferEngineTests: XCTestCase {
 	}
 
 	func testFilenameSanitizationCollisionAndStreamedSha256() throws {
-		XCTAssertEqual(sanitizedDownloadFilename("../../etc/secret.txt"), "secret.txt")
-		XCTAssertTrue(sanitizedDownloadFilename("").hasPrefix("AirShip_Item_"))
-		XCTAssertTrue(sanitizedDownloadFilename("..").hasPrefix("AirShip_Item_"))
+		XCTAssertEqual(WireTransferHandler.sanitizedDownloadFilename("../../etc/secret.txt"), "secret.txt")
+		XCTAssertTrue(WireTransferHandler.sanitizedDownloadFilename("").hasPrefix("AirShip_Item_"))
+		XCTAssertTrue(WireTransferHandler.sanitizedDownloadFilename("..").hasPrefix("AirShip_Item_"))
 
 		let tempDirectory = try makeTempDirectory(prefix: "AirShipCollision")
-		let firstURL = uniqueDestinationFileURL(in: tempDirectory, preferredFilename: "Photo.jpg")
+		let firstURL = WireTransferHandler.uniqueDestinationFileURL(
+			in: tempDirectory, preferredFilename: "Photo.jpg")
 		XCTAssertEqual(firstURL.lastPathComponent, "Photo.jpg")
 		try Data("one".utf8).write(to: firstURL)
 
-		let secondURL = uniqueDestinationFileURL(in: tempDirectory, preferredFilename: "Photo.jpg")
+		let secondURL = WireTransferHandler.uniqueDestinationFileURL(
+			in: tempDirectory, preferredFilename: "Photo.jpg")
 		XCTAssertEqual(secondURL.lastPathComponent, "Photo (1).jpg")
 		try Data("two".utf8).write(to: secondURL)
 
-		let thirdURL = uniqueDestinationFileURL(in: tempDirectory, preferredFilename: "Photo.jpg")
+		let thirdURL = WireTransferHandler.uniqueDestinationFileURL(
+			in: tempDirectory, preferredFilename: "Photo.jpg")
 		XCTAssertEqual(thirdURL.lastPathComponent, "Photo (2).jpg")
 
 		let multiChunkPayload = Data((0..<180_000).map { UInt8($0 & 0xFF) })
 		let hashFileURL = tempDirectory.appendingPathComponent("big.bin")
 		try multiChunkPayload.write(to: hashFileURL)
-		let streamedHash = try computeFileSha256Hex(at: hashFileURL)
-		XCTAssertEqual(streamedHash, computeBytesSha256Hex(multiChunkPayload))
+		let streamedHash = try WireTransferHandler.computeFileSha256Hex(at: hashFileURL)
+		XCTAssertEqual(streamedHash, WireTransferHandler.computeBytesSha256Hex(multiChunkPayload))
 	}
 
 	// -------------------------------------------------------------------------
@@ -460,7 +463,7 @@ final class TransferEngineTests: XCTestCase {
 		)
 		_ = session
 
-		let cancelFrame = try encodeWireFrame(
+		let cancelFrame = try WireTransferHandler.encodeWireFrame(
 			type: .transferError,
 			payload: WireErrorPayload(message: TransferCancellationConstants.wireCancelledBySenderMessage)
 		)

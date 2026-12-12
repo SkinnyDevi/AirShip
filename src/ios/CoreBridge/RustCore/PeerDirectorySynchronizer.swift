@@ -11,127 +11,6 @@ private struct StoredPeerMetadataUpdate {
 	let deviceName: String
 }
 
-private func sortedPeersByAlias(_ peers: some Sequence<PeerBridgeModel>) -> [PeerBridgeModel] {
-	peers.sorted { leftPeer, rightPeer in
-		leftPeer.displayAlias.localizedCaseInsensitiveCompare(rightPeer.displayAlias)
-			== .orderedAscending
-	}
-}
-
-private func resolvedDiscoveredPeersById(
-	discoveredPeers: [PeerBridgeModel],
-	storedPeers: [PeerBridgeModel]
-) -> [String: PeerBridgeModel] {
-	let storedById = Dictionary(
-		storedPeers.map { ($0.id, $0) },
-		uniquingKeysWith: { _, latest in latest }
-	)
-
-	var peersById: [String: PeerBridgeModel] = [:]
-	for peer in discoveredPeers {
-		let stored = storedById[peer.id]
-		let resolvedDeviceName =
-			peer.deviceName.isEmpty ? (stored?.deviceName ?? "") : peer.deviceName
-		peersById[peer.id] = PeerBridgeModel(
-			id: peer.id,
-			displayAlias: peer.displayAlias,
-			fingerprintHex: peer.fingerprintHex,
-			isTrusted: stored?.isTrusted ?? peer.isTrusted,
-			avatarEmoji: peer.avatarEmoji,
-			deviceName: resolvedDeviceName,
-			isOwnAccountDevice: peer.isOwnAccountDevice || (stored?.isOwnAccountDevice ?? false),
-			isSaved: stored != nil
-		)
-	}
-	return peersById
-}
-
-private func mergeDiscoveredPeers(
-	discoveredPeers: [PeerBridgeModel],
-	storedPeers: [PeerBridgeModel]
-) -> [PeerBridgeModel] {
-	let peersById = resolvedDiscoveredPeersById(
-		discoveredPeers: discoveredPeers,
-		storedPeers: storedPeers
-	)
-	return sortedPeersByAlias(peersById.values)
-}
-
-private func mergePeers(
-	discoveredPeers: [PeerBridgeModel],
-	storedPeers: [PeerBridgeModel]
-) -> [PeerBridgeModel] {
-	var peersById = resolvedDiscoveredPeersById(
-		discoveredPeers: discoveredPeers,
-		storedPeers: storedPeers
-	)
-	for storedPeer in storedPeers where peersById[storedPeer.id] == nil {
-		peersById[storedPeer.id] = PeerBridgeModel(
-			id: storedPeer.id,
-			displayAlias: storedPeer.displayAlias,
-			fingerprintHex: storedPeer.fingerprintHex,
-			isTrusted: storedPeer.isTrusted,
-			avatarEmoji: storedPeer.avatarEmoji,
-			deviceName: storedPeer.deviceName,
-			isOwnAccountDevice: storedPeer.isOwnAccountDevice,
-			isSaved: true
-		)
-	}
-	return sortedPeersByAlias(peersById.values)
-}
-
-private func refreshedStoredPeerFingerprint(
-	storedFingerprint: String,
-	discoveredFingerprint: String
-) -> String? {
-	let trimmedStored = storedFingerprint.trimmingCharacters(in: .whitespacesAndNewlines)
-	let trimmedDiscovered = discoveredFingerprint.trimmingCharacters(in: .whitespacesAndNewlines)
-	if trimmedStored.caseInsensitiveCompare(trimmedDiscovered) == .orderedSame {
-		return trimmedStored
-	}
-
-	let isPlaceholder = trimmedStored == placeholderFingerprintHex || trimmedStored.isEmpty
-	guard isPlaceholder, trimmedDiscovered.count == 64 else {
-		return nil
-	}
-	return trimmedDiscovered
-}
-
-private func resolvedPeerMetadataUpdate(
-	storedPeer: PeerBridgeModel,
-	discoveredPeer: PeerBridgeModel
-) -> StoredPeerMetadataUpdate? {
-	let trimmedAlias = discoveredPeer.displayAlias.trimmingCharacters(in: .whitespacesAndNewlines)
-	let isMeaningfulAlias =
-		!trimmedAlias.isEmpty
-		&& trimmedAlias.caseInsensitiveCompare(discoveredPeer.id) != .orderedSame
-	let nextAlias = isMeaningfulAlias ? trimmedAlias : storedPeer.displayAlias
-	let nextEmoji = resolvedPeerAvatarEmoji(discoveredPeer.avatarEmoji)
-	let nextDeviceName =
-		discoveredPeer.deviceName.isEmpty ? storedPeer.deviceName : discoveredPeer.deviceName
-	let hasChanged =
-		nextAlias != storedPeer.displayAlias
-		|| nextEmoji != storedPeer.avatarEmoji
-		|| nextDeviceName != storedPeer.deviceName
-	guard hasChanged else { return nil }
-
-	guard
-		let resolvedFingerprint = refreshedStoredPeerFingerprint(
-			storedFingerprint: storedPeer.fingerprintHex,
-			discoveredFingerprint: discoveredPeer.fingerprintHex
-		)
-	else {
-		return nil
-	}
-
-	return StoredPeerMetadataUpdate(
-		alias: nextAlias,
-		fingerprintHex: resolvedFingerprint,
-		avatarEmoji: nextEmoji,
-		deviceName: nextDeviceName
-	)
-}
-
 internal actor PeerDirectorySynchronizer {
 	private let rustCore: any RustCoreControlling
 	private let browser: any PeerBrowserProtocol
@@ -326,5 +205,125 @@ internal actor PeerDirectorySynchronizer {
 		for continuation in peerContinuations.values {
 			continuation.yield(snapshot)
 		}
+	}
+	private func sortedPeersByAlias(_ peers: some Sequence<PeerBridgeModel>) -> [PeerBridgeModel] {
+		peers.sorted { leftPeer, rightPeer in
+			leftPeer.displayAlias.localizedCaseInsensitiveCompare(rightPeer.displayAlias)
+				== .orderedAscending
+		}
+	}
+
+	private func resolvedDiscoveredPeersById(
+		discoveredPeers: [PeerBridgeModel],
+		storedPeers: [PeerBridgeModel]
+	) -> [String: PeerBridgeModel] {
+		let storedById = Dictionary(
+			storedPeers.map { ($0.id, $0) },
+			uniquingKeysWith: { _, latest in latest }
+		)
+
+		var peersById: [String: PeerBridgeModel] = [:]
+		for peer in discoveredPeers {
+			let stored = storedById[peer.id]
+			let resolvedDeviceName =
+				peer.deviceName.isEmpty ? (stored?.deviceName ?? "") : peer.deviceName
+			peersById[peer.id] = PeerBridgeModel(
+				id: peer.id,
+				displayAlias: peer.displayAlias,
+				fingerprintHex: peer.fingerprintHex,
+				isTrusted: stored?.isTrusted ?? peer.isTrusted,
+				avatarEmoji: peer.avatarEmoji,
+				deviceName: resolvedDeviceName,
+				isOwnAccountDevice: peer.isOwnAccountDevice || (stored?.isOwnAccountDevice ?? false),
+				isSaved: stored != nil
+			)
+		}
+		return peersById
+	}
+
+	private func mergeDiscoveredPeers(
+		discoveredPeers: [PeerBridgeModel],
+		storedPeers: [PeerBridgeModel]
+	) -> [PeerBridgeModel] {
+		let peersById = resolvedDiscoveredPeersById(
+			discoveredPeers: discoveredPeers,
+			storedPeers: storedPeers
+		)
+		return sortedPeersByAlias(peersById.values)
+	}
+
+	private func mergePeers(
+		discoveredPeers: [PeerBridgeModel],
+		storedPeers: [PeerBridgeModel]
+	) -> [PeerBridgeModel] {
+		var peersById = resolvedDiscoveredPeersById(
+			discoveredPeers: discoveredPeers,
+			storedPeers: storedPeers
+		)
+		for storedPeer in storedPeers where peersById[storedPeer.id] == nil {
+			peersById[storedPeer.id] = PeerBridgeModel(
+				id: storedPeer.id,
+				displayAlias: storedPeer.displayAlias,
+				fingerprintHex: storedPeer.fingerprintHex,
+				isTrusted: storedPeer.isTrusted,
+				avatarEmoji: storedPeer.avatarEmoji,
+				deviceName: storedPeer.deviceName,
+				isOwnAccountDevice: storedPeer.isOwnAccountDevice,
+				isSaved: true
+			)
+		}
+		return sortedPeersByAlias(peersById.values)
+	}
+
+	private func refreshedStoredPeerFingerprint(
+		storedFingerprint: String,
+		discoveredFingerprint: String
+	) -> String? {
+		let trimmedStored = storedFingerprint.trimmingCharacters(in: .whitespacesAndNewlines)
+		let trimmedDiscovered = discoveredFingerprint.trimmingCharacters(in: .whitespacesAndNewlines)
+		if trimmedStored.caseInsensitiveCompare(trimmedDiscovered) == .orderedSame {
+			return trimmedStored
+		}
+
+		let isPlaceholder = trimmedStored == placeholderFingerprintHex || trimmedStored.isEmpty
+		guard isPlaceholder, trimmedDiscovered.count == 64 else {
+			return nil
+		}
+		return trimmedDiscovered
+	}
+
+	private func resolvedPeerMetadataUpdate(
+		storedPeer: PeerBridgeModel,
+		discoveredPeer: PeerBridgeModel
+	) -> StoredPeerMetadataUpdate? {
+		let trimmedAlias = discoveredPeer.displayAlias.trimmingCharacters(in: .whitespacesAndNewlines)
+		let isMeaningfulAlias =
+			!trimmedAlias.isEmpty
+			&& trimmedAlias.caseInsensitiveCompare(discoveredPeer.id) != .orderedSame
+		let nextAlias = isMeaningfulAlias ? trimmedAlias : storedPeer.displayAlias
+		let nextEmoji = resolvedPeerAvatarEmoji(discoveredPeer.avatarEmoji)
+		let nextDeviceName =
+			discoveredPeer.deviceName.isEmpty ? storedPeer.deviceName : discoveredPeer.deviceName
+		let hasChanged =
+			nextAlias != storedPeer.displayAlias
+			|| nextEmoji != storedPeer.avatarEmoji
+			|| nextDeviceName != storedPeer.deviceName
+		guard hasChanged else { return nil }
+
+		guard
+			let resolvedFingerprint = refreshedStoredPeerFingerprint(
+				storedFingerprint: storedPeer.fingerprintHex,
+				discoveredFingerprint: discoveredPeer.fingerprintHex
+			)
+		else {
+			return nil
+		}
+
+		return StoredPeerMetadataUpdate(
+			alias: nextAlias,
+			fingerprintHex: resolvedFingerprint,
+			avatarEmoji: nextEmoji,
+			deviceName: nextDeviceName
+		)
 	}
 }

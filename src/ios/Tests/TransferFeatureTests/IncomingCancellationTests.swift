@@ -163,7 +163,7 @@ final class IncomingSessionCancellationTests: XCTestCase {
 		let channel = StubFramedByteChannel()
 		let recorder = IncomingCloseEventRecorder()
 		let manifest = makeSampleManifest(packageId: packageId, senderAlias: senderAlias)
-		let offerFrame = try encodeWireFrame(type: .manifestOffer, payload: manifest)
+		let offerFrame = try WireTransferHandler.encodeWireFrame(type: .manifestOffer, payload: manifest)
 		await channel.enqueueIncomingFrame(offerFrame)
 
 		let tempDir = FileManager.default.temporaryDirectory
@@ -191,7 +191,7 @@ final class IncomingSessionCancellationTests: XCTestCase {
 		let (channel, session, recorder) = try await openStubSession()
 		_ = session
 
-		let cancelFrame = try encodeWireFrame(
+		let cancelFrame = try WireTransferHandler.encodeWireFrame(
 			type: .transferError,
 			payload: WireErrorPayload(message: TransferCancellationConstants.wireCancelledBySenderMessage)
 		)
@@ -221,7 +221,7 @@ final class IncomingSessionCancellationTests: XCTestCase {
 		}
 		try await Task.sleep(for: .milliseconds(20))
 
-		let cancelFrame = try encodeWireFrame(
+		let cancelFrame = try WireTransferHandler.encodeWireFrame(
 			type: .transferError,
 			payload: WireErrorPayload(message: TransferCancellationConstants.wireCancelledBySenderMessage)
 		)

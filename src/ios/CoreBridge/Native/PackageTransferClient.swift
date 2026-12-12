@@ -1,15 +1,5 @@
-import AirShipDomain
 import AirShipCoreBridge
 import Foundation
-
-public protocol PackageTransferSending: Sendable {
-	func sendPackage(
-		channel: any FramedByteChannel,
-		senderIdentity: LocalDeviceIdentity,
-		items: [OutgoingTransferItem],
-		onProgress: @escaping @Sendable (TransferProgressUpdate) -> Void
-	) async throws
-}
 
 private func buildWireManifestItem(from item: OutgoingTransferItem) throws -> (
 	WireManifestItem, Int64
@@ -18,7 +8,7 @@ private func buildWireManifestItem(from item: OutgoingTransferItem) throws -> (
 	case .fileURL(let fileURL):
 		let attributes = try FileManager.default.attributesOfItem(atPath: fileURL.path)
 		let measuredSize = (attributes[.size] as? NSNumber)?.int64Value ?? item.byteSize
-		let sha256Hex = try computeFileSha256Hex(at: fileURL)
+		let sha256Hex = try WireTransferHandler.computeFileSha256Hex(at: fileURL)
 		let wireItem = WireManifestItem(
 			id: item.id,
 			name: item.name,
@@ -30,7 +20,7 @@ private func buildWireManifestItem(from item: OutgoingTransferItem) throws -> (
 		return (wireItem, measuredSize)
 	case .textContent(let textPayload):
 		let utf8Bytes = Data(textPayload.utf8)
-		let sha256Hex = computeBytesSha256Hex(utf8Bytes)
+		let sha256Hex = WireTransferHandler.computeBytesSha256Hex(utf8Bytes)
 		let wireItem = WireManifestItem(
 			id: item.id,
 			name: item.name,
@@ -87,7 +77,8 @@ public actor PackageTransferClient: PackageTransferSending {
 		)
 		let itemsById = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
 
-		let offerFrame = try encodeWireFrame(type: .manifestOffer, payload: manifest)
+		let offerFrame = try WireTransferHandler.encodeWireFrame(
+			type: .manifestOffer, payload: manifest)
 		try await channel.writeFrame(offerFrame)
 		onProgress(TransferProgressUpdate(phase: .awaitingApproval))
 
@@ -114,7 +105,8 @@ public actor PackageTransferClient: PackageTransferSending {
 			case .manifestPending:
 				onProgress(TransferProgressUpdate(phase: .awaitingApproval))
 			case .requestItems:
-				let request = try decodeWirePayload(WireItemRequestPayload.self, from: incomingFrame)
+				let request = try WireTransferHandler.decodeWirePayload(
+					WireItemRequestPayload.self, from: incomingFrame)
 				sentBytes = try await streamRequestedItems(
 					channel: channel,
 					requestedIds: request.itemIds,
@@ -128,10 +120,12 @@ public actor PackageTransferClient: PackageTransferSending {
 				onProgress(TransferProgressUpdate(phase: .completed))
 				return
 			case .transferRejected:
-				let rejection = try decodeWirePayload(WireReasonPayload.self, from: incomingFrame)
+				let rejection = try WireTransferHandler.decodeWirePayload(
+					WireReasonPayload.self, from: incomingFrame)
 				throw CoreBridgeError.transferRejected(rejection.reason)
 			case .transferError:
-				let errorPayload = try decodeWirePayload(WireErrorPayload.self, from: incomingFrame)
+				let errorPayload = try WireTransferHandler.decodeWirePayload(
+					WireErrorPayload.self, from: incomingFrame)
 				throw CoreBridgeError.transferFailed(errorPayload.message)
 			default:
 				throw CoreBridgeError.transferFailed("Unexpected response frame from recipient")
@@ -180,7 +174,8 @@ public actor PackageTransferClient: PackageTransferSending {
 			byteSize: wireItem.byteSize,
 			sha256Hex: wireItem.sha256Hex
 		)
-		try await channel.writeFrame(encodeWireFrame(type: .itemHeader, payload: headerPayload))
+		try await channel.writeFrame(
+			WireTransferHandler.encodeWireFrame(type: .itemHeader, payload: headerPayload))
 
 		let updatedSentBytes: Int64
 		switch item.payloadSource {
@@ -203,7 +198,8 @@ public actor PackageTransferClient: PackageTransferSending {
 		}
 
 		let donePayload = WireItemCompletePayload(itemId: wireItem.id)
-		try await channel.writeFrame(encodeWireFrame(type: .itemComplete, payload: donePayload))
+		try await channel.writeFrame(
+			WireTransferHandler.encodeWireFrame(type: .itemComplete, payload: donePayload))
 		return updatedSentBytes
 	}
 

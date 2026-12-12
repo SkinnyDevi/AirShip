@@ -93,8 +93,6 @@ extension AirShipCoreBridgeProtocol {
 		)
 	}
 
-	// MARK: - LocalIdentityPort
-
 	public var identityStream: AsyncStream<LocalDeviceIdentity> {
 		let snapshot = currentIdentity()
 		return AsyncStream { continuation in
@@ -130,8 +128,6 @@ extension AirShipCoreBridgeProtocol {
 		try await resetLocalIdentity()
 	}
 
-	// MARK: - NetworkTransportPort
-
 	public var networkStateStream: AsyncStream<NetworkInterfaceState> {
 		observeNetworkStatus()
 	}
@@ -156,8 +152,6 @@ extension AirShipCoreBridgeProtocol {
 		try await startBroadcasting()
 	}
 
-	// MARK: - PeerDirectoryPort
-
 	public var peersStream: AsyncStream<[Peer]> {
 		observeDiscoveredPeers()
 	}
@@ -180,8 +174,6 @@ extension AirShipCoreBridgeProtocol {
 	public func setPeerTrust(id: String, isTrusted: Bool) async throws {
 		try await setPeerTrust(peerIdentifier: id, isTrusted: isTrusted)
 	}
-
-	// MARK: - PackageReceiverPort
 
 	public var incomingPackageEvents: AsyncStream<IncomingPackageEvent> {
 		observeIncomingPackageEvents()

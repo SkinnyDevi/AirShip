@@ -20,30 +20,6 @@ private final class AtomicSnapshot<Value: Sendable>: Sendable {
 	}
 }
 
-private func seedInitialIdentity(
-	from rustCore: any RustCoreControlling,
-	defaultAlias: String,
-	defaultDeviceName: String
-) -> LocalDeviceIdentity {
-	var initialIdentity =
-		(try? rustCore.getLocalIdentity())
-		?? LocalDeviceIdentity(
-			userNameId: "USER_UNAVAILABLE",
-			displayAlias: defaultAlias,
-			fingerprintHex: String(repeating: "0", count: 64),
-			publicKeyBytes: Data()
-		)
-	let seedDeviceName = resolvedPeerDeviceName(defaultDeviceName)
-	if isGenericFallbackDeviceName(initialIdentity.deviceName),
-		!seedDeviceName.isEmpty,
-		seedDeviceName != initialIdentity.deviceName,
-		let seededIdentity = try? rustCore.updateLocalDeviceName(seedDeviceName)
-	{
-		initialIdentity = seededIdentity
-	}
-	return initialIdentity
-}
-
 public final class RustAirShipCoreFacade: AirShipCoreBridgeProtocol, Sendable {
 	private let identitySnapshot: AtomicSnapshot<LocalDeviceIdentity>
 	private let statusSnapshot: AtomicSnapshot<NetworkInterfaceState>
@@ -161,13 +137,13 @@ public final class RustAirShipCoreFacade: AirShipCoreBridgeProtocol, Sendable {
 		)
 	}
 
-	// MARK: - LocalIdentityPort
-
 	public var identityStream: AsyncStream<LocalDeviceIdentity> {
 		let subscriptionId = UUID()
 		let transport = transportCoordinator
 		return AsyncStream { continuation in
-			Task { await transport.registerIdentityObserver(id: subscriptionId, continuation: continuation) }
+			Task {
+				await transport.registerIdentityObserver(id: subscriptionId, continuation: continuation)
+			}
 			continuation.onTermination = { _ in
 				Task { await transport.removeIdentityObserver(id: subscriptionId) }
 			}
@@ -203,8 +179,6 @@ public final class RustAirShipCoreFacade: AirShipCoreBridgeProtocol, Sendable {
 		try await transportCoordinator.resetIdentity()
 	}
 
-	// MARK: - NetworkTransportPort
-
 	public func getNetworkStatusDescription() -> String {
 		statusSnapshot.read().statusDescription
 	}
@@ -229,14 +203,14 @@ public final class RustAirShipCoreFacade: AirShipCoreBridgeProtocol, Sendable {
 		let subscriptionId = UUID()
 		let transport = transportCoordinator
 		return AsyncStream { continuation in
-			Task { await transport.registerStatusObserver(id: subscriptionId, continuation: continuation) }
+			Task {
+				await transport.registerStatusObserver(id: subscriptionId, continuation: continuation)
+			}
 			continuation.onTermination = { _ in
 				Task { await transport.removeStatusObserver(id: subscriptionId) }
 			}
 		}
 	}
-
-	// MARK: - PeerDirectoryPort
 
 	public func listPeers() async throws -> [PeerBridgeModel] {
 		try await peerSynchronizer.currentPeerSnapshot()
@@ -289,8 +263,6 @@ public final class RustAirShipCoreFacade: AirShipCoreBridgeProtocol, Sendable {
 		try await peerSynchronizer.removePeer(identifier: identifier)
 	}
 
-	// MARK: - PackageSenderPort
-
 	public func sendPackage(
 		to peerIdentifier: String,
 		items: [OutgoingTransferItem],
@@ -309,8 +281,6 @@ public final class RustAirShipCoreFacade: AirShipCoreBridgeProtocol, Sendable {
 	public func cancelOutgoingTransfer() async {
 		await transferCoordinator.cancelOutgoingTransfer()
 	}
-
-	// MARK: - PackageReceiverPort
 
 	public func observeIncomingPackageEvents() -> AsyncStream<IncomingPackageEvent> {
 		let subscriptionId = UUID()
@@ -343,5 +313,29 @@ public final class RustAirShipCoreFacade: AirShipCoreBridgeProtocol, Sendable {
 
 	public func rejectIncomingPackage(packageId: String, reason: String) async {
 		await transferCoordinator.rejectPackage(packageId: packageId, reason: reason)
+	}
+
+	private func seedInitialIdentity(
+		from rustCore: any RustCoreControlling,
+		defaultAlias: String,
+		defaultDeviceName: String
+	) -> LocalDeviceIdentity {
+		var initialIdentity =
+			(try? rustCore.getLocalIdentity())
+			?? LocalDeviceIdentity(
+				userNameId: "USER_UNAVAILABLE",
+				displayAlias: defaultAlias,
+				fingerprintHex: String(repeating: "0", count: 64),
+				publicKeyBytes: Data()
+			)
+		let seedDeviceName = resolvedPeerDeviceName(defaultDeviceName)
+		if isGenericFallbackDeviceName(initialIdentity.deviceName),
+			!seedDeviceName.isEmpty,
+			seedDeviceName != initialIdentity.deviceName,
+			let seededIdentity = try? rustCore.updateLocalDeviceName(seedDeviceName)
+		{
+			initialIdentity = seededIdentity
+		}
+		return initialIdentity
 	}
 }
