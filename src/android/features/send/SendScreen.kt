@@ -35,6 +35,7 @@ import com.airship.designsystem.AppNavigationTab
 import com.airship.designsystem.FloatingBottomBar
 import com.airship.designsystem.SegmentedToggle
 import com.airship.designsystem.TransferModeOption
+import com.airship.designsystem.localizedString
 
 private object SendScreenMetrics {
     val HorizontalPadding = 16.dp
@@ -115,7 +116,7 @@ private fun SendScreenContent(
         ) {
             SegmentedToggle(selectedOption = uiState.selectedMode, onOptionSelected = onModeSelected)
             Text(
-                text = "Create your package",
+                text = localizedString("Create your package"),
                 color = AirShipColors.TextPrimary,
                 fontSize = SendScreenMetrics.HeaderFontSize,
                 fontWeight = FontWeight.Bold

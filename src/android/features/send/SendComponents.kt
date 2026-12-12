@@ -38,7 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AirShipDimens
+import com.airship.designsystem.AirShipLocalization
 import com.airship.designsystem.airShipGlassSurface
+import com.airship.designsystem.localizedString
 import java.util.Locale
 
 private object SendComponentMetrics {
@@ -64,7 +66,11 @@ private object SendComponentMetrics {
 }
 
 internal fun formatSendActionTitle(itemCount: Int): String =
-    if (itemCount == 1) "Send 1 Item" else "Send $itemCount Items"
+    if (itemCount == 1) {
+        AirShipLocalization.string("Send 1 Item")
+    } else {
+        AirShipLocalization.format("Send %d Items", itemCount)
+    }
 
 internal fun formatStagedByteSize(byteSize: Long): String {
     val safeSize = byteSize.coerceAtLeast(0L)
@@ -127,10 +133,10 @@ internal fun AttachmentActionRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(SendComponentMetrics.ActionRowSpacing)
     ) {
-        AttachmentButton("Photos", Icons.Rounded.Photo, Modifier.weight(1f), onPickPhotos)
-        AttachmentButton("Camera", Icons.Rounded.PhotoCamera, Modifier.weight(1f), onCaptureCamera)
-        AttachmentButton("Files", Icons.Rounded.Folder, Modifier.weight(1f), onPickFiles)
-        AttachmentButton("Text", Icons.Rounded.Description, Modifier.weight(1f), onAddText)
+        AttachmentButton(localizedString("Photos"), Icons.Rounded.Photo, Modifier.weight(1f), onPickPhotos)
+        AttachmentButton(localizedString("Camera"), Icons.Rounded.PhotoCamera, Modifier.weight(1f), onCaptureCamera)
+        AttachmentButton(localizedString("Files"), Icons.Rounded.Folder, Modifier.weight(1f), onPickFiles)
+        AttachmentButton(localizedString("Text"), Icons.Rounded.Description, Modifier.weight(1f), onAddText)
     }
 }
 
@@ -147,7 +153,7 @@ private fun EmptyStagingPlaceholder() {
             modifier = Modifier.size(SendComponentMetrics.EmptyStateIconSize)
         )
         Text(
-            text = "No files selected",
+            text = localizedString("No files selected"),
             color = AirShipColors.TextSecondary,
             fontSize = 15.sp
         )

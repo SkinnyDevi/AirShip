@@ -94,10 +94,12 @@ import com.airship.corebridge.PeerBridgeModel
 import com.airship.corebridge.formattedPeerSubtitle
 import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AirShipDimens
+import com.airship.designsystem.AirShipLocalization
 import com.airship.designsystem.AppNavigationTab
 import com.airship.designsystem.FloatingBottomBar
 import com.airship.designsystem.PeerEmojiAvatar
 import com.airship.designsystem.airShipGlassSurface
+import com.airship.designsystem.localizedString
 import kotlinx.coroutines.launch
 
 private object TrustListMetrics {
@@ -156,7 +158,7 @@ private fun SearchAndAddBar(
             value = searchQuery,
             onValueChange = onSearchQueryChanged,
             singleLine = true,
-            placeholder = { Text("Search by USER_NAME_ID", color = AirShipColors.TextSecondary) },
+            placeholder = { Text(localizedString("Search by USER_NAME_ID"), color = AirShipColors.TextSecondary) },
             leadingIcon = {
                 Icon(Icons.Rounded.Search, contentDescription = "Search", tint = AirShipColors.TextSecondary)
             },
@@ -203,7 +205,7 @@ private fun AddUserDrawer(
         OutlinedTextField(
             value = userIdInput,
             onValueChange = onUserIdChanged,
-            label = { Text("Remote USER_NAME_ID") },
+            label = { Text(localizedString("Remote USER_NAME_ID")) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -217,7 +219,7 @@ private fun AddUserDrawer(
             ),
             shape = CircleShape
         ) {
-            Text(text = "Add User", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = localizedString("Add User"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -293,7 +295,7 @@ private fun NearbyPeerBadge(isCompact: Boolean = false) {
             )
             if (!isCompact) {
                 Text(
-                    text = "Nearby",
+                    text = localizedString("Nearby"),
                     color = AirShipColors.AccentCyan,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -537,7 +539,7 @@ private fun LocalSocialIdCard(
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "Your Social ID",
+                    text = localizedString("Your Social ID"),
                     color = AirShipColors.TextSecondary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
@@ -571,7 +573,7 @@ private fun LocalSocialIdCard(
                 )
                 Spacer(modifier = Modifier.size(5.dp))
                 Text(
-                    text = if (isCopied) "Copied" else "Copy",
+                    text = if (isCopied) localizedString("Copied") else localizedString("Copy"),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -631,18 +633,18 @@ private fun TrustListConfirmationDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(text = "Cancel", color = AirShipColors.TextSecondary)
+                Text(text = localizedString("Cancel"), color = AirShipColors.TextSecondary)
             }
         }
     )
 }
 
 private fun confirmationFeedbackMessage(action: TrustListConfirmationAction): String = when (action) {
-    is TrustListConfirmationAction.AddUser -> "${action.alias} added to trusted list"
+    is TrustListConfirmationAction.AddUser -> AirShipLocalization.format("%s added to trusted list", action.alias)
     is TrustListConfirmationAction.ToggleTrust -> if (action.peer.isTrusted) {
-        "${action.peer.displayAlias} removed from trusted list"
+        AirShipLocalization.format("%s removed from trusted list", action.peer.displayAlias)
     } else {
-        "${action.peer.displayAlias} added to trusted list"
+        AirShipLocalization.format("%s added to trusted list", action.peer.displayAlias)
     }
 }
 
@@ -669,13 +671,13 @@ private fun TrustListAuthGateCard(
                 modifier = Modifier.size(36.dp)
             )
             Text(
-                text = "Sign in to manage Trusted Users",
+                text = localizedString("Sign in to manage Trusted Users"),
                 color = AirShipColors.TextPrimary,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Adding trusted peers and enabling automatic downloads requires an AirShip account. You can still send and receive manually without signing in.",
+                text = localizedString("Adding trusted peers and enabling automatic downloads requires an AirShip account. You can still send and receive manually without signing in."),
                 color = AirShipColors.TextSecondary,
                 fontSize = 13.sp
             )
@@ -687,7 +689,7 @@ private fun TrustListAuthGateCard(
                     contentColor = AirShipColors.OnAccentForeground
                 )
             ) {
-                Text(text = "Sign In", fontWeight = FontWeight.SemiBold)
+                Text(text = localizedString("Sign In"), fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -755,7 +757,7 @@ fun TrustListScreen(
                         isSocialIdCopied = true
                         coroutineScope.launch {
                             snackbarHostState.showSnackbar(
-                                "Social ID copied to clipboard",
+                                AirShipLocalization.string("Social ID copied to clipboard"),
                                 duration = SnackbarDuration.Short
                             )
                         }

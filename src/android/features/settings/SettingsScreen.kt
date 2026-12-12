@@ -53,6 +53,7 @@ import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AppNavigationTab
 import com.airship.designsystem.AppearanceMode
 import com.airship.designsystem.FloatingBottomBar
+import com.airship.designsystem.localizedString
 
 private object SettingsScreenMetrics {
     val ScreenPadding = 16.dp
@@ -116,7 +117,7 @@ private fun SettingsRootContent(
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         Text(
-            text = "Settings",
+            text = localizedString("Settings"),
             color = AirShipColors.TextPrimary,
             fontSize = SettingsScreenMetrics.TitleFontSize,
             fontWeight = FontWeight.Bold,
@@ -144,8 +145,8 @@ private fun SettingsRootContent(
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 SettingsListRow(
-                    title = "User Settings",
-                    subtitle = "Username, device name & local identity",
+                    title = localizedString("User Settings"),
+                    subtitle = localizedString("Username, device name & local identity"),
                     icon = Icons.Rounded.ManageAccounts,
                     onClick = onOpenUserSettings
                 )
@@ -154,8 +155,8 @@ private fun SettingsRootContent(
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
                 SettingsListRow(
-                    title = "Permissions",
-                    subtitle = "Camera, files & local network",
+                    title = localizedString("Permissions"),
+                    subtitle = localizedString("Camera, files, local network & language"),
                     icon = Icons.Rounded.VerifiedUser,
                     onClick = onOpenPermissions
                 )

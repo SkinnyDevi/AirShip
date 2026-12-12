@@ -23,10 +23,13 @@ import androidx.compose.ui.unit.dp
 // 1. Appearance Mode & Scheme Resolution
 // -----------------------------------------------------------------------------
 
-enum class AppearanceMode(val title: String, val storageValue: String) {
-    Auto(title = "Auto", storageValue = "auto"),
-    Light(title = "Light", storageValue = "light"),
-    Dark(title = "Dark", storageValue = "dark");
+enum class AppearanceMode(private val defaultTitle: String, val storageValue: String) {
+    Auto(defaultTitle = "Auto", storageValue = "auto"),
+    Light(defaultTitle = "Light", storageValue = "light"),
+    Dark(defaultTitle = "Dark", storageValue = "dark");
+
+    val title: String
+        get() = AirShipLocalization.string(defaultTitle)
 
     companion object {
         fun fromStorageValue(rawValue: String?): AppearanceMode =

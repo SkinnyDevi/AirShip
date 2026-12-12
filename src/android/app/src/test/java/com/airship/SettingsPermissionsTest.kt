@@ -18,6 +18,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -40,10 +42,13 @@ class SettingsPermissionsTest {
             listOf(
                 AppPermissionKind.Camera,
                 AppPermissionKind.Files,
-                AppPermissionKind.LocalNetworkDiscovery
+                AppPermissionKind.LocalNetworkDiscovery,
+                AppPermissionKind.Language
             ),
             AppPermissionKind.entries
         )
+        assertTrue(AppPermissionKind.Camera.showsStatusBadge)
+        assertFalse(AppPermissionKind.Language.showsStatusBadge)
     }
 
     @Test
@@ -54,6 +59,10 @@ class SettingsPermissionsTest {
         assertEquals(
             AppPermissionAction.OpenDetailView,
             resolvePermissionAction(AppPermissionKind.LocalNetworkDiscovery, AppPermissionStatus.Authorized)
+        )
+        assertEquals(
+            AppPermissionAction.OpenSystemSettings,
+            resolvePermissionAction(AppPermissionKind.Language, AppPermissionStatus.Authorized)
         )
     }
 

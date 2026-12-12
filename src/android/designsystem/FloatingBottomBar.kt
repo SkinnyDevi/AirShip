@@ -54,12 +54,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 enum class AppNavigationTab(
-    val title: String,
+    private val defaultTitle: String,
     val icon: ImageVector
 ) {
     Transfer("Transfer", AirShipIcon),
     TrustList("Social", Icons.Rounded.Group),
-    Settings("Settings", Icons.Rounded.Settings)
+    Settings("Settings", Icons.Rounded.Settings);
+
+    val title: String
+        get() = AirShipLocalization.string(defaultTitle)
 }
 
 private object FloatingBottomBarMetrics {

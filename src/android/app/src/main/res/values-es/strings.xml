@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AirShip</string>
+    <string name="tab_transfer">Transferir</string>
+    <string name="tab_social">Social</string>
+    <string name="tab_settings">Ajustes</string>
+    <string name="mode_send">Enviar</string>
+    <string name="mode_receive">Recibir</string>
+    <string name="your_identity">Tu identidad</string>
+</resources>

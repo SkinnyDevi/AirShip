@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AirShipDimens
 import com.airship.designsystem.airShipGlassSurface
+import com.airship.designsystem.localizedString
 
 private object TextAttachmentSheetMetrics {
     val SheetPadding = 16.dp
@@ -84,13 +85,13 @@ private fun TextSheetHeader(onCancel: () -> Unit) {
             modifier = Modifier.align(Alignment.CenterStart)
         ) {
             Text(
-                text = "Cancel",
+                text = localizedString("Cancel"),
                 color = AirShipColors.TextSecondary,
                 fontSize = 15.sp
             )
         }
         Text(
-            text = "Add Text",
+            text = localizedString("Add Text"),
             color = AirShipColors.TextPrimary,
             fontSize = 17.sp,
             fontWeight = FontWeight.SemiBold,
@@ -113,7 +114,7 @@ private fun TextEditorCard(
     ) {
         if (draftText.isEmpty()) {
             Text(
-                text = "Type or paste text to share...",
+                text = localizedString("Type or paste text to share..."),
                 color = AirShipColors.TextSecondary,
                 fontSize = 15.sp
             )
@@ -144,7 +145,7 @@ private fun PasteClipboardButton(onPaste: () -> Unit) {
             modifier = Modifier.size(TextAttachmentSheetMetrics.PasteIconSize)
         )
         Spacer(modifier = Modifier.size(TextAttachmentSheetMetrics.PasteContentSpacing))
-        Text(text = "Paste", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Text(text = localizedString("Paste"), fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -168,7 +169,7 @@ private fun SubmitTextButton(
             disabledContentColor = AirShipColors.OnAccentForeground.copy(alpha = TextAttachmentSheetMetrics.DisabledAlpha)
         )
     ) {
-        Text(text = "Add Text", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(text = localizedString("Add Text"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

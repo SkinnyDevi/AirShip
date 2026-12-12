@@ -33,9 +33,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-enum class TransferModeOption {
-    Send,
-    Receive
+enum class TransferModeOption(private val defaultTitle: String) {
+    Send("Send"),
+    Receive("Receive");
+
+    val title: String
+        get() = AirShipLocalization.string(defaultTitle)
 }
 
 private object SegmentedToggleMetrics {
@@ -102,7 +105,7 @@ private fun SegmentOptionButton(
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = option.name,
+            text = localizedString(option.name),
             color = textColor,
             fontSize = SegmentedToggleMetrics.LabelFontSize,
             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium

@@ -52,6 +52,12 @@ android {
         compose = true
     }
 
+    testOptions {
+        unitTests.all {
+            it.jvmArgs("-Duser.language=en", "-Duser.country=US")
+        }
+    }
+
     sourceSets {
         getByName("main") {
             java.srcDirs(

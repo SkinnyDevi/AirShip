@@ -2,6 +2,7 @@ package com.airship.features.auth
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.airship.designsystem.AirShipLocalization
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -102,7 +103,10 @@ class ForgotPasswordViewModel(
                         isSubmitting = false,
                         didSendResetEmail = true,
                         errorMessage = null,
-                        statusMessage = "If an account exists for $normalizedEmail, a password reset link has been sent."
+                        statusMessage = AirShipLocalization.format(
+                            "If an account exists for %s, a password reset link has been sent.",
+                            normalizedEmail
+                        )
                     )
                 }
                 is AuthResult.Failure -> _uiState.update {

@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airship.designsystem.AirShipColors
+import com.airship.designsystem.localizedString
 
 @Composable
 private fun ForgotPasswordFeedbackBanner(
@@ -126,13 +127,13 @@ fun ForgotPasswordSheet(
                 modifier = Modifier.size(40.dp)
             )
             Text(
-                text = "Forgot Password?",
+                text = localizedString("Forgot Password?"),
                 color = AirShipColors.TextPrimary,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Enter your account email address and we'll send you a link to reset your password.",
+                text = localizedString("Enter your account email address and we'll send you a link to reset your password."),
                 color = AirShipColors.TextSecondary,
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center
@@ -147,7 +148,7 @@ fun ForgotPasswordSheet(
             OutlinedTextField(
                 value = uiState.email,
                 onValueChange = viewModel::updateEmail,
-                label = { Text("Email") },
+                label = { Text(localizedString("Email")) },
                 singleLine = true,
                 enabled = !uiState.isSubmitting,
                 keyboardOptions = KeyboardOptions(
@@ -205,14 +206,14 @@ fun ForgotPasswordSheet(
                         )
                     }
                     Text(
-                        text = if (uiState.didSendResetEmail) "Done" else "Send Reset Link",
+                        text = if (uiState.didSendResetEmail) localizedString("Done") else localizedString("Send Reset Link"),
                         fontWeight = FontWeight.SemiBold
                     )
                 }
             }
 
             TextButton(onClick = onDismiss) {
-                Text(text = "Close", color = AirShipColors.TextSecondary)
+                Text(text = localizedString("Close"), color = AirShipColors.TextSecondary)
             }
         }
     }

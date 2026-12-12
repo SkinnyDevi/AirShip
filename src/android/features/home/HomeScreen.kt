@@ -22,6 +22,7 @@ import com.airship.designsystem.AppNavigationTab
 import com.airship.designsystem.BlimpLogo
 import com.airship.designsystem.FloatingBottomBar
 import com.airship.designsystem.SegmentedToggle
+import com.airship.designsystem.localizedString
 
 private object HomeScreenMetrics {
     val ScreenPadding = 16.dp
@@ -40,7 +41,7 @@ private fun IdentityHeader(userNameId: String) {
         verticalArrangement = Arrangement.spacedBy(HomeScreenMetrics.IdentitySpacing)
     ) {
         Text(
-            text = "Your Identity",
+            text = localizedString("Your Identity"),
             color = AirShipColors.TextSecondary,
             fontSize = HomeScreenMetrics.SubtitleFontSize
         )

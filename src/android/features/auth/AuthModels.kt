@@ -1,5 +1,7 @@
 package com.airship.features.auth
 
+import com.airship.designsystem.AirShipLocalization
+
 // -----------------------------------------------------------------------------
 // 1. Validation Constants & Password Policy Models (iOS Parity)
 // -----------------------------------------------------------------------------
@@ -29,9 +31,18 @@ data class PasswordRequirementStatus(
             hasSpecialCharacter
 }
 
-enum class AuthMode(val title: String, val submitButtonTitle: String) {
+enum class AuthMode(
+    private val defaultTitle: String,
+    private val defaultSubmitButtonTitle: String
+) {
     SignIn("Sign In", "Sign In"),
-    CreateAccount("Create Account", "Create Account")
+    CreateAccount("Create Account", "Create Account");
+
+    val title: String
+        get() = AirShipLocalization.string(defaultTitle)
+
+    val submitButtonTitle: String
+        get() = AirShipLocalization.string(defaultSubmitButtonTitle)
 }
 
 // -----------------------------------------------------------------------------
@@ -55,41 +66,96 @@ sealed class AuthSessionState {
         get() = (this as? SignedIn)?.account
 }
 
-sealed class AuthError(val message: String) {
-    data object EmptyEmail : AuthError("Please enter your email address.")
-    data object InvalidEmailFormat : AuthError("Please enter a valid email address.")
-    data object EmptyPassword : AuthError("Please enter a password.")
-    data class WeakPassword(val minimumLength: Int) :
-        AuthError("Password must be at least $minimumLength characters.")
-    data class PasswordTooLong(val maximumLength: Int) :
-        AuthError("Password cannot exceed $maximumLength characters.")
-    data object PasswordMissingUppercase :
-        AuthError("Password must include at least one uppercase letter.")
-    data object PasswordMissingLowercase :
-        AuthError("Password must include at least one lowercase letter.")
-    data object PasswordMissingNumeric :
-        AuthError("Password must include at least one number.")
-    data object PasswordMissingSpecialCharacter :
-        AuthError("Password must include at least one special character.")
-    data object PasswordsDoNotMatch : AuthError("Passwords do not match.")
-    data object EmptyUsername : AuthError("Please enter a username.")
-    data class UsernameTooShort(val minimumLength: Int) :
-        AuthError("Username must be at least $minimumLength characters.")
-    data class UsernameTooLong(val maximumLength: Int) :
-        AuthError("Username cannot exceed $maximumLength characters.")
-    data object InvalidCredentials : AuthError("Invalid email or password.")
-    data object AccountNotFound : AuthError("No account found with this email address.")
-    data object EmailDomainNotFound :
-        AuthError("This email domain does not exist or cannot receive email.")
-    data object EmailAlreadyInUse : AuthError("An account with this email already exists.")
-    data object RequiresRecentLogin :
-        AuthError("Please sign in again before completing this action.")
-    data object TooManyRequests :
-        AuthError("Too many attempts. Please wait a moment and try again.")
-    data object NetworkUnavailable :
-        AuthError("Network unavailable. Check your connection and try again.")
-    data object NotAuthenticated : AuthError("You must be signed in to perform this action.")
-    data class OperationFailed(val detail: String) : AuthError(detail)
+sealed class AuthError {
+    abstract val message: String
+
+    data object EmptyEmail : AuthError() {
+        override val message: String
+            get() = AirShipLocalization.string("Please enter your email address.")
+    }
+    data object InvalidEmailFormat : AuthError() {
+        override val message: String
+            get() = AirShipLocalization.string("Please enter a valid email address.")
+    }
+    data object EmptyPassword : AuthError() {
+        override val message: String
+            get() = AirShipLocalization.string("Please enter a password.")
+    }
+    data class WeakPassword(val minimumLength: Int) : AuthError() {
+        override val message: String
+            get() = AirShipLocalization.format("Password must be at least %d characters.", minimumLength)
+    }
+    data class PasswordTooLong(val maximumLength: Int) : AuthError() {
+        override val message: String
+            get() = AirShipLocalization.format("Password cannot exceed %d characters.", maximumLength)
+    }
+    data object PasswordMissingUppercase : AuthError() {
+        override val message: String
+            get() = AirShipLocalization.string("Password must include at least one uppercase letter.")
+    }
+    data object PasswordMissingLowercase : AuthError() {
+        override val message: String
+            get() = AirShipLocalization.string("Password must include at least one lowercase letter.")
+    }
+    data object PasswordMissingNumeric : AuthError() {
+        override val message: String
+            get() = AirShipLocalization.string("Password must include at least one number.")
+    }
+    data object PasswordMissingSpecialCharacter : AuthError() {
+        override val message: String
+            get() = AirShipLocalization.string("Password must include at least one special character.")
+    }
+    data object PasswordsDoNotMatch : AuthError() {
+        override val message: String
+            get() = AirShipLocalization.string("Passwords do not match.")
+    }
+    data object EmptyUsername : AuthError() {
+        override val message: String
+            get() = AirShipLocalization.string("Please enter a username.")
+    }
+    data class UsernameTooShort(val minimumLength: Int) : AuthError() {
+        override val message: String
+            get() = AirShipLocalization.format("Username must be at least %d characters.", minimumLength)
+    }
+    data class UsernameTooLong(val maximumLength: Int) : AuthError() {
+        override val message: String
+            get() = AirShipLocalization.format("Username cannot exceed %d characters.", maximumLength)
+    }
+    data object InvalidCredentials : AuthError() {
+        override val message: String
+            get() = AirShipLocalization.string("Invalid email or password.")
+    }
+    data object AccountNotFound : AuthError() {
+        override val message: String
+            get() = AirShipLocalization.string("No account found with this email address.")
+    }
+    data object EmailDomainNotFound : AuthError() {
+        override val message: String
+            get() = AirShipLocalization.string("This email domain does not exist or cannot receive email.")
+    }
+    data object EmailAlreadyInUse : AuthError() {
+        override val message: String
+            get() = AirShipLocalization.string("An account with this email already exists.")
+    }
+    data object RequiresRecentLogin : AuthError() {
+        override val message: String
+            get() = AirShipLocalization.string("Please sign in again before completing this action.")
+    }
+    data object TooManyRequests : AuthError() {
+        override val message: String
+            get() = AirShipLocalization.string("Too many attempts. Please wait a moment and try again.")
+    }
+    data object NetworkUnavailable : AuthError() {
+        override val message: String
+            get() = AirShipLocalization.string("Network unavailable. Check your connection and try again.")
+    }
+    data object NotAuthenticated : AuthError() {
+        override val message: String
+            get() = AirShipLocalization.string("You must be signed in to perform this action.")
+    }
+    data class OperationFailed(val detail: String) : AuthError() {
+        override val message: String get() = detail
+    }
 }
 
 sealed class AuthResult<out T> {

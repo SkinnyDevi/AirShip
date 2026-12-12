@@ -59,6 +59,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airship.designsystem.AirShipColors
+import com.airship.designsystem.localizedString
 
 @Composable
 private fun PasswordRequirementRow(
@@ -94,11 +95,11 @@ fun PasswordRequirementsChecklist(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        PasswordRequirementRow("At least 8 characters", status.hasMinimumLength)
-        PasswordRequirementRow("One uppercase letter (A-Z)", status.hasUppercase)
-        PasswordRequirementRow("One lowercase letter (a-z)", status.hasLowercase)
-        PasswordRequirementRow("One number (0-9)", status.hasNumeric)
-        PasswordRequirementRow("One special character (!@#\$%^&*...)", status.hasSpecialCharacter)
+        PasswordRequirementRow(localizedString("At least 8 characters"), status.hasMinimumLength)
+        PasswordRequirementRow(localizedString("One uppercase letter (A-Z)"), status.hasUppercase)
+        PasswordRequirementRow(localizedString("One lowercase letter (a-z)"), status.hasLowercase)
+        PasswordRequirementRow(localizedString("One number (0-9)"), status.hasNumeric)
+        PasswordRequirementRow(localizedString("One special character (!@#\$%^&*...)"), status.hasSpecialCharacter)
     }
 }
 
@@ -162,7 +163,7 @@ fun SecurePasswordTextField(
             IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
                 Icon(
                     imageVector = if (isPasswordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                    contentDescription = if (isPasswordVisible) "Hide password" else "Show password",
+                    contentDescription = if (isPasswordVisible) localizedString("Hide password") else localizedString("Show password"),
                     tint = AirShipColors.TextSecondary
                 )
             }
@@ -232,7 +233,7 @@ fun AuthFlowSheet(
                 OutlinedTextField(
                     value = uiState.username,
                     onValueChange = viewModel::updateUsername,
-                    label = { Text("Username") },
+                    label = { Text(localizedString("Username")) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -241,7 +242,7 @@ fun AuthFlowSheet(
             OutlinedTextField(
                 value = uiState.email,
                 onValueChange = viewModel::updateEmail,
-                label = { Text("Email") },
+                label = { Text(localizedString("Email")) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Email,
@@ -258,7 +259,7 @@ fun AuthFlowSheet(
             SecurePasswordTextField(
                 value = uiState.password,
                 onValueChange = viewModel::updatePassword,
-                label = "Password",
+                label = localizedString("Password"),
                 autofillContentType = if (uiState.mode == AuthMode.CreateAccount) {
                     ContentType.NewPassword
                 } else {
@@ -273,7 +274,7 @@ fun AuthFlowSheet(
                 SecurePasswordTextField(
                     value = uiState.confirmPassword,
                     onValueChange = viewModel::updateConfirmPassword,
-                    label = "Confirm Password",
+                    label = localizedString("Confirm Password"),
                     autofillContentType = ContentType.NewPassword,
                     imeAction = ImeAction.Done,
                     onImeDone = submitWithAutofillCommit
@@ -346,7 +347,7 @@ fun AuthFlowSheet(
                     enabled = !uiState.isSubmitting,
                     modifier = Modifier.align(Alignment.CenterHorizontally)
                 ) {
-                    Text(text = "Forgot Password?", color = AirShipColors.AccentCyan)
+                    Text(text = localizedString("Forgot Password?"), color = AirShipColors.AccentCyan)
                 }
             }
         }

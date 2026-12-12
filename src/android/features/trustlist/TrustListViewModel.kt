@@ -6,6 +6,7 @@ import com.airship.corebridge.AirShipCoreBridge
 import com.airship.corebridge.BridgeResult
 import com.airship.corebridge.PeerBridgeModel
 import com.airship.corebridge.resolvedPeerAvatarEmoji
+import com.airship.designsystem.AirShipLocalization
 import com.airship.features.auth.AuthSessionProvider
 import com.airship.features.auth.DeviceRegistryResult
 import com.airship.features.auth.OwnAccountDeviceProviding
@@ -21,10 +22,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class SocialFilterTab(val title: String) {
+enum class SocialFilterTab(private val defaultTitle: String) {
     All("All"),
     Trusted("Trusted"),
-    Nearby("Nearby")
+    Nearby("Nearby");
+
+    val title: String
+        get() = AirShipLocalization.string(defaultTitle)
 }
 
 private fun isMeaningfulPeerAlias(alias: String, peerId: String): Boolean {
@@ -77,24 +81,40 @@ sealed class TrustListConfirmationAction {
 
     val title: String
         get() = when (this) {
-            is AddUser -> "Add User to Trust List"
-            is ToggleTrust -> if (peer.isTrusted) "Remove from Trust List?" else "Add to Trust List?"
+            is AddUser -> AirShipLocalization.string("Add User to Trust List")
+            is ToggleTrust -> if (peer.isTrusted) {
+                AirShipLocalization.string("Remove from Trust List?")
+            } else {
+                AirShipLocalization.string("Add to Trust List?")
+            }
         }
 
     val message: String
         get() = when (this) {
-            is AddUser -> "Add $alias ($identifier) to your trust list?"
+            is AddUser -> AirShipLocalization.format("Add %s (%s) to your trust list?", alias, identifier)
             is ToggleTrust -> if (peer.isTrusted) {
-                "Incoming packages from ${peer.displayAlias} (${peer.identifier}) will require manual approval."
+                AirShipLocalization.format(
+                    "Incoming packages from %s (%s) will require manual approval.",
+                    peer.displayAlias,
+                    peer.identifier
+                )
             } else {
-                "Incoming packages from ${peer.displayAlias} (${peer.identifier}) will be downloaded automatically."
+                AirShipLocalization.format(
+                    "Incoming packages from %s (%s) will be downloaded automatically.",
+                    peer.displayAlias,
+                    peer.identifier
+                )
             }
         }
 
     val confirmButtonTitle: String
         get() = when (this) {
-            is AddUser -> "Add User"
-            is ToggleTrust -> if (peer.isTrusted) "Remove Trust" else "Trust"
+            is AddUser -> AirShipLocalization.string("Add User")
+            is ToggleTrust -> if (peer.isTrusted) {
+                AirShipLocalization.string("Remove Trust")
+            } else {
+                AirShipLocalization.string("Trust")
+            }
         }
 
     val isDestructive: Boolean
@@ -328,7 +348,9 @@ class TrustListViewModel(
         val trimmedId = _uiState.value.newUserIdInput.trim()
         if (trimmedId.isEmpty()) return
         if (trimmedId.equals(coreBridge.getLocalUserNameId(), ignoreCase = true)) {
-            _uiState.update { it.copy(errorMessage = "You cannot add your own device to the trust list.") }
+            _uiState.update {
+                it.copy(errorMessage = AirShipLocalization.string("You cannot add your own device to the trust list."))
+            }
             return
         }
         val matchingPeerAlias = _uiState.value.peers
@@ -400,7 +422,9 @@ class TrustListViewModel(
         val trimmedId = _uiState.value.newUserIdInput.trim()
         if (trimmedId.isEmpty()) return
         if (trimmedId.equals(coreBridge.getLocalUserNameId(), ignoreCase = true)) {
-            _uiState.update { it.copy(errorMessage = "You cannot add your own device to the trust list.") }
+            _uiState.update {
+                it.copy(errorMessage = AirShipLocalization.string("You cannot add your own device to the trust list."))
+            }
             return
         }
 

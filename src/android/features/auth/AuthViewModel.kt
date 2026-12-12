@@ -2,6 +2,7 @@ package com.airship.features.auth
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.airship.designsystem.AirShipLocalization
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -109,7 +110,10 @@ class AuthViewModel(
             }
             when (val result = authService.sendPasswordReset(email)) {
                 is AuthResult.Success -> _uiState.update {
-                    it.copy(isSubmitting = false, infoMessage = "Password reset email sent to $email.")
+                    it.copy(
+                        isSubmitting = false,
+                        infoMessage = AirShipLocalization.format("Password reset email sent to %s.", email)
+                    )
                 }
                 is AuthResult.Failure -> _uiState.update {
                     it.copy(isSubmitting = false, errorMessage = result.error.message)

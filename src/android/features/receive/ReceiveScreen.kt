@@ -83,6 +83,8 @@ import com.airship.designsystem.FloatingBottomBar
 import com.airship.designsystem.PeerRadarView
 import com.airship.designsystem.SegmentedToggle
 import com.airship.designsystem.airShipGlassSurface
+import com.airship.designsystem.localizedFormat
+import com.airship.designsystem.localizedString
 import kotlinx.coroutines.launch
 
 // -----------------------------------------------------------------------------
@@ -142,7 +144,7 @@ private fun RefreshPeersPillButton(
         }
         Spacer(modifier = Modifier.size(8.dp))
         Text(
-            text = if (isRefreshing) "Searching..." else "Refresh",
+            text = if (isRefreshing) localizedString("Searching...") else localizedString("Refresh"),
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold
         )
@@ -174,7 +176,7 @@ private fun CopyTextPillButton(
         )
         Spacer(modifier = Modifier.size(5.dp))
         Text(
-            text = if (isCopied) "Copied" else "Copy",
+            text = if (isCopied) localizedString("Copied") else localizedString("Copy"),
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold
         )
@@ -291,7 +293,7 @@ private fun LocalDeviceIdentityPill(deviceName: String) {
                 modifier = Modifier.size(16.dp)
             )
             Text(
-                text = "Your device:",
+                text = localizedString("Your device:"),
                 color = AirShipColors.TextSecondary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
@@ -324,20 +326,20 @@ private fun WaitingState(
         PeerRadarView(nearbyPeers = nearbyPeers)
         if (nearbyPeers.isEmpty()) {
             Text(
-                text = "No nearby users found",
+                text = localizedString("No nearby users found"),
                 color = AirShipColors.TextPrimary,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = "Make sure devices are on the same Wi-Fi network.",
+                text = localizedString("Make sure devices are on the same Wi-Fi network."),
                 color = AirShipColors.TextSecondary,
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center
             )
         } else {
             Text(
-                text = "Waiting for your package...",
+                text = localizedString("Waiting for your package..."),
                 color = AirShipColors.TextPrimary,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Medium
@@ -418,9 +420,9 @@ private fun PackageReceivedState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(ReceiveScreenMetrics.PackageSpacing)
     ) {
-        Text(text = "Package Received!", color = AirShipColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(text = localizedString("Package Received!"), color = AirShipColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         if (senderAlias != null) {
-            Text(text = "From $senderAlias", color = AirShipColors.AccentCyan, fontSize = 14.sp)
+            Text(text = localizedFormat("From %s", senderAlias), color = AirShipColors.AccentCyan, fontSize = 14.sp)
         }
         LazyColumn(
             modifier = Modifier
@@ -453,7 +455,7 @@ private fun PackageReceivedState(
             ),
             shape = CircleShape
         ) {
-            Text(text = "Download All", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = localizedString("Download All"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
         OutlinedButton(
             onClick = onDecline,
@@ -462,7 +464,7 @@ private fun PackageReceivedState(
             border = BorderStroke(1.dp, AirShipColors.TextSecondary.copy(alpha = 0.35f)),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = AirShipColors.TextSecondary)
         ) {
-            Text(text = "Decline", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = localizedString("Decline"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -479,9 +481,9 @@ private fun DownloadingState(
     }
     val statusText = if (transferringFraction != null) {
         val percent = (transferringFraction * 100f).toInt().coerceIn(0, 100)
-        "Downloading package ($percent%)..."
+        localizedFormat("Downloading package (%d%%)...", percent)
     } else {
-        "Downloading package..."
+        localizedString("Downloading package...")
     }
     Column(
         modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp),
@@ -579,9 +581,9 @@ private fun CompletedState(
             tint = AirShipColors.StatusGreen,
             modifier = Modifier.size(ReceiveScreenMetrics.CompletedIconSize)
         )
-        Text(text = "All Items Saved!", color = AirShipColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(text = localizedString("All Items Saved!"), color = AirShipColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text(
-            text = "Saved to Downloads › AirShip",
+            text = localizedString("Saved to Downloads › AirShip"),
             color = AirShipColors.TextSecondary,
             fontSize = 12.sp
         )
@@ -613,7 +615,7 @@ private fun CompletedState(
             ),
             shape = CircleShape
         ) {
-            Text(text = "Done", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = localizedString("Done"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -643,7 +645,7 @@ private fun SenderCancellationDialog(
                     modifier = Modifier.size(26.dp)
                 )
                 Text(
-                    text = "Transfer Cancelled",
+                    text = localizedString("Transfer Cancelled"),
                     color = AirShipColors.TextPrimary,
                     fontWeight = FontWeight.Bold
                 )
@@ -657,7 +659,7 @@ private fun SenderCancellationDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text(text = "OK", color = AirShipColors.AccentCyan, fontWeight = FontWeight.SemiBold)
+                Text(text = localizedString("OK"), color = AirShipColors.AccentCyan, fontWeight = FontWeight.SemiBold)
             }
         }
     )

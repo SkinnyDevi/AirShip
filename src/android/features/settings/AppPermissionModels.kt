@@ -6,32 +6,44 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
 import com.airship.corebridge.NetworkInterfaceState
+import com.airship.designsystem.AirShipLocalization
 
 // -----------------------------------------------------------------------------
 // 1. Permission Enums & Models
 // -----------------------------------------------------------------------------
 
 enum class AppPermissionKind(
-    val title: String,
-    val opensDedicatedDetailView: Boolean = false
+    private val defaultTitle: String,
+    val opensDedicatedDetailView: Boolean = false,
+    val showsStatusBadge: Boolean = true
 ) {
-    Camera(title = "Camera"),
-    Files(title = "Photos & Files"),
-    LocalNetworkDiscovery(title = "Local Network Discovery", opensDedicatedDetailView = true)
+    Camera(defaultTitle = "Camera"),
+    Files(defaultTitle = "Photos & Files"),
+    LocalNetworkDiscovery(defaultTitle = "Local Network Discovery", opensDedicatedDetailView = true),
+    Language(defaultTitle = "Language", showsStatusBadge = false);
+
+    val title: String
+        get() = AirShipLocalization.string(defaultTitle)
 }
 
-enum class AppPermissionStatus(val badgeLabel: String) {
-    Authorized(badgeLabel = "Allowed"),
-    NotDetermined(badgeLabel = "Not Set"),
-    Denied(badgeLabel = "Denied"),
-    Unavailable(badgeLabel = "Unavailable")
+enum class AppPermissionStatus(private val defaultBadgeLabel: String) {
+    Authorized(defaultBadgeLabel = "Allowed"),
+    NotDetermined(defaultBadgeLabel = "Not Set"),
+    Denied(defaultBadgeLabel = "Denied"),
+    Unavailable(defaultBadgeLabel = "Unavailable");
+
+    val badgeLabel: String
+        get() = AirShipLocalization.string(defaultBadgeLabel)
 }
 
-enum class AppPermissionAction(val buttonLabel: String) {
-    RequestAccess(buttonLabel = "Allow"),
-    OpenSystemSettings(buttonLabel = "Settings"),
-    OpenDetailView(buttonLabel = ""),
-    None(buttonLabel = "")
+enum class AppPermissionAction(private val defaultButtonLabel: String) {
+    RequestAccess(defaultButtonLabel = "Allow"),
+    OpenSystemSettings(defaultButtonLabel = "Settings"),
+    OpenDetailView(defaultButtonLabel = ""),
+    None(defaultButtonLabel = "");
+
+    val buttonLabel: String
+        get() = if (defaultButtonLabel.isEmpty()) "" else AirShipLocalization.string(defaultButtonLabel)
 }
 
 data class AppPermissionItem(
@@ -51,6 +63,7 @@ fun resolvePermissionAction(
     status: AppPermissionStatus
 ): AppPermissionAction {
     if (kind.opensDedicatedDetailView) return AppPermissionAction.OpenDetailView
+    if (kind == AppPermissionKind.Language) return AppPermissionAction.OpenSystemSettings
     return when (status) {
         AppPermissionStatus.Authorized, AppPermissionStatus.Unavailable -> AppPermissionAction.None
         AppPermissionStatus.NotDetermined -> AppPermissionAction.RequestAccess
@@ -88,7 +101,8 @@ class AndroidPermissionInspector(
         listOf(
             inspectCameraPermission(),
             inspectMediaPermission(),
-            buildLocalNetworkPermissionItem(networkState)
+            buildLocalNetworkPermissionItem(networkState),
+            inspectLanguagePermission()
         )
 
     private fun isGranted(permission: String): Boolean =
@@ -100,7 +114,7 @@ class AndroidPermissionInspector(
             kind = AppPermissionKind.Camera,
             status = status,
             action = resolvePermissionAction(AppPermissionKind.Camera, status),
-            detailSummary = "Capture photos directly into your AirShip package.",
+            detailSummary = AirShipLocalization.string("Capture photos directly into your AirShip package."),
             runtimePermissions = listOf(Manifest.permission.CAMERA)
         )
     }
@@ -112,10 +126,17 @@ class AndroidPermissionInspector(
             kind = AppPermissionKind.Files,
             status = status,
             action = resolvePermissionAction(AppPermissionKind.Files, status),
-            detailSummary = "Access photos, videos, and files to share with nearby peers.",
+            detailSummary = AirShipLocalization.string("Access photos, videos, and files to share with nearby peers."),
             runtimePermissions = permissions
         )
     }
+
+    private fun inspectLanguagePermission(): AppPermissionItem = AppPermissionItem(
+        kind = AppPermissionKind.Language,
+        status = AppPermissionStatus.Authorized,
+        action = resolvePermissionAction(AppPermissionKind.Language, AppPermissionStatus.Authorized),
+        detailSummary = AirShipLocalization.string("Choose AirShip's display language in system Settings.")
+    )
 
     private fun requiredMediaPermissions(): List<String> = when {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> listOf(

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.airship.corebridge.AirShipCoreBridge
 import com.airship.corebridge.BridgeResult
 import com.airship.corebridge.NetworkInterfaceState
+import com.airship.designsystem.AirShipLocalization
 import com.airship.designsystem.AppearanceMode
 import com.airship.features.auth.AccountDeviceRegistryCoordinator
 import com.airship.features.auth.AllowAllEmailDomainValidator
@@ -186,7 +187,9 @@ class SettingsViewModel(
             is ValidationOutcome.Valid -> {
                 val updated = _uiState.value.profile.copy(email = validation.normalizedValue)
                 userAccountStore.saveProfile(updated)
-                _uiState.update { it.copy(profile = updated, feedbackMessage = "Email saved") }
+                _uiState.update {
+                    it.copy(profile = updated, feedbackMessage = AirShipLocalization.string("Email saved"))
+                }
             }
         }
     }
@@ -212,7 +215,7 @@ class SettingsViewModel(
                     profile = freshProfile,
                     deviceName = coreBridge.getLocalDeviceName(),
                     certificateFingerprint = nextFingerprint,
-                    feedbackMessage = "Local account cleared and identity regenerated"
+                    feedbackMessage = AirShipLocalization.string("Local account cleared and identity regenerated")
                 )
             }
             onLocalIdentityChanged()
@@ -240,7 +243,7 @@ class SettingsViewModel(
             val result = coreBridge.recoverNetworkInterface()
             val updatedState = coreBridge.getNetworkState()
             val message = when (result) {
-                is BridgeResult.Success -> "Local network discovery restarted"
+                is BridgeResult.Success -> AirShipLocalization.string("Local network discovery restarted")
                 is BridgeResult.Failure -> result.message
             }
             _uiState.update {
@@ -261,7 +264,7 @@ class SettingsViewModel(
                     _uiState.update {
                         it.copy(
                             certificateFingerprint = result.value,
-                            feedbackMessage = "Identity certificate regenerated"
+                            feedbackMessage = AirShipLocalization.string("Identity certificate regenerated")
                         )
                     }
                     onLocalIdentityChanged()
@@ -280,7 +283,7 @@ class SettingsViewModel(
             }
             trustedContactsCoordinator?.revokeLocalSavedPeers()
             when (val result = service.signOut()) {
-                is AuthResult.Success -> emitFeedback("Signed out")
+                is AuthResult.Success -> emitFeedback(AirShipLocalization.string("Signed out"))
                 is AuthResult.Failure -> emitFeedback(result.error.message)
             }
         }
@@ -299,7 +302,7 @@ class SettingsViewModel(
 
         viewModelScope.launch {
             when (val result = service.changePassword(currentPassword, newPassword)) {
-                is AuthResult.Success -> emitFeedback("Password updated")
+                is AuthResult.Success -> emitFeedback(AirShipLocalization.string("Password updated"))
                 is AuthResult.Failure -> emitFeedback(result.error.message)
             }
         }
@@ -323,7 +326,9 @@ class SettingsViewModel(
                 return@launch
             }
             when (val result = service.sendPasswordReset(normalizedEmail)) {
-                is AuthResult.Success -> emitFeedback("Password reset email sent to $normalizedEmail")
+                is AuthResult.Success -> emitFeedback(
+                    AirShipLocalization.format("Password reset email sent to %s", normalizedEmail)
+                )
                 is AuthResult.Failure -> emitFeedback(result.error.message)
             }
         }
@@ -384,7 +389,7 @@ class SettingsViewModel(
     private fun persistUpdatedAvatarEmoji(normalizedEmoji: String) {
         val updatedProfile = _uiState.value.profile.copy(avatarEmoji = normalizedEmoji)
         userAccountStore.saveProfile(updatedProfile)
-        _uiState.update { it.copy(profile = updatedProfile, feedbackMessage = "Avatar updated") }
+        _uiState.update { it.copy(profile = updatedProfile, feedbackMessage = AirShipLocalization.string("Avatar updated")) }
         viewModelScope.launch {
             coreBridge.updateLocalAvatarEmoji(normalizedEmoji)
             syncCloudAvatarEmojiIfAuthenticated(normalizedEmoji)
@@ -433,7 +438,7 @@ class SettingsViewModel(
                     _uiState.update {
                         it.copy(
                             deviceName = coreBridge.getLocalDeviceName(),
-                            feedbackMessage = "Device name saved"
+                            feedbackMessage = AirShipLocalization.string("Device name saved")
                         )
                     }
                     syncCurrentDeviceIfAuthenticated()
