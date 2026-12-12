@@ -232,6 +232,7 @@ object AirShipLocalization {
         "Transfer cancelled" to "Transferencia cancelada",
         "Integrity check failed for %s" to "Error de verificación de integridad para %s",
         "Invalid payload: %s" to "Contenido no válido: %s",
+        "Your account was deleted on another device." to "Tu cuenta se eliminó en otro dispositivo.",
         "Signed out" to "Sesión cerrada",
         "Password updated" to "Contraseña actualizada",
         "Avatar updated" to "Avatar actualizado",

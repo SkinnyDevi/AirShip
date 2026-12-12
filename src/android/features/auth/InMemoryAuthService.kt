@@ -115,4 +115,17 @@ class InMemoryAuthService(
         _sessionFlow.value = AuthSessionState.SignedOut
         return AuthResult.Success(Unit)
     }
+
+    override suspend fun verifyActiveSession(): AuthResult<Unit> {
+        val account = currentSession.currentAccount ?: return AuthResult.Success(Unit)
+        if (!accountsByEmail.containsKey(account.email.lowercase())) {
+            _sessionFlow.value = AuthSessionState.SignedOut
+            return AuthResult.Failure(AuthError.AccountNotFound)
+        }
+        return AuthResult.Success(Unit)
+    }
+
+    fun simulateRemoteAccountDeletion(email: String) {
+        accountsByEmail.remove(email.trim().lowercase())
+    }
 }

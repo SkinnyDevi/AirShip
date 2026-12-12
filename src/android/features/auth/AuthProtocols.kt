@@ -38,4 +38,5 @@ interface AuthService : AuthSessionProvider {
         currentPassword: String,
         onBeforeDelete: suspend () -> Unit = {}
     ): AuthResult<Unit>
+    suspend fun verifyActiveSession(): AuthResult<Unit> = AuthResult.Success(Unit)
 }

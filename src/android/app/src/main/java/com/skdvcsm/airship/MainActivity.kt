@@ -190,6 +190,7 @@ private fun AirShipRootContent(
 class MainActivity : ComponentActivity() {
     private var activeBridge: AirShipCoreBridge? = null
     private var trustedContactsCoordinator: TrustedContactsSyncCoordinator? = null
+    private var activeSettingsViewModel: SettingsViewModel? = null
     private var wasStoppedInBackground: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -257,6 +258,7 @@ class MainActivity : ComponentActivity() {
                 trustListViewModel.loadPeers()
             }
         )
+        activeSettingsViewModel = settingsViewModel
         var isAuthSheetVisible by mutableStateOf(false)
         val authViewModel = AuthViewModel(
             authService = cloudServices.authService,
@@ -314,6 +316,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        activeSettingsViewModel?.verifyCloudSessionOnForeground()
         val bridge = activeBridge ?: return
         val shouldRestartFromBackground = wasStoppedInBackground
         wasStoppedInBackground = false
@@ -335,6 +338,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        activeSettingsViewModel = null
         trustedContactsCoordinator?.stopObserving()
         trustedContactsCoordinator = null
         val bridge = activeBridge

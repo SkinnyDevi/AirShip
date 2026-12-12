@@ -2,6 +2,11 @@ package com.airship.features.settings
 
 import com.airship.corebridge.TransferProtocolConstants
 import com.airship.features.auth.AuthenticatedAccount
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 
 // -----------------------------------------------------------------------------
 // 1. Cloud Account Sync Result & Defaults
@@ -55,6 +60,8 @@ interface CloudUserAccountStore {
     ): CloudUserAccountResult<Unit>
 
     suspend fun deleteAccountDocument(uid: String): CloudUserAccountResult<Unit>
+
+    fun observeAccountDeleted(uid: String): Flow<Unit> = emptyFlow()
 }
 
 // -----------------------------------------------------------------------------
@@ -65,8 +72,12 @@ class InMemoryCloudUserAccountStore(
     initialProfiles: Map<String, UserAccountProfile> = emptyMap()
 ) : CloudUserAccountStore {
     private val profilesByUid = initialProfiles.toMutableMap()
+    private val deletedUidEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
 
     fun storedProfile(uid: String): UserAccountProfile? = profilesByUid[uid]
+
+    override fun observeAccountDeleted(uid: String): Flow<Unit> =
+        deletedUidEvents.filter { it == uid }.map { }
 
     override suspend fun fetchOrBootstrapProfile(
         account: AuthenticatedAccount,
@@ -112,6 +123,7 @@ class InMemoryCloudUserAccountStore(
 
     override suspend fun deleteAccountDocument(uid: String): CloudUserAccountResult<Unit> {
         profilesByUid.remove(uid)
+        deletedUidEvents.tryEmit(uid)
         return CloudUserAccountResult.Success(Unit)
     }
 }

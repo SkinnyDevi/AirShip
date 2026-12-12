@@ -20,6 +20,7 @@ import com.airship.features.auth.RegisteredDeviceRecord
 import com.airship.features.auth.TrustedContactsSyncCoordinator
 import com.airship.firebase.mapFirebaseAuthErrorCode
 import com.airship.corebridge.BridgeResult
+import com.airship.features.settings.InMemoryCloudUserAccountStore
 import com.airship.features.settings.InMemoryUserAccountStore
 import com.airship.features.settings.SettingsViewModel
 import com.airship.features.trustlist.TrustListViewModel
@@ -624,5 +625,69 @@ class AuthAndDeviceRegistryTest {
         assertTrue(trustListViewModel.uiState.value.filteredPeers.none { it.identifier == "USER_ANDROID_1" })
 
         contactsCoordinator.stopObserving()
+    }
+
+    @Test
+    fun testRemoteAccountDeletionSignsOutOtherDevicesInRealTimeAndOnForeground() = runTest(UnconfinedTestDispatcher()) {
+        val sharedCloudAccounts = InMemoryCloudUserAccountStore()
+        val sharedDeviceRegistry = InMemoryDeviceRegistry()
+        val sharedContactsStore = InMemoryTrustedContactsStore()
+
+        val deviceBAuth = InMemoryAuthService()
+        val deviceBBridge = MockCoreBridge(
+            localUserNameId = "USER_DEVICE_B",
+            initialPeers = listOf(
+                PeerBridgeModel(
+                    identifier = "USER_TRUSTED_FRIEND",
+                    displayAlias = "Friend",
+                    fingerprintHex = "a".repeat(64),
+                    isTrusted = true,
+                    isSaved = true
+                )
+            )
+        )
+        val deviceBRegistryCoordinator = AccountDeviceRegistryCoordinator(deviceBBridge, sharedDeviceRegistry)
+        val deviceBContactsCoordinator = TrustedContactsSyncCoordinator(
+            coreBridge = deviceBBridge,
+            authSessionProvider = deviceBAuth,
+            trustedContactsStore = sharedContactsStore
+        )
+        val deviceBSettings = SettingsViewModel(
+            coreBridge = deviceBBridge,
+            userAccountStore = InMemoryUserAccountStore(),
+            cloudUserAccountStore = sharedCloudAccounts,
+            authService = deviceBAuth,
+            deviceRegistryCoordinator = deviceBRegistryCoordinator,
+            trustedContactsCoordinator = deviceBContactsCoordinator
+        )
+
+        deviceBAuth.createAccount("cris@airship.app", "StrongPass1!", "Cris")
+        val activeUid = deviceBAuth.currentSession.currentAccount?.uid.orEmpty()
+        assertTrue(deviceBSettings.uiState.value.authSession.isAuthenticated)
+        assertTrue(deviceBBridge.isAuthenticatedSession)
+
+        // Simulate Device A deleting the account document in Firestore
+        sharedCloudAccounts.deleteAccountDocument(activeUid)
+        testScheduler.advanceUntilIdle()
+
+        assertFalse(deviceBAuth.currentSession.isAuthenticated)
+        assertFalse(deviceBSettings.uiState.value.authSession.isAuthenticated)
+        assertFalse(deviceBBridge.isAuthenticatedSession)
+        assertTrue((deviceBBridge.listPeers() as BridgeResult.Success).value.none { it.isTrusted })
+        assertEquals(
+            "Your account was deleted on another device.",
+            deviceBSettings.uiState.value.feedbackMessage
+        )
+
+        // Also verify foreground session check signs out if deleted while offline/backgrounded
+        deviceBAuth.createAccount("cris2@airship.app", "StrongPass1!", "Cris 2")
+        assertTrue(deviceBSettings.uiState.value.authSession.isAuthenticated)
+        deviceBAuth.simulateRemoteAccountDeletion("cris2@airship.app")
+        deviceBSettings.verifyCloudSessionOnForeground()
+        testScheduler.advanceUntilIdle()
+
+        assertFalse(deviceBAuth.currentSession.isAuthenticated)
+        assertFalse(deviceBSettings.uiState.value.authSession.isAuthenticated)
+        assertFalse(deviceBBridge.isAuthenticatedSession)
     }
 }

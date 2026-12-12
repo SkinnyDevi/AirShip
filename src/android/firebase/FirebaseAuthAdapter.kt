@@ -157,6 +157,33 @@ class FirebaseAuthAdapter(
         AuthResult.Success(Unit)
     }.getOrElse { AuthResult.Failure(mapFirebaseAuthError(it)) }
 
+    override suspend fun verifyActiveSession(): AuthResult<Unit> {
+        val user = firebaseAuth.currentUser ?: return AuthResult.Success(Unit)
+        return try {
+            user.reload().await()
+            user.getIdToken(true).await()
+            AuthResult.Success(Unit)
+        } catch (error: FirebaseAuthInvalidUserException) {
+            runCatching { firebaseAuth.signOut() }
+            _sessionFlow.value = AuthSessionState.SignedOut
+            AuthResult.Failure(AuthError.AccountNotFound)
+        } catch (error: FirebaseAuthException) {
+            if (error.errorCode == "ERROR_USER_NOT_FOUND" ||
+                error.errorCode == "ERROR_USER_DISABLED" ||
+                error.errorCode == "ERROR_USER_TOKEN_EXPIRED"
+            ) {
+                runCatching { firebaseAuth.signOut() }
+                _sessionFlow.value = AuthSessionState.SignedOut
+                AuthResult.Failure(AuthError.AccountNotFound)
+            } else {
+                AuthResult.Success(Unit)
+            }
+        } catch (_: Throwable) {
+            // Keep session active when offline on local Wi-Fi LAN.
+            AuthResult.Success(Unit)
+        }
+    }
+
     private suspend fun reauthenticateCurrentUser(currentPassword: String): FirebaseUser? {
         val user = firebaseAuth.currentUser ?: return null
         val email = user.email?.takeIf { it.isNotBlank() } ?: return null

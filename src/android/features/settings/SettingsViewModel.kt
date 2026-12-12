@@ -18,6 +18,7 @@ import com.airship.features.auth.DeviceRegistryResult
 import com.airship.features.auth.EmailDomainValidating
 import com.airship.features.auth.TrustedContactsResult
 import com.airship.features.auth.TrustedContactsSyncCoordinator
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -111,6 +112,8 @@ class SettingsViewModel(
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
     private var isObservingNetwork = false
+    private var accountDeletionObserverJob: Job? = null
+    private var isDeletingAccountLocally = false
 
     init {
         observeAuthSession()
@@ -124,15 +127,59 @@ class SettingsViewModel(
                 _uiState.update { it.copy(authSession = session) }
                 when (session) {
                     is AuthSessionState.SignedIn -> {
+                        val sessionCheck = service.verifyActiveSession()
+                        if (sessionCheck is AuthResult.Failure) {
+                            handleRemoteAccountDeleted()
+                            return@collect
+                        }
                         syncCloudProfileForSignedInAccount(session.account)
+                        startObservingRemoteAccountDeletion(session.account.uid)
                         deviceRegistryCoordinator?.syncCurrentDeviceForAccount(session.account.uid)
                     }
                     AuthSessionState.SignedOut -> {
+                        accountDeletionObserverJob?.cancel()
+                        accountDeletionObserverJob = null
                         deviceRegistryCoordinator?.clearLocalDeviceCache()
                     }
                 }
             }
         }
+    }
+
+    fun verifyCloudSessionOnForeground() {
+        val service = authService ?: return
+        if (!service.currentSession.isAuthenticated) return
+        viewModelScope.launch {
+            if (service.verifyActiveSession() is AuthResult.Failure) {
+                handleRemoteAccountDeleted()
+            }
+        }
+    }
+
+    private fun startObservingRemoteAccountDeletion(uid: String) {
+        accountDeletionObserverJob?.cancel()
+        val cloudStore = cloudUserAccountStore ?: return
+        accountDeletionObserverJob = viewModelScope.launch {
+            cloudStore.observeAccountDeleted(uid).collect {
+                if (isDeletingAccountLocally) return@collect
+                if (authService?.currentSession?.currentAccount?.uid != uid) return@collect
+                viewModelScope.launch { handleRemoteAccountDeleted() }
+            }
+        }
+    }
+
+    private suspend fun handleRemoteAccountDeleted() {
+        val jobToCancel = accountDeletionObserverJob
+        accountDeletionObserverJob = null
+        jobToCancel?.cancel()
+        coreBridge.setAuthenticatedSession(false)
+        deviceRegistryCoordinator?.clearLocalDeviceCache()
+        trustedContactsCoordinator?.revokeLocalSavedPeers()
+        if (authService?.currentSession?.isAuthenticated == true) {
+            authService.signOut()
+        }
+        emitFeedback(AirShipLocalization.string("Your account was deleted on another device."))
+        onLocalIdentityChanged()
     }
 
     fun startObservingNetworkStatus() {
@@ -338,19 +385,24 @@ class SettingsViewModel(
         val service = authService ?: return
         val activeUid = service.currentSession.currentAccount?.uid ?: return
         viewModelScope.launch {
-            val result = service.deleteAccount(currentPassword) {
-                val contactsResult = trustedContactsCoordinator?.deleteAllContactsForAccount(activeUid)
-                if (contactsResult is TrustedContactsResult.Failure) {
-                    error(contactsResult.message)
+            isDeletingAccountLocally = true
+            val result = try {
+                service.deleteAccount(currentPassword) {
+                    val contactsResult = trustedContactsCoordinator?.deleteAllContactsForAccount(activeUid)
+                    if (contactsResult is TrustedContactsResult.Failure) {
+                        error(contactsResult.message)
+                    }
+                    val devicesResult = deviceRegistryCoordinator?.deleteAllDevicesForAccount(activeUid)
+                    if (devicesResult is DeviceRegistryResult.Failure) {
+                        error(devicesResult.message)
+                    }
+                    val accountDocResult = cloudUserAccountStore?.deleteAccountDocument(activeUid)
+                    if (accountDocResult is CloudUserAccountResult.Failure) {
+                        error(accountDocResult.message)
+                    }
                 }
-                val devicesResult = deviceRegistryCoordinator?.deleteAllDevicesForAccount(activeUid)
-                if (devicesResult is DeviceRegistryResult.Failure) {
-                    error(devicesResult.message)
-                }
-                val accountDocResult = cloudUserAccountStore?.deleteAccountDocument(activeUid)
-                if (accountDocResult is CloudUserAccountResult.Failure) {
-                    error(accountDocResult.message)
-                }
+            } finally {
+                isDeletingAccountLocally = false
             }
             when (result) {
                 is AuthResult.Success -> {

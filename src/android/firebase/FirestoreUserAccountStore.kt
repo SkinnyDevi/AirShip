@@ -11,7 +11,11 @@ import com.airship.features.settings.resolveCloudFallbackUsername
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 
 // -----------------------------------------------------------------------------
@@ -125,6 +129,28 @@ class FirestoreUserAccountStore(
     }.getOrElse { error ->
         Log.e("AirShipFirestore", "deleteAccountDocument failed for uid=$uid", error)
         CloudUserAccountResult.Failure(error.localizedMessage ?: "Failed to delete user document")
+    }
+
+    override fun observeAccountDeleted(uid: String): Flow<Unit> = callbackFlow {
+        var hasObservedExistingDocument = false
+        val registration = userDocument(uid).addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                Log.w("AirShipFirestore", "observeAccountDeleted listener error for uid=$uid", error)
+                if (error.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
+                    error.code == FirebaseFirestoreException.Code.UNAUTHENTICATED
+                ) {
+                    trySend(Unit)
+                }
+                return@addSnapshotListener
+            }
+            if (snapshot == null) return@addSnapshotListener
+            if (snapshot.exists()) {
+                hasObservedExistingDocument = true
+            } else if (hasObservedExistingDocument || !snapshot.metadata.isFromCache) {
+                trySend(Unit)
+            }
+        }
+        awaitClose { registration.remove() }
     }
 
     private suspend fun bootstrapUserDocument(
