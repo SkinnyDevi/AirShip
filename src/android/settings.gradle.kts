@@ -19,4 +19,7 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "AirShip"
-include(":app")
+include(
+    ":core:bindings",
+    ":app"
+)

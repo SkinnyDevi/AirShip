@@ -8,7 +8,7 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 cd "${REPO_ROOT}"
 
 JNI_LIBS_OUTPUT="${REPO_ROOT}/src/android/app/src/main/jniLibs"
-GENERATED_KOTLIN_DIR="${REPO_ROOT}/src/android/corebridge/generated"
+GENERATED_KOTLIN_DIR="${REPO_ROOT}/src/android/core/bindings/generated"
 BINDINGS_ONLY=false
 
 if [ "${1:-}" = "--bindings-only" ]; then

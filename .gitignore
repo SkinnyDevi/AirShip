@@ -30,6 +30,7 @@ local.properties
 *.iml
 *.hprof
 src/android/corebridge/generated
+src/android/core/bindings/generated
 src/android/app/src/main/jniLibs
 src/android/app/google-services.json
 

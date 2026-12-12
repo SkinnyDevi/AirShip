@@ -61,12 +61,17 @@ android {
     sourceSets {
         getByName("main") {
             java.srcDirs(
-                "../corebridge",
-                "../corebridge/generated",
-                "../designsystem",
-                "../features",
-                "../firebase",
-                "../service",
+                "../core/domain",
+                "../core/designsystem",
+                "../core/bridge/port",
+                "../core/bridge/adapter",
+                "../core/bridge/rustcore",
+                "../core/bridge/platform",
+                "../core/firebase",
+                "../feature/transfer",
+                "../feature/trustlist",
+                "../feature/auth",
+                "../feature/settings",
                 "src/main/java"
             )
         }
@@ -74,8 +79,10 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:bindings"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
 
