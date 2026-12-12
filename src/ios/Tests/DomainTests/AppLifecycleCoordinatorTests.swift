@@ -43,11 +43,28 @@ private final class SpyNetworkTransportPort: NetworkTransportPort, @unchecked Se
 	}
 }
 
+private final class SpySessionValidator: AuthSessionValidating, @unchecked Sendable {
+	private let lock = NSLock()
+	private var validationCountValue = 0
+
+	@discardableResult
+	func validateCurrentSession() async -> AuthSessionState {
+		lock.withLock { validationCountValue += 1 }
+		return .signedOut
+	}
+
+	func validationCount() -> Int {
+		lock.withLock { validationCountValue }
+	}
+}
+
 final class AppLifecycleCoordinatorTests: XCTestCase {
 	func testStartAndPhaseTransitionsDriveNetworkTransportPort() async {
 		let spyPort = SpyNetworkTransportPort()
+		let spyValidator = SpySessionValidator()
 		let coordinator = AppLifecycleCoordinator(
 			networkTransportPort: spyPort,
+			authSessionValidator: spyValidator,
 			stopsTransportOnBackground: true
 		)
 
@@ -57,6 +74,7 @@ final class AppLifecycleCoordinatorTests: XCTestCase {
 		await coordinator.handlePhaseChange(.active)
 
 		XCTAssertEqual(spyPort.recordedEvents(), ["start", "stop", "foreground"])
+		XCTAssertEqual(spyValidator.validationCount(), 2)
 	}
 
 	func testBackgroundTransitionSkipsStopWhenConfiguredOff() async {

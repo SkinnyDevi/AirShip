@@ -11,6 +11,7 @@ import Foundation
 @MainActor
 public final class AppContainer: ObservableObject {
 	public let lifecycleCoordinator: AppLifecycleCoordinator
+	public let accountSessionCoordinator: AccountSessionValidationCoordinator
 	public let deviceRegistryCoordinator: AccountDeviceRegistryCoordinator
 	public let trustedContactsCoordinator: TrustedContactsSyncCoordinator
 	public let homeViewModel: HomeViewModel
@@ -26,14 +27,21 @@ public final class AppContainer: ObservableObject {
 		let coreFacade = RustAirShipCoreFacade()
 		let authAdapter = FirebaseAuthAdapter()
 		let emailDomainValidator = DnsEmailDomainValidator()
+		let cloudAccountStore = FirestoreUserAccountStore(
+			authSessionProvider: authAdapter,
+			sessionValidator: authAdapter,
+			defaultUsernameProvider: { coreFacade.currentIdentity().displayAlias }
+		)
 		let sessionAccountStore = Self.makeSessionAccountStore(
 			identityPort: coreFacade,
+			cloudStore: cloudAccountStore,
 			authAdapter: authAdapter
 		)
 		let firestoreDeviceRegistry = FirestoreDeviceRegistry(authSessionProvider: authAdapter)
 		let deviceCoordinator = AccountDeviceRegistryCoordinator(
 			identityPort: coreFacade,
 			authSessionProvider: authAdapter,
+			authSessionValidator: authAdapter,
 			accountReader: sessionAccountStore,
 			deviceRegistry: firestoreDeviceRegistry
 		)
@@ -43,8 +51,17 @@ public final class AppContainer: ObservableObject {
 			authSessionProvider: authAdapter,
 			trustedContactsStore: FirestoreTrustedContactsStore()
 		)
+		let sessionValidationCoordinator = AccountSessionValidationCoordinator(
+			authSessionProvider: authAdapter,
+			sessionValidator: authAdapter,
+			accountDocumentObserver: cloudAccountStore
+		)
 
-		self.lifecycleCoordinator = AppLifecycleCoordinator(networkTransportPort: coreFacade)
+		self.lifecycleCoordinator = AppLifecycleCoordinator(
+			networkTransportPort: coreFacade,
+			authSessionValidator: authAdapter
+		)
+		self.accountSessionCoordinator = sessionValidationCoordinator
 		self.deviceRegistryCoordinator = deviceCoordinator
 		self.trustedContactsCoordinator = contactsCoordinator
 		self.homeViewModel = HomeViewModel(identityPort: coreFacade)
@@ -103,15 +120,12 @@ public final class AppContainer: ObservableObject {
 
 	private static func makeSessionAccountStore(
 		identityPort: any LocalIdentityPort,
+		cloudStore: FirestoreUserAccountStore,
 		authAdapter: FirebaseAuthAdapter
 	) -> SessionAwareUserProfileRepository {
 		let localStore = LocalUserProfileStore {
 			identityPort.currentIdentity().displayAlias
 		}
-		let cloudStore = FirestoreUserAccountStore(
-			authSessionProvider: authAdapter,
-			defaultUsernameProvider: { identityPort.currentIdentity().displayAlias }
-		)
 		return SessionAwareUserProfileRepository(
 			localStore: localStore,
 			cloudStore: cloudStore,

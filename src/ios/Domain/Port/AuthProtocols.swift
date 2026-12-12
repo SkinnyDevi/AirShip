@@ -5,6 +5,21 @@ public protocol AuthSessionProviding: Sendable {
 	func observeSession() -> AsyncStream<AuthSessionState>
 }
 
+public protocol AuthSessionValidating: Sendable {
+	@discardableResult
+	func validateCurrentSession() async -> AuthSessionState
+}
+
+public enum RemoteUserDocumentState: Equatable, Sendable {
+	case exists
+	case missingFromServer
+	case accessDenied
+}
+
+public protocol AccountDocumentExistenceObserving: Sendable {
+	func observeAccountDocumentExistence(uid: String) -> AsyncStream<RemoteUserDocumentState>
+}
+
 public protocol PasswordResetSending: Sendable {
 	func sendPasswordReset(email: String) async throws
 }

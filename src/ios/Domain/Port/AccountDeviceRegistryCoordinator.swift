@@ -30,6 +30,7 @@ public final class AccountDeviceRegistryCoordinator: OwnAccountDeviceProviding,
 {
 	private let identityPort: any LocalIdentityPort
 	private let authSessionProvider: any AuthSessionProviding
+	private let authSessionValidator: (any AuthSessionValidating)?
 	private let accountReader: (any UserAccountReading)?
 	private let deviceRegistry: any DeviceRegistrySyncing
 	private let platform: String
@@ -41,12 +42,14 @@ public final class AccountDeviceRegistryCoordinator: OwnAccountDeviceProviding,
 	public init(
 		identityPort: any LocalIdentityPort,
 		authSessionProvider: any AuthSessionProviding,
+		authSessionValidator: (any AuthSessionValidating)? = nil,
 		accountReader: (any UserAccountReading)? = nil,
 		deviceRegistry: any DeviceRegistrySyncing,
 		platform: String = "ios"
 	) {
 		self.identityPort = identityPort
 		self.authSessionProvider = authSessionProvider
+		self.authSessionValidator = authSessionValidator
 		self.accountReader = accountReader
 		self.deviceRegistry = deviceRegistry
 		self.platform = platform
@@ -104,6 +107,16 @@ public final class AccountDeviceRegistryCoordinator: OwnAccountDeviceProviding,
 	}
 
 	private func syncCurrentDevice(for account: AuthenticatedAccount) async {
+		if let authSessionValidator {
+			let validatedSession = await authSessionValidator.validateCurrentSession()
+			guard case .signedIn(let activeAccount) = validatedSession,
+				activeAccount.uid == account.uid
+			else {
+				updateOwnDeviceIds([])
+				return
+			}
+		}
+
 		let record = await buildCurrentDeviceRecord(for: account)
 		do {
 			try await deviceRegistry.registerOrUpdateCurrentDevice(record)
@@ -115,7 +128,6 @@ public final class AccountDeviceRegistryCoordinator: OwnAccountDeviceProviding,
 			}
 			updateOwnDeviceIds(Set(devices.map(\.userNameId)))
 		} catch {
-			// Keep existing in-memory ownDeviceIds if offline/transient failure occurs.
 		}
 	}
 

@@ -42,6 +42,41 @@ private func mapFirebaseUserToSession(_ user: User?) -> AuthSessionState {
 	return .signedIn(mapFirebaseUserToAccount(user))
 }
 
+private func isTerminalSessionInvalidationError(_ error: Error) -> Bool {
+	let nsError = error as NSError
+	guard nsError.domain == AuthErrorDomain,
+		let code = AuthErrorCode(rawValue: nsError.code)
+	else {
+		return false
+	}
+
+	switch code {
+	case .userNotFound, .userDisabled, .userTokenExpired, .invalidUserToken, .nullUser:
+		return true
+	default:
+		return false
+	}
+}
+
+private actor SessionValidationGate {
+	private var inFlightTask: Task<AuthSessionState, Never>?
+
+	func run(_ operation: @escaping @Sendable () async -> AuthSessionState) async -> AuthSessionState
+	{
+		if let existingTask = inFlightTask {
+			return await existingTask.value
+		}
+
+		let task = Task {
+			await operation()
+		}
+		inFlightTask = task
+		let result = await task.value
+		inFlightTask = nil
+		return result
+	}
+}
+
 private final class AccountCreationGate: @unchecked Sendable {
 	private let lock = NSLock()
 	private var isCreatingAccount = false
@@ -60,11 +95,13 @@ private final class AccountCreationGate: @unchecked Sendable {
 }
 
 public final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating,
+	AuthSessionValidating,
 	@unchecked Sendable
 {
 	private let auth: Auth
 	private let sessionProvider: InMemoryAuthSessionProvider
 	private let accountCreationGate = AccountCreationGate()
+	private let validationGate = SessionValidationGate()
 	private var authStateHandle: AuthStateDidChangeListenerHandle?
 
 	public convenience init() {
@@ -97,6 +134,49 @@ public final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating
 
 	public func observeSession() -> AsyncStream<AuthSessionState> {
 		sessionProvider.observeSession()
+	}
+
+	@discardableResult
+	public func validateCurrentSession() async -> AuthSessionState {
+		guard !accountCreationGate.shouldIgnoreAuthStateEvents() else {
+			return sessionProvider.currentSession()
+		}
+		return await validationGate.run { [self] in
+			await performSessionValidation()
+		}
+	}
+
+	private func performSessionValidation() async -> AuthSessionState {
+		guard !accountCreationGate.shouldIgnoreAuthStateEvents() else {
+			return sessionProvider.currentSession()
+		}
+		guard let user = auth.currentUser else {
+			updateSessionIfChanged(.signedOut)
+			return .signedOut
+		}
+
+		do {
+			try await user.reload()
+			guard !accountCreationGate.shouldIgnoreAuthStateEvents() else {
+				return sessionProvider.currentSession()
+			}
+			let refreshedSession = mapFirebaseUserToSession(auth.currentUser)
+			updateSessionIfChanged(refreshedSession)
+			return refreshedSession
+		} catch {
+			if isTerminalSessionInvalidationError(error) || auth.currentUser == nil {
+				try? auth.signOut()
+				updateSessionIfChanged(.signedOut)
+				return .signedOut
+			}
+			return sessionProvider.currentSession()
+		}
+	}
+
+	private func updateSessionIfChanged(_ nextSession: AuthSessionState) {
+		if sessionProvider.currentSession() != nextSession {
+			sessionProvider.updateSession(nextSession)
+		}
 	}
 
 	public func signIn(email: String, password: String) async throws -> AuthenticatedAccount {

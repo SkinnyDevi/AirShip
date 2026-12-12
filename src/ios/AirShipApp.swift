@@ -57,6 +57,9 @@ public struct AirShipApp: App {
 					await receiveViewModel.startObservingAuthSession()
 				}
 				.task {
+					await container.accountSessionCoordinator.startObservingAuthSession()
+				}
+				.task {
 					await container.deviceRegistryCoordinator.startObservingAuthSession()
 				}
 				.task {

@@ -42,6 +42,12 @@ public struct UserSettingsView: View {
 				isDeleteReauthPresented = false
 			}
 		}
+		.onChange(of: viewModel.isAuthenticated) { _, isAuthenticated in
+			if !isAuthenticated {
+				isResetPasswordPresented = false
+				isDeleteReauthPresented = false
+			}
+		}
 	}
 
 	private var settingsScrollContent: some View {
