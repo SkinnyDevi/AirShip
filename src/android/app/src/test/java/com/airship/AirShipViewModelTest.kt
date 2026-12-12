@@ -51,6 +51,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -206,6 +207,19 @@ class AirShipViewModelTest {
         assertEquals("Send 3 Items", formatSendActionTitle(3))
         assertEquals("Ready to send 1 item", formatReadyToSendSummary(1))
         assertEquals("Ready to send 4 items", formatReadyToSendSummary(4))
+    }
+
+    @Test
+    fun testSendAgainResetsTransferStateWhileKeepingStagedItems() = runTest {
+        val sendViewModel = SendViewModel(mockBridge)
+        sendViewModel.addTextSnippet("Hello AirShip")
+        sendViewModel.dispatchPackage("USER_TARGET")
+        assertEquals(SendTransferStatus.Completed, sendViewModel.uiState.value.transferStatus)
+
+        sendViewModel.sendAgain()
+        assertEquals(SendTransferStatus.Staged, sendViewModel.uiState.value.transferStatus)
+        assertEquals(1, sendViewModel.uiState.value.stagedItems.size)
+        assertNull(sendViewModel.uiState.value.transferProgress)
     }
 
     // -------------------------------------------------------------------------

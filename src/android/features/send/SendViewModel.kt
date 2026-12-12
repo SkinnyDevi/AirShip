@@ -223,6 +223,18 @@ class SendViewModel(
         }
     }
 
+    fun sendAgain() {
+        isCancellingActiveTransfer = false
+        _uiState.update { currentState ->
+            val nextStatus =
+                if (currentState.stagedItems.isEmpty()) SendTransferStatus.Empty else SendTransferStatus.Staged
+            currentState.copy(
+                transferStatus = nextStatus,
+                transferProgress = null
+            )
+        }
+    }
+
     fun dismissTransferError() {
         _uiState.update { currentState ->
             val nextStatus =

@@ -198,6 +198,7 @@ fun SendScreen(
                     viewModel.finishCompletedTransfer()
                     isPeerSelectorVisible = false
                 },
+                onSendAgain = viewModel::sendAgain,
                 onBack = {
                     if (uiState.transferStatus == SendTransferStatus.Sending) {
                         viewModel.cancelActiveTransfer()

@@ -471,7 +471,10 @@ private fun SendingProgressView(
 }
 
 @Composable
-private fun CompletedTransferView(onCompleteDone: () -> Unit) {
+private fun CompletedTransferView(
+    onCompleteDone: () -> Unit,
+    onSendAgain: () -> Unit
+) {
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -500,6 +503,22 @@ private fun CompletedTransferView(onCompleteDone: () -> Unit) {
         ) {
             Text(
                 text = localizedString("Done"),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(vertical = 6.dp)
+            )
+        }
+        FilledTonalButton(
+            onClick = onSendAgain,
+            modifier = Modifier.fillMaxWidth(),
+            shape = CircleShape,
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = AirShipColors.SecondaryCardBackground,
+                contentColor = AirShipColors.AccentCyan
+            )
+        ) {
+            Text(
+                text = localizedString("Send Again"),
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(vertical = 6.dp)
@@ -570,6 +589,7 @@ internal fun SelectRecipientScreen(
     onCancelTransfer: () -> Unit,
     onDismissError: () -> Unit,
     onCompleteDone: () -> Unit,
+    onSendAgain: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -615,7 +635,13 @@ internal fun SelectRecipientScreen(
                         transferProgress = transferProgress,
                         onCancelTransfer = onCancelTransfer
                     )
-                    SendTransferStatus.Completed -> CompletedTransferView(onCompleteDone = onCompleteDone)
+                    SendTransferStatus.Completed -> CompletedTransferView(
+                        onCompleteDone = onCompleteDone,
+                        onSendAgain = {
+                            displayMode = PeerSelectorDisplayMode.Radar
+                            onSendAgain()
+                        }
+                    )
                     else -> AnimatedContent(
                         targetState = displayMode,
                         transitionSpec = {
