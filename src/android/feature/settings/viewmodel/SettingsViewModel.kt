@@ -133,28 +133,30 @@ class SettingsViewModel(
     private fun observeAuthSession() {
         val service = authService ?: return
         viewModelScope.launch {
-            service.sessionFlow.collect { session ->
-                coreBridge.setAuthenticatedSession(session.isAuthenticated)
-                _uiState.update { it.copy(authSession = session) }
-                when (session) {
-                    is AuthSessionState.SignedIn -> {
-                        val sessionCheck = service.verifyActiveSession()
-                        if (sessionCheck is AuthResult.Failure) {
-                            handleRemoteAccountDeleted()
-                            return@collect
-                        }
-                        syncCloudProfileForSignedInAccount(session.account)
-                        startObservingRemoteAccountDeletion(session.account.uid)
-                        deviceRegistryCoordinator?.syncCurrentDeviceForAccount(session.account.uid)
-                    }
-                    AuthSessionState.SignedOut -> {
-                        accountDeletionObserverJob?.cancel()
-                        accountDeletionObserverJob = null
-                        deviceRegistryCoordinator?.clearLocalDeviceCache()
-                    }
-                }
-            }
+            service.sessionFlow.collect { session -> handleAuthSessionUpdate(service, session) }
         }
+    }
+
+    private suspend fun handleAuthSessionUpdate(service: AuthService, session: AuthSessionState) {
+        coreBridge.setAuthenticatedSession(session.isAuthenticated)
+        _uiState.update { it.copy(authSession = session) }
+        if (session !is AuthSessionState.SignedIn) {
+            handleSignedOutSession()
+            return
+        }
+        if (service.verifyActiveSession() is AuthResult.Failure) {
+            handleRemoteAccountDeleted()
+            return
+        }
+        syncCloudProfileForSignedInAccount(session.account)
+        startObservingRemoteAccountDeletion(session.account.uid)
+        deviceRegistryCoordinator?.syncCurrentDeviceForAccount(session.account.uid)
+    }
+
+    private fun handleSignedOutSession() {
+        accountDeletionObserverJob?.cancel()
+        accountDeletionObserverJob = null
+        deviceRegistryCoordinator?.clearLocalDeviceCache()
     }
 
     fun verifyCloudSessionOnForeground() {
@@ -242,24 +244,22 @@ class SettingsViewModel(
     fun updateEmail(rawEmail: String) {
         when (val validation = validateAccountEmail(rawEmail)) {
             is ValidationOutcome.Invalid -> emitFeedback(validation.uiText, AirShipSnackbarTone.Error)
-            is ValidationOutcome.Valid -> {
-                val previousEmail = _uiState.value.profile.email
-                val updated = _uiState.value.profile.copy(email = validation.normalizedValue)
-                userAccountStore.saveProfile(updated)
-                val undo = if (previousEmail != validation.normalizedValue) {
-                    SettingsUndoAction.RestoreEmail(previousEmail)
-                } else {
-                    null
-                }
-                _uiState.update {
-                    it.copy(
-                        profile = updated,
-                        feedbackMessage = UiText.Resource(R.string.airship_email_saved),
-                        feedbackTone = AirShipSnackbarTone.Success,
-                        undoAction = undo
-                    )
-                }
-            }
+            is ValidationOutcome.Valid -> persistUpdatedEmail(validation.normalizedValue)
+        }
+    }
+
+    private fun persistUpdatedEmail(normalizedEmail: String) {
+        val previousEmail = _uiState.value.profile.email
+        val updated = _uiState.value.profile.copy(email = normalizedEmail)
+        userAccountStore.saveProfile(updated)
+        val undo = SettingsUndoAction.RestoreEmail(previousEmail).takeIf { previousEmail != normalizedEmail }
+        _uiState.update {
+            it.copy(
+                profile = updated,
+                feedbackMessage = UiText.Resource(R.string.airship_email_saved),
+                feedbackTone = AirShipSnackbarTone.Success,
+                undoAction = undo
+            )
         }
     }
 
@@ -312,14 +312,7 @@ class SettingsViewModel(
             _uiState.update { it.copy(isRestartingNetwork = true) }
             val result = coreBridge.recoverNetworkInterface()
             val updatedState = coreBridge.getNetworkState()
-            val message = when (result) {
-                is BridgeResult.Success -> UiText.Resource(R.string.airship_local_network_discovery_restarted)
-                is BridgeResult.Failure -> result.uiText
-            }
-            val tone = when (result) {
-                is BridgeResult.Success -> AirShipSnackbarTone.Success
-                is BridgeResult.Failure -> AirShipSnackbarTone.Error
-            }
+            val (message, tone) = networkRestartFeedback(result)
             _uiState.update {
                 it.copy(
                     isRestartingNetwork = false,
@@ -331,6 +324,14 @@ class SettingsViewModel(
             }
         }
     }
+
+    private fun networkRestartFeedback(result: BridgeResult<Unit>): Pair<UiText, AirShipSnackbarTone> =
+        when (result) {
+            is BridgeResult.Success ->
+                UiText.Resource(R.string.airship_local_network_discovery_restarted) to AirShipSnackbarTone.Success
+            is BridgeResult.Failure ->
+                result.uiText to AirShipSnackbarTone.Error
+        }
 
     fun resetCertificate() {
         viewModelScope.launch {
@@ -386,28 +387,32 @@ class SettingsViewModel(
 
     fun sendPasswordResetEmail() {
         val service = authService ?: return
-        val accountEmail = service.currentSession.currentAccount?.email
-            ?.takeIf { it.isNotBlank() }
-            ?: _uiState.value.profile.email
+        val accountEmail = resolveResetAccountEmail(service)
         val validatedEmail = AuthValidation.validateAuthEmail(accountEmail)
         if (validatedEmail is AuthResult.Failure) {
             emitFeedback(validatedEmail.error.uiText, AirShipSnackbarTone.Error)
             return
         }
         val normalizedEmail = (validatedEmail as AuthResult.Success).value
-        viewModelScope.launch {
-            val domainCheck = emailDomainValidator.ensureDomainCanReceiveEmail(normalizedEmail)
-            if (domainCheck is AuthResult.Failure) {
-                emitFeedback(domainCheck.error.uiText, AirShipSnackbarTone.Error)
-                return@launch
-            }
-            when (val result = service.sendPasswordReset(normalizedEmail)) {
-                is AuthResult.Success -> emitFeedback(
-                    UiText.Resource(R.string.airship_password_reset_email_sent_to_str_2, normalizedEmail),
-                    AirShipSnackbarTone.Success
-                )
-                is AuthResult.Failure -> emitFeedback(result.error.uiText, AirShipSnackbarTone.Error)
-            }
+        viewModelScope.launch { dispatchPasswordReset(service, normalizedEmail) }
+    }
+
+    private fun resolveResetAccountEmail(service: AuthService): String =
+        service.currentSession.currentAccount?.email?.takeIf { it.isNotBlank() }
+            ?: _uiState.value.profile.email
+
+    private suspend fun dispatchPasswordReset(service: AuthService, normalizedEmail: String) {
+        val domainCheck = emailDomainValidator.ensureDomainCanReceiveEmail(normalizedEmail)
+        if (domainCheck is AuthResult.Failure) {
+            emitFeedback(domainCheck.error.uiText, AirShipSnackbarTone.Error)
+            return
+        }
+        when (val result = service.sendPasswordReset(normalizedEmail)) {
+            is AuthResult.Success -> emitFeedback(
+                UiText.Resource(R.string.airship_password_reset_email_sent_to_str_2, normalizedEmail),
+                AirShipSnackbarTone.Success
+            )
+            is AuthResult.Failure -> emitFeedback(result.error.uiText, AirShipSnackbarTone.Error)
         }
     }
 
@@ -417,40 +422,39 @@ class SettingsViewModel(
         viewModelScope.launch {
             isDeletingAccountLocally = true
             val result = try {
-                service.deleteAccount(currentPassword) {
-                    val contactsResult = trustedContactsCoordinator?.deleteAllContactsForAccount(activeUid)
-                    if (contactsResult is TrustedContactsResult.Failure) {
-                        error(contactsResult.message)
-                    }
-                    val devicesResult = deviceRegistryCoordinator?.deleteAllDevicesForAccount(activeUid)
-                    if (devicesResult is DeviceRegistryResult.Failure) {
-                        error(devicesResult.message)
-                    }
-                    val accountDocResult = cloudUserAccountStore?.deleteAccountDocument(activeUid)
-                    if (accountDocResult is CloudUserAccountResult.Failure) {
-                        error(accountDocResult.message)
-                    }
-                }
+                service.deleteAccount(currentPassword) { purgeCloudAccountRecords(activeUid) }
             } finally {
                 isDeletingAccountLocally = false
             }
-            when (result) {
-                is AuthResult.Success -> {
-                    coreBridge.setAuthenticatedSession(false)
-                    deviceRegistryCoordinator?.clearLocalDeviceCache()
-                    trustedContactsCoordinator?.revokeLocalSavedPeers()
-                    _uiState.update {
-                        it.copy(
-                            authSession = AuthSessionState.SignedOut,
-                            feedbackMessage = UiText.Resource(R.string.airship_account_deleted),
-                            feedbackTone = AirShipSnackbarTone.Success
-                        )
-                    }
-                    onLocalIdentityChanged()
-                }
-                is AuthResult.Failure -> emitFeedback(result.error.uiText, AirShipSnackbarTone.Error)
-            }
+            handleCloudAccountDeletionResult(result)
         }
+    }
+
+    private suspend fun purgeCloudAccountRecords(activeUid: String) {
+        val contactsResult = trustedContactsCoordinator?.deleteAllContactsForAccount(activeUid)
+        if (contactsResult is TrustedContactsResult.Failure) error(contactsResult.message)
+        val devicesResult = deviceRegistryCoordinator?.deleteAllDevicesForAccount(activeUid)
+        if (devicesResult is DeviceRegistryResult.Failure) error(devicesResult.message)
+        val accountDocResult = cloudUserAccountStore?.deleteAccountDocument(activeUid)
+        if (accountDocResult is CloudUserAccountResult.Failure) error(accountDocResult.message)
+    }
+
+    private suspend fun handleCloudAccountDeletionResult(result: AuthResult<Unit>) {
+        if (result is AuthResult.Failure) {
+            emitFeedback(result.error.uiText, AirShipSnackbarTone.Error)
+            return
+        }
+        coreBridge.setAuthenticatedSession(false)
+        deviceRegistryCoordinator?.clearLocalDeviceCache()
+        trustedContactsCoordinator?.revokeLocalSavedPeers()
+        _uiState.update {
+            it.copy(
+                authSession = AuthSessionState.SignedOut,
+                feedbackMessage = UiText.Resource(R.string.airship_account_deleted),
+                feedbackTone = AirShipSnackbarTone.Success
+            )
+        }
+        onLocalIdentityChanged()
     }
 
     fun consumeFeedback() {
@@ -465,20 +469,22 @@ class SettingsViewModel(
                 persistUpdatedUsername(targetAction.previousUsername, allowUndo = false)
             is SettingsUndoAction.RestoreDeviceName ->
                 persistUpdatedDeviceName(targetAction.previousDeviceName, allowUndo = false)
-            is SettingsUndoAction.RestoreEmail -> {
-                val reverted = _uiState.value.profile.copy(email = targetAction.previousEmail)
-                userAccountStore.saveProfile(reverted)
-                _uiState.update {
-                    it.copy(
-                        profile = reverted,
-                        feedbackMessage = UiText.Resource(R.string.airship_change_undone),
-                        feedbackTone = AirShipSnackbarTone.Info,
-                        undoAction = null
-                    )
-                }
-            }
+            is SettingsUndoAction.RestoreEmail -> restorePreviousEmail(targetAction.previousEmail)
             is SettingsUndoAction.RestoreAvatarEmoji ->
                 persistUpdatedAvatarEmoji(targetAction.previousEmoji, allowUndo = false)
+        }
+    }
+
+    private fun restorePreviousEmail(previousEmail: String) {
+        val reverted = _uiState.value.profile.copy(email = previousEmail)
+        userAccountStore.saveProfile(reverted)
+        _uiState.update {
+            it.copy(
+                profile = reverted,
+                feedbackMessage = UiText.Resource(R.string.airship_change_undone),
+                feedbackTone = AirShipSnackbarTone.Info,
+                undoAction = null
+            )
         }
     }
 

@@ -153,6 +153,29 @@ private fun AirShipRootContent(
     }
 }
 
+@Composable
+private fun AirShipAppShell(
+    container: AppContainer,
+    onApplyBarStyle: (SystemBarStyle) -> Unit
+) {
+    val settingsUiState by container.settingsViewModel.uiState.collectAsState()
+    val resolvedScheme = resolveAppearanceScheme(
+        mode = settingsUiState.appearanceMode,
+        isSystemInDarkTheme = isSystemInDarkTheme()
+    )
+    SideEffect {
+        val barStyle = if (resolvedScheme == ResolvedAppearanceScheme.Light) {
+            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.dark(Color.TRANSPARENT)
+        }
+        onApplyBarStyle(barStyle)
+    }
+    AirShipTheme(appearanceMode = settingsUiState.appearanceMode) {
+        AirShipRootContent(container = container)
+    }
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -160,30 +183,20 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
-
         val appContainer = (application as AirShipApplication).appContainer
         val sessionViewModel = ViewModelProvider(
             this,
             AirShipViewModelFactory(appContainer)
         )[AirShipSessionViewModel::class.java]
+        val container = sessionViewModel.container
 
         setContent {
-            val settingsUiState by sessionViewModel.container.settingsViewModel.uiState.collectAsState()
-            val resolvedScheme = resolveAppearanceScheme(
-                mode = settingsUiState.appearanceMode,
-                isSystemInDarkTheme = isSystemInDarkTheme()
-            )
-            SideEffect {
-                val barStyle = if (resolvedScheme == ResolvedAppearanceScheme.Light) {
-                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
-                } else {
-                    SystemBarStyle.dark(Color.TRANSPARENT)
+            AirShipAppShell(
+                container = container,
+                onApplyBarStyle = { barStyle ->
+                    enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
                 }
-                enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
-            }
-            AirShipTheme(appearanceMode = settingsUiState.appearanceMode) {
-                AirShipRootContent(container = sessionViewModel.container)
-            }
+            )
         }
     }
 }

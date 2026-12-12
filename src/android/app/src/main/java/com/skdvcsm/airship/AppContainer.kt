@@ -81,14 +81,7 @@ class AppContainer(appContext: Context) {
     val signOutUseCase = SignOutUseCase(
         peerDirectoryPort = peerDirectoryPort,
         authService = cloudServices.authService,
-        onUnregisterCurrentDevice = {
-            val uid = cloudServices.authService.currentSession.currentAccount?.uid
-            if (uid != null) {
-                deviceRegistryCoordinator.unregisterCurrentDevice(uid)
-            } else {
-                deviceRegistryCoordinator.clearLocalDeviceCache()
-            }
-        },
+        onUnregisterCurrentDevice = ::unregisterCurrentDeviceForActiveSession,
         onRevokeLocalSavedPeers = { trustedContactsCoordinator.revokeLocalSavedPeers() }
     )
 
@@ -150,6 +143,16 @@ class AppContainer(appContext: Context) {
             emailDomainValidator = emailDomainValidator,
             onAuthenticated = { _ -> onAuthenticated() }
         )
+
+    private suspend fun unregisterCurrentDeviceForActiveSession() {
+        val activeSession = cloudServices.authService.currentSession
+        val uid = activeSession.currentAccount?.uid
+        if (uid != null) {
+            deviceRegistryCoordinator.unregisterCurrentDevice(uid)
+        } else {
+            deviceRegistryCoordinator.clearLocalDeviceCache()
+        }
+    }
 
     private fun bootstrapPersistedIdentity() {
         applicationScope.launch {

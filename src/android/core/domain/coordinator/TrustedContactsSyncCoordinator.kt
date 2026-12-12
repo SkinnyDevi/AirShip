@@ -109,33 +109,45 @@ class TrustedContactsSyncCoordinator(
     private suspend fun reconcileRemoteContacts(remoteContacts: List<TrustedContactRecord>) {
         val localDeviceId = coreBridge.getLocalUserNameId()
         val localPeers = (coreBridge.listPeers() as? BridgeResult.Success)?.value.orEmpty()
-        val localById = localPeers.associateBy { it.identifier }
         val remoteById = remoteContacts
             .map { it.normalized() }
             .filterNot { it.peerIdentifier.equals(localDeviceId, ignoreCase = true) }
             .associateBy { it.peerIdentifier }
-        var didChange = false
 
+        val addedOrUpdated = upsertMissingRemoteContacts(remoteById, localPeers.associateBy { it.identifier })
+        val removed = removeStaleLocalPeers(localPeers, remoteById.keys)
+        if (addedOrUpdated || removed) onContactsReconciled()
+    }
+
+    private suspend fun upsertMissingRemoteContacts(
+        remoteById: Map<String, TrustedContactRecord>,
+        localById: Map<String, PeerBridgeModel>
+    ): Boolean {
+        var didChange = false
         remoteById.values.forEach { remote ->
             val existing = localById[remote.peerIdentifier]
-            if (existing == null || !existing.isSaved || !peerMatchesRemoteContact(existing, remote)) {
-                coreBridge.addPeer(
-                    identifier = remote.peerIdentifier,
-                    alias = remote.displayAlias,
-                    fingerprintHex = remote.fingerprintHex.ifBlank { PLACEHOLDER_FINGERPRINT_HEX },
-                    isTrusted = remote.isTrusted,
-                    avatarEmoji = remote.avatarEmoji,
-                    deviceName = remote.deviceName
-                )
-                didChange = true
+            if (existing != null && existing.isSaved && peerMatchesRemoteContact(existing, remote)) {
+                return@forEach
             }
-        }
-
-        localPeers.filter { (it.isSaved || it.isTrusted) && !remoteById.containsKey(it.identifier) }.forEach { stale ->
-            coreBridge.removePeer(stale.identifier)
+            coreBridge.addPeer(
+                identifier = remote.peerIdentifier,
+                alias = remote.displayAlias,
+                fingerprintHex = remote.fingerprintHex.ifBlank { PLACEHOLDER_FINGERPRINT_HEX },
+                isTrusted = remote.isTrusted,
+                avatarEmoji = remote.avatarEmoji,
+                deviceName = remote.deviceName
+            )
             didChange = true
         }
+        return didChange
+    }
 
-        if (didChange) onContactsReconciled()
+    private suspend fun removeStaleLocalPeers(
+        localPeers: List<PeerBridgeModel>,
+        activeRemoteIds: Set<String>
+    ): Boolean {
+        val stalePeers = localPeers.filter { (it.isSaved || it.isTrusted) && it.identifier !in activeRemoteIds }
+        stalePeers.forEach { stale -> coreBridge.removePeer(stale.identifier) }
+        return stalePeers.isNotEmpty()
     }
 }
