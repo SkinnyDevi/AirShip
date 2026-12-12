@@ -47,9 +47,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -78,13 +76,18 @@ import com.airship.corebridge.TransferProgressPhase
 import com.airship.corebridge.TransferProgressUpdate
 import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AirShipDimens
+import com.airship.designsystem.AirShipLocalization
+import com.airship.designsystem.AirShipSnackbarHost
+import com.airship.designsystem.AirShipSnackbarTone
 import com.airship.designsystem.AppNavigationTab
 import com.airship.designsystem.FloatingBottomBar
 import com.airship.designsystem.PeerRadarView
 import com.airship.designsystem.SegmentedToggle
 import com.airship.designsystem.airShipGlassSurface
+import com.airship.designsystem.localizedErrorMessage
 import com.airship.designsystem.localizedFormat
 import com.airship.designsystem.localizedString
+import com.airship.designsystem.showAirShipSnackbar
 import kotlinx.coroutines.launch
 
 // -----------------------------------------------------------------------------
@@ -138,7 +141,7 @@ private fun RefreshPeersPillButton(
         } else {
             Icon(
                 imageVector = Icons.Rounded.Refresh,
-                contentDescription = "Refresh",
+                contentDescription = localizedString("Refresh"),
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -171,7 +174,7 @@ private fun CopyTextPillButton(
     ) {
         Icon(
             imageVector = if (isCopied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-            contentDescription = if (isCopied) "Copied" else "Copy",
+            contentDescription = if (isCopied) localizedString("Copied") else localizedString("Copy"),
             modifier = Modifier.size(15.dp)
         )
         Spacer(modifier = Modifier.size(5.dp))
@@ -263,7 +266,7 @@ private fun ReceivedTextPreviewSheet(
                 )
                 Spacer(modifier = Modifier.size(8.dp))
                 Text(
-                    text = if (isCopied) "Copied to Clipboard" else "Copy Text",
+                    text = if (isCopied) localizedString("Copied to Clipboard") else localizedString("Copy Text"),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -288,7 +291,7 @@ private fun LocalDeviceIdentityPill(deviceName: String) {
         ) {
             Icon(
                 imageVector = Icons.Rounded.Smartphone,
-                contentDescription = "Your device",
+                contentDescription = localizedString("Your device"),
                 tint = AirShipColors.AccentCyan,
                 modifier = Modifier.size(16.dp)
             )
@@ -397,7 +400,7 @@ private fun ReceivedPackageRow(
                 val iconVector = if (item.isDownloaded) Icons.Rounded.CheckCircle else Icons.Rounded.DownloadForOffline
                 val iconTint = if (item.isDownloaded) AirShipColors.StatusGreen else AirShipColors.AccentCyan
                 val iconSize = if (item.isDownloaded) ReceiveScreenMetrics.DownloadedIconSize else ReceiveScreenMetrics.DownloadIconSize
-                Icon(imageVector = iconVector, contentDescription = "Download", tint = iconTint, modifier = Modifier.size(iconSize))
+                Icon(imageVector = iconVector, contentDescription = localizedString("Download"), tint = iconTint, modifier = Modifier.size(iconSize))
             }
         }
     }
@@ -554,7 +557,7 @@ private fun SavedItemRow(
         } else {
             Icon(
                 imageVector = Icons.Rounded.CheckCircle,
-                contentDescription = "Saved",
+                contentDescription = localizedString("Saved"),
                 tint = AirShipColors.StatusGreen,
                 modifier = Modifier.size(ReceiveScreenMetrics.DownloadedIconSize)
             )
@@ -579,7 +582,7 @@ private fun CompletedState(
     ) {
         Icon(
             imageVector = Icons.Rounded.CheckCircle,
-            contentDescription = "Done",
+            contentDescription = localizedString("Done"),
             tint = AirShipColors.StatusGreen,
             modifier = Modifier.size(ReceiveScreenMetrics.CompletedIconSize)
         )
@@ -662,7 +665,7 @@ private fun SenderCancellationDialog(
         },
         text = {
             Text(
-                text = message,
+                text = localizedErrorMessage(message),
                 color = AirShipColors.TextSecondary
             )
         },
@@ -694,7 +697,11 @@ fun ReceiveScreen(
             copyTextToAndroidClipboard(context, item.name, text)
             copiedItemId = item.identifier
             coroutineScope.launch {
-                snackbarHostState.showSnackbar("Copied to clipboard", duration = SnackbarDuration.Short)
+                snackbarHostState.showAirShipSnackbar(
+                    message = AirShipLocalization.string("Copied to clipboard"),
+                    tone = AirShipSnackbarTone.Success,
+                    duration = SnackbarDuration.Short
+                )
             }
         }
     }
@@ -706,9 +713,10 @@ fun ReceiveScreen(
 
     LaunchedEffect(uiState.errorMessage) {
         val error = uiState.errorMessage ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(
+        snackbarHostState.showAirShipSnackbar(
             message = error,
-            actionLabel = "OK",
+            tone = AirShipSnackbarTone.Error,
+            actionLabel = AirShipLocalization.string("OK"),
             duration = SnackbarDuration.Short
         )
     }
@@ -780,17 +788,9 @@ fun ReceiveScreen(
             }
             FloatingBottomBar(currentTab = activeTab, onTabSelected = onTabSelected)
         }
-        SnackbarHost(
+        AirShipSnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp, start = 16.dp, end = 16.dp)
-        ) { snackbarData ->
-            Snackbar(
-                snackbarData = snackbarData,
-                containerColor = AirShipColors.SecondaryCardBackground,
-                contentColor = AirShipColors.TextPrimary,
-                actionColor = AirShipColors.AccentCyan,
-                shape = RoundedCornerShape(14.dp)
-            )
-        }
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
     }
 }

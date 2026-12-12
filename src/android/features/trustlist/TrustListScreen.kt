@@ -51,9 +51,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
@@ -95,11 +93,14 @@ import com.airship.corebridge.formattedPeerSubtitle
 import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AirShipDimens
 import com.airship.designsystem.AirShipLocalization
+import com.airship.designsystem.AirShipSnackbarHost
+import com.airship.designsystem.AirShipSnackbarTone
 import com.airship.designsystem.AppNavigationTab
 import com.airship.designsystem.FloatingBottomBar
 import com.airship.designsystem.PeerEmojiAvatar
 import com.airship.designsystem.airShipGlassSurface
 import com.airship.designsystem.localizedString
+import com.airship.designsystem.showAirShipSnackbar
 import kotlinx.coroutines.launch
 
 private object TrustListMetrics {
@@ -160,7 +161,7 @@ private fun SearchAndAddBar(
             singleLine = true,
             placeholder = { Text(localizedString("Search by USER_NAME_ID"), color = AirShipColors.TextSecondary) },
             leadingIcon = {
-                Icon(Icons.Rounded.Search, contentDescription = "Search", tint = AirShipColors.TextSecondary)
+                Icon(Icons.Rounded.Search, contentDescription = localizedString("Search"), tint = AirShipColors.TextSecondary)
             },
             modifier = Modifier.weight(1f).airShipGlassSurface(shape = CircleShape, shadowElevation = 8.dp),
             colors = TextFieldDefaults.colors(
@@ -181,7 +182,7 @@ private fun SearchAndAddBar(
         ) {
             Icon(
                 imageVector = if (isExpanded) Icons.Rounded.Close else Icons.Rounded.Add,
-                contentDescription = "Add User",
+                contentDescription = localizedString("Add User"),
                 tint = AirShipColors.OnAccentForeground,
                 modifier = Modifier.size(TrustListMetrics.AddButtonIconSize)
             )
@@ -289,7 +290,7 @@ private fun NearbyPeerBadge(isCompact: Boolean = false) {
         ) {
             Icon(
                 imageVector = Icons.Rounded.Wifi,
-                contentDescription = "Nearby user",
+                contentDescription = localizedString("Nearby user"),
                 tint = AirShipColors.AccentCyan,
                 modifier = Modifier.size(13.dp)
             )
@@ -367,7 +368,7 @@ private fun HeartBurstToggleButton(
         ) {
             Icon(
                 imageVector = if (isTrusted) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                contentDescription = "Trust Toggle",
+                contentDescription = localizedString("Trust Toggle"),
                 tint = if (isTrusted) AirShipColors.AccentHeart else AirShipColors.TextSecondary,
                 modifier = Modifier
                     .size(TrustListMetrics.TrustIconSize)
@@ -478,7 +479,7 @@ private fun PeerList(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = emptySocialMessage(selectedFilter),
+                            text = localizedString(emptySocialMessage(selectedFilter)),
                             color = AirShipColors.TextSecondary,
                             fontSize = 14.sp
                         )
@@ -532,7 +533,7 @@ private fun LocalSocialIdCard(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Badge,
-                    contentDescription = "Your Social ID",
+                    contentDescription = localizedString("Your Social ID"),
                     tint = AirShipColors.AccentCyan,
                     modifier = Modifier.size(20.dp)
                 )
@@ -568,7 +569,7 @@ private fun LocalSocialIdCard(
             ) {
                 Icon(
                     imageVector = if (isCopied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-                    contentDescription = if (isCopied) "Copied" else "Copy Social ID",
+                    contentDescription = if (isCopied) localizedString("Copied") else localizedString("Copy Social ID"),
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(modifier = Modifier.size(5.dp))
@@ -666,7 +667,7 @@ private fun TrustListAuthGateCard(
         ) {
             Icon(
                 imageVector = Icons.Rounded.Lock,
-                contentDescription = "Sign in required",
+                contentDescription = localizedString("Sign in required"),
                 tint = AirShipColors.AccentCyan,
                 modifier = Modifier.size(36.dp)
             )
@@ -715,9 +716,9 @@ fun TrustListScreen(
 
     LaunchedEffect(uiState.errorMessage) {
         val error = uiState.errorMessage ?: return@LaunchedEffect
-        snackbarHostState.currentSnackbarData?.dismiss()
-        snackbarHostState.showSnackbar(
+        snackbarHostState.showAirShipSnackbar(
             message = error,
+            tone = AirShipSnackbarTone.Error,
             duration = SnackbarDuration.Long
         )
         viewModel.consumeError()
@@ -728,14 +729,24 @@ fun TrustListScreen(
         TrustListConfirmationDialog(
             action = pendingConfirmation,
             onConfirm = {
-                val feedback = confirmationFeedbackMessage(pendingConfirmation)
+                val confirmedAction = pendingConfirmation
+                val feedback = confirmationFeedbackMessage(confirmedAction)
                 viewModel.confirmPendingAction()
                 coroutineScope.launch {
-                    snackbarHostState.currentSnackbarData?.dismiss()
-                    snackbarHostState.showSnackbar(
+                    val result = snackbarHostState.showAirShipSnackbar(
                         message = feedback,
-                        duration = SnackbarDuration.Short
+                        tone = AirShipSnackbarTone.Success,
+                        actionLabel = AirShipLocalization.string("Undo"),
+                        duration = SnackbarDuration.Long
                     )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        viewModel.undoConfirmedAction(confirmedAction)
+                        snackbarHostState.showAirShipSnackbar(
+                            message = AirShipLocalization.string("Change undone"),
+                            tone = AirShipSnackbarTone.Info,
+                            duration = SnackbarDuration.Short
+                        )
+                    }
                 }
             },
             onDismiss = viewModel::cancelPendingConfirmation
@@ -756,8 +767,9 @@ fun TrustListScreen(
                         copySocialIdToClipboard(context, uiState.localSocialId)
                         isSocialIdCopied = true
                         coroutineScope.launch {
-                            snackbarHostState.showSnackbar(
-                                AirShipLocalization.string("Social ID copied to clipboard"),
+                            snackbarHostState.showAirShipSnackbar(
+                                message = AirShipLocalization.string("Social ID copied to clipboard"),
+                                tone = AirShipSnackbarTone.Success,
                                 duration = SnackbarDuration.Short
                             )
                         }
@@ -802,17 +814,9 @@ fun TrustListScreen(
             }
             FloatingBottomBar(currentTab = activeTab, onTabSelected = onTabSelected)
         }
-        SnackbarHost(
+        AirShipSnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp, start = 16.dp, end = 16.dp)
-        ) { snackbarData ->
-            Snackbar(
-                snackbarData = snackbarData,
-                containerColor = AirShipColors.SecondaryCardBackground,
-                contentColor = AirShipColors.TextPrimary,
-                actionColor = AirShipColors.AccentCyan,
-                shape = RoundedCornerShape(14.dp)
-            )
-        }
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
     }
 }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.MarkEmailRead
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
@@ -39,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -53,19 +55,32 @@ import com.airship.designsystem.localizedString
 @Composable
 private fun ForgotPasswordFeedbackBanner(
     text: String,
-    accentColor: Color
+    accentColor: Color,
+    icon: ImageVector
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = accentColor.copy(alpha = 0.14f),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Text(
-            text = text,
-            color = accentColor,
-            fontSize = 13.sp,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = text,
+                color = accentColor,
+                fontSize = 13.sp,
+                modifier = Modifier.weight(1f)
+            )
+        }
     }
 }
 
@@ -140,9 +155,17 @@ fun ForgotPasswordSheet(
             )
 
             uiState.errorMessage?.let { error ->
-                ForgotPasswordFeedbackBanner(text = error, accentColor = AirShipColors.DestructiveRed)
+                ForgotPasswordFeedbackBanner(
+                    text = error,
+                    accentColor = AirShipColors.DestructiveRed,
+                    icon = Icons.Rounded.ErrorOutline
+                )
             } ?: uiState.statusMessage?.let { status ->
-                ForgotPasswordFeedbackBanner(text = status, accentColor = AirShipColors.AccentCyan)
+                ForgotPasswordFeedbackBanner(
+                    text = status,
+                    accentColor = AirShipColors.StatusGreen,
+                    icon = Icons.Rounded.CheckCircle
+                )
             }
 
             OutlinedTextField(

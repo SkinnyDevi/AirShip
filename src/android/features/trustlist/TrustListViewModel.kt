@@ -417,6 +417,26 @@ class TrustListViewModel(
         }
     }
 
+    fun undoConfirmedAction(action: TrustListConfirmationAction) {
+        if (!isSessionAuthenticated()) return
+        when (action) {
+            is TrustListConfirmationAction.ToggleTrust -> {
+                val invertedPeer = action.peer.copy(isTrusted = !action.peer.isTrusted)
+                toggleTrust(invertedPeer)
+            }
+            is TrustListConfirmationAction.AddUser -> {
+                viewModelScope.launch {
+                    coreBridge.removePeer(action.identifier)
+                    val syncResult = trustedContactsCoordinator?.syncDeleteContact(action.identifier)
+                    if (syncResult is TrustedContactsResult.Failure) {
+                        _uiState.update { it.copy(errorMessage = syncResult.message) }
+                    }
+                    loadPeers()
+                }
+            }
+        }
+    }
+
     fun submitNewUser() {
         if (!isSessionAuthenticated()) return
         val trimmedId = _uiState.value.newUserIdInput.trim()

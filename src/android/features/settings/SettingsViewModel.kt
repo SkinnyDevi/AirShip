@@ -6,6 +6,7 @@ import com.airship.corebridge.AirShipCoreBridge
 import com.airship.corebridge.BridgeResult
 import com.airship.corebridge.NetworkInterfaceState
 import com.airship.designsystem.AirShipLocalization
+import com.airship.designsystem.AirShipSnackbarTone
 import com.airship.designsystem.AppearanceMode
 import com.airship.features.auth.AccountDeviceRegistryCoordinator
 import com.airship.features.auth.AllowAllEmailDomainValidator
@@ -56,6 +57,13 @@ fun formattedAppVersionDescription(
 // 2. Settings UI State
 // -----------------------------------------------------------------------------
 
+sealed interface SettingsUndoAction {
+    data class RestoreUsername(val previousUsername: String) : SettingsUndoAction
+    data class RestoreDeviceName(val previousDeviceName: String) : SettingsUndoAction
+    data class RestoreEmail(val previousEmail: String) : SettingsUndoAction
+    data class RestoreAvatarEmoji(val previousEmoji: String) : SettingsUndoAction
+}
+
 data class SettingsUiState(
     val destination: SettingsDestination = SettingsDestination.Root,
     val profile: UserAccountProfile = UserAccountProfile(username = ""),
@@ -69,7 +77,9 @@ data class SettingsUiState(
     val certificateFingerprint: String = "",
     val appVersionDescription: String = formattedAppVersionDescription(null, null),
     val isRestartingNetwork: Boolean = false,
-    val feedbackMessage: String? = null
+    val feedbackMessage: String? = null,
+    val feedbackTone: AirShipSnackbarTone = AirShipSnackbarTone.Info,
+    val undoAction: SettingsUndoAction? = null
 ) {
     val deviceAlias: String get() = profile.username
     val networkStatus: String get() = networkState.statusDescription
@@ -216,26 +226,37 @@ class SettingsViewModel(
 
     fun updateUsername(rawUsername: String) {
         when (val validation = validateAccountUsername(rawUsername)) {
-            is ValidationOutcome.Invalid -> emitFeedback(validation.message)
+            is ValidationOutcome.Invalid -> emitFeedback(validation.message, AirShipSnackbarTone.Error)
             is ValidationOutcome.Valid -> persistUpdatedUsername(validation.normalizedValue)
         }
     }
 
     fun updateDeviceName(rawDeviceName: String) {
         when (val validation = validateDeviceName(rawDeviceName)) {
-            is ValidationOutcome.Invalid -> emitFeedback(validation.message)
+            is ValidationOutcome.Invalid -> emitFeedback(validation.message, AirShipSnackbarTone.Error)
             is ValidationOutcome.Valid -> persistUpdatedDeviceName(validation.normalizedValue)
         }
     }
 
     fun updateEmail(rawEmail: String) {
         when (val validation = validateAccountEmail(rawEmail)) {
-            is ValidationOutcome.Invalid -> emitFeedback(validation.message)
+            is ValidationOutcome.Invalid -> emitFeedback(validation.message, AirShipSnackbarTone.Error)
             is ValidationOutcome.Valid -> {
+                val previousEmail = _uiState.value.profile.email
                 val updated = _uiState.value.profile.copy(email = validation.normalizedValue)
                 userAccountStore.saveProfile(updated)
+                val undo = if (previousEmail != validation.normalizedValue) {
+                    SettingsUndoAction.RestoreEmail(previousEmail)
+                } else {
+                    null
+                }
                 _uiState.update {
-                    it.copy(profile = updated, feedbackMessage = AirShipLocalization.string("Email saved"))
+                    it.copy(
+                        profile = updated,
+                        feedbackMessage = AirShipLocalization.string("Email saved"),
+                        feedbackTone = AirShipSnackbarTone.Success,
+                        undoAction = undo
+                    )
                 }
             }
         }
@@ -243,7 +264,7 @@ class SettingsViewModel(
 
     fun selectAvatarEmoji(rawEmoji: String) {
         when (val validation = validateAvatarEmoji(rawEmoji)) {
-            is ValidationOutcome.Invalid -> emitFeedback(validation.message)
+            is ValidationOutcome.Invalid -> emitFeedback(validation.message, AirShipSnackbarTone.Error)
             is ValidationOutcome.Valid -> persistUpdatedAvatarEmoji(validation.normalizedValue)
         }
     }
@@ -262,7 +283,8 @@ class SettingsViewModel(
                     profile = freshProfile,
                     deviceName = coreBridge.getLocalDeviceName(),
                     certificateFingerprint = nextFingerprint,
-                    feedbackMessage = AirShipLocalization.string("Local account cleared and identity regenerated")
+                    feedbackMessage = AirShipLocalization.string("Local account cleared and identity regenerated"),
+                    feedbackTone = AirShipSnackbarTone.Success
                 )
             }
             onLocalIdentityChanged()
@@ -293,12 +315,17 @@ class SettingsViewModel(
                 is BridgeResult.Success -> AirShipLocalization.string("Local network discovery restarted")
                 is BridgeResult.Failure -> result.message
             }
+            val tone = when (result) {
+                is BridgeResult.Success -> AirShipSnackbarTone.Success
+                is BridgeResult.Failure -> AirShipSnackbarTone.Error
+            }
             _uiState.update {
                 it.copy(
                     isRestartingNetwork = false,
                     networkState = updatedState,
                     permissionItems = permissionInspector.inspectPermissions(updatedState),
-                    feedbackMessage = message
+                    feedbackMessage = message,
+                    feedbackTone = tone
                 )
             }
         }
@@ -311,12 +338,13 @@ class SettingsViewModel(
                     _uiState.update {
                         it.copy(
                             certificateFingerprint = result.value,
-                            feedbackMessage = AirShipLocalization.string("Identity certificate regenerated")
+                            feedbackMessage = AirShipLocalization.string("Identity certificate regenerated"),
+                            feedbackTone = AirShipSnackbarTone.Success
                         )
                     }
                     onLocalIdentityChanged()
                 }
-                is BridgeResult.Failure -> emitFeedback(result.message)
+                is BridgeResult.Failure -> emitFeedback(result.message, AirShipSnackbarTone.Error)
             }
         }
     }
@@ -330,8 +358,8 @@ class SettingsViewModel(
             }
             trustedContactsCoordinator?.revokeLocalSavedPeers()
             when (val result = service.signOut()) {
-                is AuthResult.Success -> emitFeedback(AirShipLocalization.string("Signed out"))
-                is AuthResult.Failure -> emitFeedback(result.error.message)
+                is AuthResult.Success -> emitFeedback(AirShipLocalization.string("Signed out"), AirShipSnackbarTone.Success)
+                is AuthResult.Failure -> emitFeedback(result.error.message, AirShipSnackbarTone.Error)
             }
         }
     }
@@ -343,14 +371,14 @@ class SettingsViewModel(
     ) {
         val service = authService ?: return
         val policyCheck = AuthValidation.validateAuthPassword(newPassword, enforcePolicy = true)
-        if (policyCheck is AuthResult.Failure) return emitFeedback(policyCheck.error.message)
+        if (policyCheck is AuthResult.Failure) return emitFeedback(policyCheck.error.message, AirShipSnackbarTone.Error)
         val confirmCheck = AuthValidation.validatePasswordConfirmation(newPassword, confirmPassword)
-        if (confirmCheck is AuthResult.Failure) return emitFeedback(confirmCheck.error.message)
+        if (confirmCheck is AuthResult.Failure) return emitFeedback(confirmCheck.error.message, AirShipSnackbarTone.Error)
 
         viewModelScope.launch {
             when (val result = service.changePassword(currentPassword, newPassword)) {
-                is AuthResult.Success -> emitFeedback(AirShipLocalization.string("Password updated"))
-                is AuthResult.Failure -> emitFeedback(result.error.message)
+                is AuthResult.Success -> emitFeedback(AirShipLocalization.string("Password updated"), AirShipSnackbarTone.Success)
+                is AuthResult.Failure -> emitFeedback(result.error.message, AirShipSnackbarTone.Error)
             }
         }
     }
@@ -362,21 +390,22 @@ class SettingsViewModel(
             ?: _uiState.value.profile.email
         val validatedEmail = AuthValidation.validateAuthEmail(accountEmail)
         if (validatedEmail is AuthResult.Failure) {
-            emitFeedback(validatedEmail.error.message)
+            emitFeedback(validatedEmail.error.message, AirShipSnackbarTone.Error)
             return
         }
         val normalizedEmail = (validatedEmail as AuthResult.Success).value
         viewModelScope.launch {
             val domainCheck = emailDomainValidator.ensureDomainCanReceiveEmail(normalizedEmail)
             if (domainCheck is AuthResult.Failure) {
-                emitFeedback(domainCheck.error.message)
+                emitFeedback(domainCheck.error.message, AirShipSnackbarTone.Error)
                 return@launch
             }
             when (val result = service.sendPasswordReset(normalizedEmail)) {
                 is AuthResult.Success -> emitFeedback(
-                    AirShipLocalization.format("Password reset email sent to %s", normalizedEmail)
+                    AirShipLocalization.format("Password reset email sent to %s", normalizedEmail),
+                    AirShipSnackbarTone.Success
                 )
-                is AuthResult.Failure -> emitFeedback(result.error.message)
+                is AuthResult.Failure -> emitFeedback(result.error.message, AirShipSnackbarTone.Error)
             }
         }
     }
@@ -412,24 +441,70 @@ class SettingsViewModel(
                     _uiState.update {
                         it.copy(
                             authSession = AuthSessionState.SignedOut,
-                            feedbackMessage = "Account deleted"
+                            feedbackMessage = AirShipLocalization.string("Account deleted"),
+                            feedbackTone = AirShipSnackbarTone.Success
                         )
                     }
                     onLocalIdentityChanged()
                 }
-                is AuthResult.Failure -> emitFeedback(result.error.message)
+                is AuthResult.Failure -> emitFeedback(result.error.message, AirShipSnackbarTone.Error)
             }
         }
     }
 
     fun consumeFeedback() {
-        _uiState.update { it.copy(feedbackMessage = null) }
+        _uiState.update { it.copy(feedbackMessage = null, undoAction = null) }
     }
 
-    private fun persistUpdatedUsername(normalizedUsername: String) {
+    fun undoLastChange(action: SettingsUndoAction? = _uiState.value.undoAction) {
+        val targetAction = action ?: return
+        _uiState.update { it.copy(undoAction = null) }
+        when (targetAction) {
+            is SettingsUndoAction.RestoreUsername ->
+                persistUpdatedUsername(targetAction.previousUsername, allowUndo = false)
+            is SettingsUndoAction.RestoreDeviceName ->
+                persistUpdatedDeviceName(targetAction.previousDeviceName, allowUndo = false)
+            is SettingsUndoAction.RestoreEmail -> {
+                val reverted = _uiState.value.profile.copy(email = targetAction.previousEmail)
+                userAccountStore.saveProfile(reverted)
+                _uiState.update {
+                    it.copy(
+                        profile = reverted,
+                        feedbackMessage = AirShipLocalization.string("Change undone"),
+                        feedbackTone = AirShipSnackbarTone.Info,
+                        undoAction = null
+                    )
+                }
+            }
+            is SettingsUndoAction.RestoreAvatarEmoji ->
+                persistUpdatedAvatarEmoji(targetAction.previousEmoji, allowUndo = false)
+        }
+    }
+
+    private fun persistUpdatedUsername(
+        normalizedUsername: String,
+        allowUndo: Boolean = true
+    ) {
+        val previousUsername = _uiState.value.profile.username
         val updatedProfile = _uiState.value.profile.copy(username = normalizedUsername)
         userAccountStore.saveProfile(updatedProfile)
-        _uiState.update { it.copy(profile = updatedProfile, feedbackMessage = "Username saved") }
+        val undo = if (allowUndo && previousUsername.isNotBlank() && previousUsername != normalizedUsername) {
+            SettingsUndoAction.RestoreUsername(previousUsername)
+        } else {
+            null
+        }
+        _uiState.update {
+            it.copy(
+                profile = updatedProfile,
+                feedbackMessage = if (allowUndo) {
+                    AirShipLocalization.string("Username saved")
+                } else {
+                    AirShipLocalization.string("Change undone")
+                },
+                feedbackTone = if (allowUndo) AirShipSnackbarTone.Success else AirShipSnackbarTone.Info,
+                undoAction = undo
+            )
+        }
         viewModelScope.launch {
             coreBridge.updateLocalAlias(normalizedUsername)
             syncCloudUsernameIfAuthenticated(normalizedUsername, updatedProfile.email)
@@ -438,10 +513,30 @@ class SettingsViewModel(
         }
     }
 
-    private fun persistUpdatedAvatarEmoji(normalizedEmoji: String) {
+    private fun persistUpdatedAvatarEmoji(
+        normalizedEmoji: String,
+        allowUndo: Boolean = true
+    ) {
+        val previousEmoji = _uiState.value.profile.avatarEmoji
         val updatedProfile = _uiState.value.profile.copy(avatarEmoji = normalizedEmoji)
         userAccountStore.saveProfile(updatedProfile)
-        _uiState.update { it.copy(profile = updatedProfile, feedbackMessage = AirShipLocalization.string("Avatar updated")) }
+        val undo = if (allowUndo && previousEmoji != normalizedEmoji) {
+            SettingsUndoAction.RestoreAvatarEmoji(previousEmoji)
+        } else {
+            null
+        }
+        _uiState.update {
+            it.copy(
+                profile = updatedProfile,
+                feedbackMessage = if (allowUndo) {
+                    AirShipLocalization.string("Avatar updated")
+                } else {
+                    AirShipLocalization.string("Change undone")
+                },
+                feedbackTone = if (allowUndo) AirShipSnackbarTone.Success else AirShipSnackbarTone.Info,
+                undoAction = undo
+            )
+        }
         viewModelScope.launch {
             coreBridge.updateLocalAvatarEmoji(normalizedEmoji)
             syncCloudAvatarEmojiIfAuthenticated(normalizedEmoji)
@@ -483,20 +578,35 @@ class SettingsViewModel(
         cloudUserAccountStore?.updateAvatarEmoji(uid, avatarEmoji)
     }
 
-    private fun persistUpdatedDeviceName(normalizedDeviceName: String) {
+    private fun persistUpdatedDeviceName(
+        normalizedDeviceName: String,
+        allowUndo: Boolean = true
+    ) {
+        val previousDeviceName = _uiState.value.deviceName
         viewModelScope.launch {
             when (val result = coreBridge.updateLocalDeviceName(normalizedDeviceName)) {
                 is BridgeResult.Success -> {
+                    val undo = if (allowUndo && previousDeviceName.isNotBlank() && previousDeviceName != normalizedDeviceName) {
+                        SettingsUndoAction.RestoreDeviceName(previousDeviceName)
+                    } else {
+                        null
+                    }
                     _uiState.update {
                         it.copy(
                             deviceName = coreBridge.getLocalDeviceName(),
-                            feedbackMessage = AirShipLocalization.string("Device name saved")
+                            feedbackMessage = if (allowUndo) {
+                                AirShipLocalization.string("Device name saved")
+                            } else {
+                                AirShipLocalization.string("Change undone")
+                            },
+                            feedbackTone = if (allowUndo) AirShipSnackbarTone.Success else AirShipSnackbarTone.Info,
+                            undoAction = undo
                         )
                     }
                     syncCurrentDeviceIfAuthenticated()
                     onLocalIdentityChanged()
                 }
-                is BridgeResult.Failure -> emitFeedback(result.message)
+                is BridgeResult.Failure -> emitFeedback(result.message, AirShipSnackbarTone.Error)
             }
         }
     }
@@ -506,7 +616,10 @@ class SettingsViewModel(
         deviceRegistryCoordinator?.syncCurrentDeviceForAccount(uid)
     }
 
-    private fun emitFeedback(message: String) {
-        _uiState.update { it.copy(feedbackMessage = message) }
+    private fun emitFeedback(
+        message: String,
+        tone: AirShipSnackbarTone = AirShipSnackbarTone.Info
+    ) {
+        _uiState.update { it.copy(feedbackMessage = message, feedbackTone = tone, undoAction = null) }
     }
 }

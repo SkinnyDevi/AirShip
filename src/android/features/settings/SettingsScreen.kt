@@ -29,10 +29,9 @@ import androidx.compose.material.icons.rounded.ManageAccounts
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,10 +49,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airship.designsystem.AirShipColors
+import com.airship.designsystem.AirShipLocalization
+import com.airship.designsystem.AirShipSnackbarHost
 import com.airship.designsystem.AppNavigationTab
 import com.airship.designsystem.AppearanceMode
 import com.airship.designsystem.FloatingBottomBar
 import com.airship.designsystem.localizedString
+import com.airship.designsystem.showAirShipSnackbar
 
 private object SettingsScreenMetrics {
     val ScreenPadding = 16.dp
@@ -197,10 +199,19 @@ fun SettingsScreen(
         viewModel.refreshPermissions()
     }
 
-    LaunchedEffect(uiState.feedbackMessage) {
+    LaunchedEffect(uiState.feedbackMessage, uiState.undoAction) {
         val message = uiState.feedbackMessage ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(message = message, duration = SnackbarDuration.Short)
+        val pendingUndo = uiState.undoAction
+        val result = snackbarHostState.showAirShipSnackbar(
+            message = message,
+            tone = uiState.feedbackTone,
+            actionLabel = if (pendingUndo != null) AirShipLocalization.string("Undo") else null,
+            duration = if (pendingUndo != null) SnackbarDuration.Long else SnackbarDuration.Short
+        )
         viewModel.consumeFeedback()
+        if (result == SnackbarResult.ActionPerformed && pendingUndo != null) {
+            viewModel.undoLastChange(pendingUndo)
+        }
     }
 
     if (isEmojiPickerVisible) {
@@ -269,17 +280,9 @@ fun SettingsScreen(
             }
             FloatingBottomBar(currentTab = activeTab, onTabSelected = onTabSelected)
         }
-        SnackbarHost(
+        AirShipSnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp, start = 16.dp, end = 16.dp)
-        ) { snackbarData ->
-            Snackbar(
-                snackbarData = snackbarData,
-                containerColor = AirShipColors.SecondaryCardBackground,
-                contentColor = AirShipColors.TextPrimary,
-                actionColor = AirShipColors.AccentCyan,
-                shape = RoundedCornerShape(14.dp)
-            )
-        }
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
     }
 }

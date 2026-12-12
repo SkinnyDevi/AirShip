@@ -13,6 +13,9 @@ import com.airship.corebridge.PeerBridgeModel
 import com.airship.corebridge.TransferCancellationConstants
 import com.airship.corebridge.TransferProgressPhase
 import com.airship.corebridge.computeRecoveryDelayMillis
+import com.airship.designsystem.AirShipLocalization
+import com.airship.designsystem.AirShipSnackbarTone
+import com.airship.designsystem.AirShipSnackbarVisuals
 import com.airship.designsystem.AppNavigationTab
 import com.airship.designsystem.AppearanceMode
 import com.airship.designsystem.ResolvedAppearanceScheme
@@ -55,6 +58,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.Locale
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AirShipViewModelTest {
@@ -179,6 +183,29 @@ class AirShipViewModelTest {
         assertTrue(shouldUseCompactNearbyBadge(containerWidthDp = 420f, fontScale = 1.35f))
     }
 
+    @Test
+    fun testSettingsFeedbackToneDistinguishesSuccessAndError() {
+        val viewModel = SettingsViewModel(coreBridge = MockCoreBridge())
+        val initialUsername = viewModel.uiState.value.profile.username
+        viewModel.updateUsername("")
+        assertEquals(AirShipSnackbarTone.Error, viewModel.uiState.value.feedbackTone)
+        assertEquals(null, viewModel.uiState.value.undoAction)
+
+        viewModel.updateUsername("Alice")
+        assertEquals(AirShipSnackbarTone.Success, viewModel.uiState.value.feedbackTone)
+        assertEquals("Alice", viewModel.uiState.value.profile.username)
+        assertTrue(viewModel.uiState.value.undoAction != null)
+
+        viewModel.undoLastChange()
+        assertEquals(initialUsername, viewModel.uiState.value.profile.username)
+        assertEquals(AirShipSnackbarTone.Info, viewModel.uiState.value.feedbackTone)
+        assertEquals(null, viewModel.uiState.value.undoAction)
+
+        val errorVisuals = AirShipSnackbarVisuals(message = "Failed", tone = AirShipSnackbarTone.Error)
+        assertEquals(AirShipSnackbarTone.Error, errorVisuals.tone)
+        assertTrue(errorVisuals.withDismissAction)
+    }
+
     // -------------------------------------------------------------------------
     // FloatingBottomBar: Tab Scrubbing Offset Resolution
     // -------------------------------------------------------------------------
@@ -228,13 +255,18 @@ class AirShipViewModelTest {
 
     @Test
     fun testRadarPeerDisplayLabelShowsLoadingOnUnresolvedAlias() {
-        val resolved = PeerBridgeModel("USER_1", "Alice iPhone", "0".repeat(64), true)
-        val blankAlias = PeerBridgeModel("USER_2", "   ", "0".repeat(64), false)
-        val rawIdAlias = PeerBridgeModel("USER_3", "user_3", "0".repeat(64), false)
+        AirShipLocalization.setLocaleForTesting(Locale.ENGLISH)
+        try {
+            val resolved = PeerBridgeModel("USER_1", "Alice iPhone", "0".repeat(64), true)
+            val blankAlias = PeerBridgeModel("USER_2", "   ", "0".repeat(64), false)
+            val rawIdAlias = PeerBridgeModel("USER_3", "user_3", "0".repeat(64), false)
 
-        assertEquals("Alice iPhone", radarPeerDisplayLabel(resolved))
-        assertEquals("Loading...", radarPeerDisplayLabel(blankAlias))
-        assertEquals("Loading...", radarPeerDisplayLabel(rawIdAlias))
+            assertEquals("Alice iPhone", radarPeerDisplayLabel(resolved))
+            assertEquals("Loading...", radarPeerDisplayLabel(blankAlias))
+            assertEquals("Loading...", radarPeerDisplayLabel(rawIdAlias))
+        } finally {
+            AirShipLocalization.setLocaleForTesting(null)
+        }
     }
 
     @Test
