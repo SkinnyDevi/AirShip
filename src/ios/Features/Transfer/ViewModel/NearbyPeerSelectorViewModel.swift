@@ -2,11 +2,6 @@ import AirShipDomain
 import Combine
 import Foundation
 
-public enum PeerSelectionDisplayMode: Equatable, Sendable {
-	case radar
-	case list
-}
-
 private func makeOutgoingTransferItem(from stagedItem: StagedItem) -> OutgoingTransferItem {
 	let payloadSource: OutgoingPayloadSource
 	switch stagedItem.content {

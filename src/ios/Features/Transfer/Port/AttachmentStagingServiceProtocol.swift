@@ -1,4 +1,3 @@
-import AirShipDomain
 import Foundation
 import UniformTypeIdentifiers
 
@@ -19,9 +18,4 @@ public protocol AttachmentStagingServiceProtocol: Sendable {
 	func stageTextSnippet(_ textSnippet: String) throws -> StagedItem
 
 	func removeStagedContent(for item: StagedItem)
-}
-
-@MainActor
-public protocol ClipboardReading: Sendable {
-	func readPlainText() -> String?
 }

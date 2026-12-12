@@ -1,20 +1,9 @@
-import AirShipDomain
 import AVFoundation
 import Foundation
 
 #if canImport(UIKit)
 	import UIKit
 #endif
-
-public enum CameraAuthorizationResult: Equatable, Sendable {
-	case authorized
-	case denied
-	case unavailable
-}
-
-public protocol CameraAccessAuthorizing: Sendable {
-	func requestCameraAccess() async -> CameraAuthorizationResult
-}
 
 public struct SystemCameraAccessAuthorizer: CameraAccessAuthorizing {
 	public init() {}

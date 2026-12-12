@@ -3,15 +3,6 @@ import Combine
 import Foundation
 import Synchronization
 
-public enum SettingsAccountDisplayDefaults {
-	public static var guestModeSubtitle: String {
-		AirShipLocalization.string("Guest Mode · Offline Only")
-	}
-	public static var signedInFallbackSubtitle: String {
-		AirShipLocalization.string("Signed In")
-	}
-}
-
 private func resolvedAccountSubtitle(for session: AuthSessionState) -> String {
 	switch session {
 	case .signedOut:

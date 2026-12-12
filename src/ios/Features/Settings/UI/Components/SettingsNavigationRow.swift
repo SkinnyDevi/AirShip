@@ -2,11 +2,6 @@ import AirShipDomain
 import AirShipDesignSystem
 import SwiftUI
 
-public enum SettingsRowIconKind: Equatable, Sendable {
-	case systemSymbol(String)
-	case personWithGear
-}
-
 private enum SettingsNavigationRowMetrics {
 	static let horizontalPadding: CGFloat = 20
 	static let verticalPadding: CGFloat = 18

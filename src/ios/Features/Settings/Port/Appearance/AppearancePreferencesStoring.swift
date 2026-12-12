@@ -1,0 +1,2 @@
+public typealias AppearancePreferencesStoring = AppearancePreferencesReading
+	& AppearancePreferencesWriting

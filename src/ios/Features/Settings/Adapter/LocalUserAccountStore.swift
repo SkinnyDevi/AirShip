@@ -1,12 +1,6 @@
 import AirShipDomain
 import Foundation
 
-public enum UserAccountStorageKeys {
-	public static let defaultSuiteName = "com.skdvcsm.airship.userAccount"
-	internal static let username = "airship.userAccount.username"
-	internal static let avatarEmoji = "airship.userAccount.avatarEmoji"
-}
-
 public typealias LocalUserProfileStore = LocalUserAccountStore
 
 public final class LocalUserAccountStore: UserProfilePort, @unchecked Sendable {
@@ -76,41 +70,5 @@ public final class LocalUserAccountStore: UserProfilePort, @unchecked Sendable {
 		guard let rawValue else { return nil }
 		let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
 		return trimmed.isEmpty ? nil : trimmed
-	}
-}
-
-public final class CoreBridgeIdentitySynchronizer: LocalIdentitySynchronizing {
-	private let identityPort: any LocalIdentityPort
-
-	public init(identityPort: any LocalIdentityPort) {
-		self.identityPort = identityPort
-	}
-
-	public func currentDeviceAlias() -> String {
-		identityPort.currentIdentity().displayAlias
-	}
-
-	public func currentAvatarEmoji() -> String {
-		identityPort.currentIdentity().avatarEmoji
-	}
-
-	public func currentDeviceName() -> String {
-		identityPort.currentIdentity().deviceName
-	}
-
-	public func syncDeviceAlias(_ updatedAlias: String) async throws {
-		try await identityPort.updateAlias(updatedAlias)
-	}
-
-	public func syncAvatarEmoji(_ updatedEmoji: String) async throws {
-		try await identityPort.updateAvatarEmoji(updatedEmoji)
-	}
-
-	public func syncDeviceName(_ updatedDeviceName: String) async throws {
-		try await identityPort.updateDeviceName(updatedDeviceName)
-	}
-
-	public func resetDeviceIdentity() async throws {
-		try await identityPort.resetIdentity()
 	}
 }

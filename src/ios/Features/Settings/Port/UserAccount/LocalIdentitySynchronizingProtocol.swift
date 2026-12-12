@@ -1,4 +1,3 @@
-import AirShipDomain
 import Foundation
 
 public protocol LocalIdentitySynchronizing: Sendable {
@@ -9,8 +8,4 @@ public protocol LocalIdentitySynchronizing: Sendable {
 	func syncAvatarEmoji(_ updatedEmoji: String) async throws
 	func syncDeviceName(_ updatedDeviceName: String) async throws
 	func resetDeviceIdentity() async throws
-}
-
-public protocol CloudTrustRevoking: Sendable {
-	func revokeCloudTrustSession() async throws
 }

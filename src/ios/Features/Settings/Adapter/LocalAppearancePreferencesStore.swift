@@ -1,11 +1,6 @@
 import AirShipDomain
 import Foundation
 
-public enum AppearanceStorageKeys {
-	public static let defaultSuiteName = "com.skdvcsm.airship.appearance"
-	internal static let appearanceMode = "airship.appearance.mode"
-}
-
 public final class LocalAppearancePreferencesStore: AppearancePreferencesStoring,
 	@unchecked Sendable
 {
