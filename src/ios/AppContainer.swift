@@ -1,6 +1,6 @@
 import AirShipCloudFirebase
+import AirShipCoreBridge
 import AirShipDomain
-import AirShipKit
 import Combine
 import FeatureAuth
 import FeatureSettings

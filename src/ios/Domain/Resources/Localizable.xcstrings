@@ -1174,6 +1174,23 @@
         }
       }
     },
+    "Enter your account email address and we'll send you a link to reset your password." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter your account email address and we'll send you a link to reset your password."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Introduce el correo electrónico de tu cuenta y te enviaremos un enlace para restablecer tu contraseña."
+          }
+        }
+      }
+    },
     "Enter your current password and choose a strong new password." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1238,6 +1255,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Archivos"
+          }
+        }
+      }
+    },
+    "Forgot current password? Send reset email" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forgot current password? Send reset email"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Olvidaste tu contraseña actual? Enviar correo de restablecimiento"
           }
         }
       }
@@ -1598,9 +1632,6 @@
           }
         }
       }
-    },
-    "my device" : {
-
     },
     "My Device" : {
       "extractionState" : "manual",
@@ -2561,9 +2592,6 @@
         }
       }
     },
-    "Reset Identity Certificate?" : {
-
-    },
     "Reset Password" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2696,23 +2724,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Guardado en Archivos › AirShip › Received"
-          }
-        }
-      }
-    },
-    "Send Again" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Send Again"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enviar de nuevo"
           }
         }
       }
@@ -2894,6 +2905,40 @@
         }
       }
     },
+    "Send Again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send Again"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar de nuevo"
+          }
+        }
+      }
+    },
+    "Send Reset Email" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send Reset Email"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar correo de restablecimiento"
+          }
+        }
+      }
+    },
     "Sending %lld%%..." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2924,6 +2969,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enviando paquete..."
+          }
+        }
+      }
+    },
+    "Sending..." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sending..."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviando..."
           }
         }
       }
@@ -3370,6 +3432,23 @@
         }
       }
     },
+    "Too many requests. Please wait a moment and try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many requests. Please wait a moment and try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demasiadas solicitudes. Espera un momento e inténtalo de nuevo."
+          }
+        }
+      }
+    },
     "Transfer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3403,9 +3482,6 @@
           }
         }
       }
-    },
-    "Transfer Cancelled" : {
-
     },
     "Transfer Error" : {
       "extractionState" : "manual",
@@ -3491,9 +3567,6 @@
           }
         }
       }
-    },
-    "trusted" : {
-
     },
     "Trusted" : {
       "extractionState" : "manual",
@@ -4052,91 +4125,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tu ID social"
-          }
-        }
-      }
-    },
-    "Enter your account email address and we'll send you a link to reset your password." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enter your account email address and we'll send you a link to reset your password."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Introduce el correo electrónico de tu cuenta y te enviaremos un enlace para restablecer tu contraseña."
-          }
-        }
-      }
-    },
-    "Forgot current password? Send reset email" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Forgot current password? Send reset email"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Olvidaste tu contraseña actual? Enviar correo de restablecimiento"
-          }
-        }
-      }
-    },
-    "Send Reset Email" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Send Reset Email"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enviar correo de restablecimiento"
-          }
-        }
-      }
-    },
-    "Sending..." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sending..."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enviando..."
-          }
-        }
-      }
-    },
-    "Too many requests. Please wait a moment and try again." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Too many requests. Please wait a moment and try again."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Demasiadas solicitudes. Espera un momento e inténtalo de nuevo."
           }
         }
       }

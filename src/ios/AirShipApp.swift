@@ -1,5 +1,5 @@
+import AirShipDesignSystem
 import AirShipDomain
-import AirShipKit
 import FeatureAuth
 import FeatureSettings
 import FeatureTransfer
