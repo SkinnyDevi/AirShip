@@ -17,7 +17,13 @@
 		815CD30D30C58CB500E4E553 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 815CD30C30C58CB500E4E553 /* GoogleService-Info.plist */; };
 		A10000010000000000000001 /* AirShipApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000001 /* AirShipApp.swift */; };
 		A1000001000000000000000A /* AppContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000002000000000000000B /* AppContainer.swift */; };
-		A10000010000000000000002 /* AirShipKit in Frameworks */ = {isa = PBXBuildFile; productRef = A10000090000000000000001 /* AirShipKit */; };
+		A10000010000000000000002 /* AirShipDomain in Frameworks */ = {isa = PBXBuildFile; productRef = A10000090000000000000001 /* AirShipDomain */; };
+		A10000010000000000000011 /* AirShipDesignSystem in Frameworks */ = {isa = PBXBuildFile; productRef = A10000090000000000000002 /* AirShipDesignSystem */; };
+		A10000010000000000000012 /* AirShipCoreBridge in Frameworks */ = {isa = PBXBuildFile; productRef = A10000090000000000000003 /* AirShipCoreBridge */; };
+		A10000010000000000000013 /* FeatureTransfer in Frameworks */ = {isa = PBXBuildFile; productRef = A10000090000000000000004 /* FeatureTransfer */; };
+		A10000010000000000000014 /* FeatureTrustList in Frameworks */ = {isa = PBXBuildFile; productRef = A10000090000000000000005 /* FeatureTrustList */; };
+		A10000010000000000000015 /* FeatureAuth in Frameworks */ = {isa = PBXBuildFile; productRef = A10000090000000000000006 /* FeatureAuth */; };
+		A10000010000000000000016 /* FeatureSettings in Frameworks */ = {isa = PBXBuildFile; productRef = A10000090000000000000007 /* FeatureSettings */; };
 		A10000010000000000000003 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000004 /* Assets.xcassets */; };
 		A10000010000000000000004 /* FirebaseAppCheckConfigurator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000005 /* FirebaseAppCheckConfigurator.swift */; };
 		A10000010000000000000005 /* FirebaseAuthAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000006 /* FirebaseAuthAdapter.swift */; };
@@ -26,7 +32,7 @@
 		A10000010000000000000008 /* FirestoreTrustedContactsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000009 /* FirestoreTrustedContactsStore.swift */; };
 		A10000010000000000000009 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1000002000000000000000A /* InfoPlist.xcstrings */; };
 		A1000001000000000000000B /* libAirShipCloudFirebase.a in Frameworks */ = {isa = PBXBuildFile; fileRef = A1000002000000000000000C /* libAirShipCloudFirebase.a */; };
-		A1000001000000000000000C /* AirShipKit in Frameworks */ = {isa = PBXBuildFile; productRef = A10000090000000000000001 /* AirShipKit */; };
+		A1000001000000000000000C /* AirShipDomain in Frameworks */ = {isa = PBXBuildFile; productRef = A10000090000000000000001 /* AirShipDomain */; };
 		A1000001000000000000000D /* FirebaseAppCheck in Frameworks */ = {isa = PBXBuildFile; productRef = 815CD2FC30C58B0400E4E553 /* FirebaseAppCheck */; };
 		A1000001000000000000000E /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 815CD2FE30C58B0400E4E553 /* FirebaseAuth */; };
 		A1000001000000000000000F /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 815CD30230C58B0400E4E553 /* FirebaseCore */; };
@@ -49,7 +55,7 @@
 		A1000002000000000000000B /* AppContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppContainer.swift; sourceTree = "<group>"; };
 		A10000020000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A10000020000000000000003 /* AirShip.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AirShip.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		A10000020000000000000004 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = Resources/Assets.xcassets; sourceTree = "<group>"; };
+		A10000020000000000000004 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = Components/Resources/Assets.xcassets; sourceTree = "<group>"; };
 		A10000020000000000000005 /* FirebaseAppCheckConfigurator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FirebaseAppCheckConfigurator.swift; path = Firebase/FirebaseAppCheckConfigurator.swift; sourceTree = "<group>"; };
 		A10000020000000000000006 /* FirebaseAuthAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FirebaseAuthAdapter.swift; path = Firebase/FirebaseAuthAdapter.swift; sourceTree = "<group>"; };
 		A10000020000000000000007 /* FirestoreUserAccountStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FirestoreUserAccountStore.swift; path = Firebase/FirestoreUserAccountStore.swift; sourceTree = "<group>"; };
@@ -68,7 +74,13 @@
 				815CD30730C58B0400E4E553 /* FirebaseInstallations in Frameworks */,
 				815CD30330C58B0400E4E553 /* FirebaseCore in Frameworks */,
 				815CD2FF30C58B0400E4E553 /* FirebaseAuth in Frameworks */,
-				A10000010000000000000002 /* AirShipKit in Frameworks */,
+				A10000010000000000000002 /* AirShipDomain in Frameworks */,
+				A10000010000000000000011 /* AirShipDesignSystem in Frameworks */,
+				A10000010000000000000012 /* AirShipCoreBridge in Frameworks */,
+				A10000010000000000000013 /* FeatureTransfer in Frameworks */,
+				A10000010000000000000014 /* FeatureTrustList in Frameworks */,
+				A10000010000000000000015 /* FeatureAuth in Frameworks */,
+				A10000010000000000000016 /* FeatureSettings in Frameworks */,
 				A1000001000000000000000B /* libAirShipCloudFirebase.a in Frameworks */,
 				815CD30130C58B0400E4E553 /* FirebaseAuthCombine-Community in Frameworks */,
 				815CD30530C58B0400E4E553 /* FirebaseFirestore in Frameworks */,
@@ -80,7 +92,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A1000001000000000000000C /* AirShipKit in Frameworks */,
+				A1000001000000000000000C /* AirShipDomain in Frameworks */,
 				A1000001000000000000000D /* FirebaseAppCheck in Frameworks */,
 				A1000001000000000000000E /* FirebaseAuth in Frameworks */,
 				A1000001000000000000000F /* FirebaseCore in Frameworks */,
@@ -144,7 +156,13 @@
 			);
 			name = AirShip;
 			packageProductDependencies = (
-				A10000090000000000000001 /* AirShipKit */,
+				A10000090000000000000001 /* AirShipDomain */,
+				A10000090000000000000002 /* AirShipDesignSystem */,
+				A10000090000000000000003 /* AirShipCoreBridge */,
+				A10000090000000000000004 /* FeatureTransfer */,
+				A10000090000000000000005 /* FeatureTrustList */,
+				A10000090000000000000006 /* FeatureAuth */,
+				A10000090000000000000007 /* FeatureSettings */,
 				815CD2FC30C58B0400E4E553 /* FirebaseAppCheck */,
 				815CD2FE30C58B0400E4E553 /* FirebaseAuth */,
 				815CD30030C58B0400E4E553 /* FirebaseAuthCombine-Community */,
@@ -170,7 +188,7 @@
 			);
 			name = AirShipCloudFirebase;
 			packageProductDependencies = (
-				A10000090000000000000001 /* AirShipKit */,
+				A10000090000000000000001 /* AirShipDomain */,
 				815CD2FC30C58B0400E4E553 /* FirebaseAppCheck */,
 				815CD2FE30C58B0400E4E553 /* FirebaseAuth */,
 				815CD30230C58B0400E4E553 /* FirebaseCore */,
@@ -479,10 +497,40 @@
 			package = 815CD2FB30C58B0400E4E553 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseRemoteConfig;
 		};
-		A10000090000000000000001 /* AirShipKit */ = {
+		A10000090000000000000001 /* AirShipDomain */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = A100000A0000000000000001 /* XCLocalSwiftPackageReference "." */;
-			productName = AirShipKit;
+			productName = AirShipDomain;
+		};
+		A10000090000000000000002 /* AirShipDesignSystem */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A100000A0000000000000001 /* XCLocalSwiftPackageReference "." */;
+			productName = AirShipDesignSystem;
+		};
+		A10000090000000000000003 /* AirShipCoreBridge */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A100000A0000000000000001 /* XCLocalSwiftPackageReference "." */;
+			productName = AirShipCoreBridge;
+		};
+		A10000090000000000000004 /* FeatureTransfer */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A100000A0000000000000001 /* XCLocalSwiftPackageReference "." */;
+			productName = FeatureTransfer;
+		};
+		A10000090000000000000005 /* FeatureTrustList */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A100000A0000000000000001 /* XCLocalSwiftPackageReference "." */;
+			productName = FeatureTrustList;
+		};
+		A10000090000000000000006 /* FeatureAuth */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A100000A0000000000000001 /* XCLocalSwiftPackageReference "." */;
+			productName = FeatureAuth;
+		};
+		A10000090000000000000007 /* FeatureSettings */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A100000A0000000000000001 /* XCLocalSwiftPackageReference "." */;
+			productName = FeatureSettings;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

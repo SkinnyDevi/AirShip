@@ -1,4 +1,5 @@
-import AirShipKit
+import AirShipDomain
+import AirShipCoreBridge
 import Foundation
 
 public protocol PackageTransferSending: Sendable {

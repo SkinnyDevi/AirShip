@@ -1,3 +1,4 @@
+import AirShipDomain
 import Foundation
 
 #if canImport(UIKit)

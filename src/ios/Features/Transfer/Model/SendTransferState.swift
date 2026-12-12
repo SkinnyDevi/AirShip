@@ -1,3 +1,4 @@
+import AirShipDomain
 public enum SendTransferState: Equatable {
 	case empty
 	case staged

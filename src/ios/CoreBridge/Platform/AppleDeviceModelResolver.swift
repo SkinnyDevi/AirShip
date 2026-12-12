@@ -1,3 +1,4 @@
+import AirShipDomain
 import Foundation
 
 private let simulatorArchitectures: Set<String> = ["arm64", "x86_64", "i386"]

@@ -1,4 +1,9 @@
+import AirShipDomain
 import AirShipKit
+import FeatureAuth
+import FeatureSettings
+import FeatureTransfer
+import FeatureTrustList
 import SwiftUI
 
 private func mapScenePhase(_ phase: ScenePhase) -> AppLifecyclePhase {

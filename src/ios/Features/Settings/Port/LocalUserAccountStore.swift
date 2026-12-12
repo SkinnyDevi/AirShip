@@ -1,3 +1,4 @@
+import AirShipDomain
 import Foundation
 
 public enum UserAccountStorageKeys {

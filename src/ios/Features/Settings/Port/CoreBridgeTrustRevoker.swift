@@ -1,3 +1,4 @@
+import AirShipDomain
 import Foundation
 
 public final class CoreBridgeTrustRevoker: CloudTrustRevoking, Sendable {

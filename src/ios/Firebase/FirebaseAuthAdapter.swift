@@ -1,4 +1,4 @@
-import AirShipKit
+import AirShipDomain
 @preconcurrency import FirebaseAuth
 import Foundation
 

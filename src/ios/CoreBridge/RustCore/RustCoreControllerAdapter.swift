@@ -1,3 +1,4 @@
+import AirShipDomain
 import AirShipCoreBindings
 import Foundation
 

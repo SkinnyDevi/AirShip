@@ -1,3 +1,4 @@
+import AirShipDomain
 public enum PeerTransferState: Equatable, Sendable {
 	case ready
 	case sending

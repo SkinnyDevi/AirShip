@@ -1,3 +1,4 @@
+import AirShipDomain
 import Foundation
 
 public enum TrustListFilter: String, CaseIterable, Identifiable, Equatable, Sendable {

@@ -1,6 +1,11 @@
 import AirShipCloudFirebase
+import AirShipDomain
 import AirShipKit
 import Combine
+import FeatureAuth
+import FeatureSettings
+import FeatureTransfer
+import FeatureTrustList
 import Foundation
 
 @MainActor

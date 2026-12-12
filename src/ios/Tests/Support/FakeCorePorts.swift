@@ -1,13 +1,12 @@
+import AirShipDomain
 import Foundation
 
-@testable import AirShipKit
-
-final class FakeLocalIdentityPort: LocalIdentityPort, @unchecked Sendable {
+public final class FakeLocalIdentityPort: LocalIdentityPort, @unchecked Sendable {
 	private let lock = NSLock()
 	private var identity: LocalDeviceIdentity
 	private var continuations: [UUID: AsyncStream<LocalDeviceIdentity>.Continuation] = [:]
 
-	init(
+	public init(
 		userNameId: String = "USER_FAKE_LOCAL",
 		displayAlias: String = "Fake Device",
 		fingerprintHex: String = String(repeating: "a", count: 64),
@@ -25,7 +24,7 @@ final class FakeLocalIdentityPort: LocalIdentityPort, @unchecked Sendable {
 		)
 	}
 
-	var identityStream: AsyncStream<LocalDeviceIdentity> {
+	public var identityStream: AsyncStream<LocalDeviceIdentity> {
 		let id = UUID()
 		let snapshot = currentIdentity()
 		return AsyncStream { continuation in
@@ -37,11 +36,11 @@ final class FakeLocalIdentityPort: LocalIdentityPort, @unchecked Sendable {
 		}
 	}
 
-	func currentIdentity() -> LocalDeviceIdentity {
+	public func currentIdentity() -> LocalDeviceIdentity {
 		lock.withLock { identity }
 	}
 
-	func updateAlias(_ updatedAlias: String) async throws {
+	public func updateAlias(_ updatedAlias: String) async throws {
 		let updated = lock.withLock { () -> LocalDeviceIdentity in
 			identity = LocalDeviceIdentity(
 				userNameId: identity.userNameId,
@@ -56,7 +55,7 @@ final class FakeLocalIdentityPort: LocalIdentityPort, @unchecked Sendable {
 		broadcast(updated)
 	}
 
-	func updateAvatarEmoji(_ updatedEmoji: String) async throws {
+	public func updateAvatarEmoji(_ updatedEmoji: String) async throws {
 		let updated = lock.withLock { () -> LocalDeviceIdentity in
 			identity = LocalDeviceIdentity(
 				userNameId: identity.userNameId,
@@ -71,7 +70,7 @@ final class FakeLocalIdentityPort: LocalIdentityPort, @unchecked Sendable {
 		broadcast(updated)
 	}
 
-	func updateDeviceName(_ updatedDeviceName: String) async throws {
+	public func updateDeviceName(_ updatedDeviceName: String) async throws {
 		let updated = lock.withLock { () -> LocalDeviceIdentity in
 			identity = LocalDeviceIdentity(
 				userNameId: identity.userNameId,
@@ -86,7 +85,7 @@ final class FakeLocalIdentityPort: LocalIdentityPort, @unchecked Sendable {
 		broadcast(updated)
 	}
 
-	func resetIdentity() async throws {
+	public func resetIdentity() async throws {
 		let updated = lock.withLock { () -> LocalDeviceIdentity in
 			identity = LocalDeviceIdentity(
 				userNameId: "USER_RESET_\(UUID().uuidString.prefix(8))",
@@ -111,20 +110,20 @@ final class FakeLocalIdentityPort: LocalIdentityPort, @unchecked Sendable {
 	}
 }
 
-final class FakeNetworkTransportPort: NetworkTransportPort, @unchecked Sendable {
+public final class FakeNetworkTransportPort: NetworkTransportPort, @unchecked Sendable {
 	private let lock = NSLock()
 	private var state: NetworkInterfaceState
 	private var continuations: [UUID: AsyncStream<NetworkInterfaceState>.Continuation] = [:]
-	private(set) var startCount = 0
-	private(set) var stopCount = 0
-	private(set) var restartCount = 0
-	private(set) var refreshDiscoveryCount = 0
+	public private(set) var startCount = 0
+	public private(set) var stopCount = 0
+	public private(set) var restartCount = 0
+	public private(set) var refreshDiscoveryCount = 0
 
-	init(initialState: NetworkInterfaceState = .active) {
+	public init(initialState: NetworkInterfaceState = .active) {
 		self.state = initialState
 	}
 
-	var networkStateStream: AsyncStream<NetworkInterfaceState> {
+	public var networkStateStream: AsyncStream<NetworkInterfaceState> {
 		let id = UUID()
 		let snapshot = lock.withLock { state }
 		return AsyncStream { continuation in
@@ -136,11 +135,11 @@ final class FakeNetworkTransportPort: NetworkTransportPort, @unchecked Sendable 
 		}
 	}
 
-	func currentNetworkStatusDescription() -> String {
+	public func currentNetworkStatusDescription() -> String {
 		lock.withLock { state.statusDescription }
 	}
 
-	func start() async throws {
+	public func start() async throws {
 		lock.withLock {
 			startCount += 1
 			state = .active
@@ -148,7 +147,7 @@ final class FakeNetworkTransportPort: NetworkTransportPort, @unchecked Sendable 
 		broadcast(.active)
 	}
 
-	func stop() async throws {
+	public func stop() async throws {
 		lock.withLock {
 			stopCount += 1
 			state = .stopped
@@ -156,7 +155,7 @@ final class FakeNetworkTransportPort: NetworkTransportPort, @unchecked Sendable 
 		broadcast(.stopped)
 	}
 
-	func restart() async throws {
+	public func restart() async throws {
 		lock.withLock {
 			restartCount += 1
 			state = .active
@@ -164,11 +163,11 @@ final class FakeNetworkTransportPort: NetworkTransportPort, @unchecked Sendable 
 		broadcast(.active)
 	}
 
-	func refreshDiscovery() async throws {
+	public func refreshDiscovery() async throws {
 		lock.withLock { refreshDiscoveryCount += 1 }
 	}
 
-	func handleAppForegrounded() async throws {
+	public func handleAppForegrounded() async throws {
 		try await start()
 	}
 
@@ -182,19 +181,19 @@ final class FakeNetworkTransportPort: NetworkTransportPort, @unchecked Sendable 
 	}
 }
 
-final class FakePeerDirectoryPort: PeerDirectoryPort, @unchecked Sendable {
+public final class FakePeerDirectoryPort: PeerDirectoryPort, @unchecked Sendable {
 	private let lock = NSLock()
 	private var storedPeers: [Peer]
 	private var discoveredPeers: [Peer]
 	private var continuations: [UUID: AsyncStream<[Peer]>.Continuation] = [:]
-	private(set) var revokeCloudTrustCount = 0
+	public private(set) var revokeCloudTrustCount = 0
 
-	init(storedPeers: [Peer] = [], discoveredPeers: [Peer] = []) {
+	public init(storedPeers: [Peer] = [], discoveredPeers: [Peer] = []) {
 		self.storedPeers = storedPeers
 		self.discoveredPeers = discoveredPeers
 	}
 
-	var peersStream: AsyncStream<[Peer]> {
+	public var peersStream: AsyncStream<[Peer]> {
 		let id = UUID()
 		let snapshot = lock.withLock { discoveredPeers }
 		return AsyncStream { continuation in
@@ -206,24 +205,24 @@ final class FakePeerDirectoryPort: PeerDirectoryPort, @unchecked Sendable {
 		}
 	}
 
-	func listPeers() async throws -> [Peer] {
+	public func listPeers() async throws -> [Peer] {
 		lock.withLock { storedPeers + discoveredPeers.filter { discovered in
 			!storedPeers.contains(where: { $0.id == discovered.id })
 		}}
 	}
 
-	func listDiscoveredPeers() async throws -> [Peer] {
+	public func listDiscoveredPeers() async throws -> [Peer] {
 		lock.withLock { discoveredPeers }
 	}
 
-	func addPeer(_ peer: Peer) async throws {
+	public func addPeer(_ peer: Peer) async throws {
 		lock.withLock {
 			storedPeers.removeAll { $0.id == peer.id }
 			storedPeers.append(peer)
 		}
 	}
 
-	func removePeer(id: String) async throws -> Bool {
+	public func removePeer(id: String) async throws -> Bool {
 		lock.withLock {
 			let before = storedPeers.count
 			storedPeers.removeAll { $0.id == id }
@@ -231,7 +230,7 @@ final class FakePeerDirectoryPort: PeerDirectoryPort, @unchecked Sendable {
 		}
 	}
 
-	func setPeerTrust(id: String, isTrusted: Bool) async throws {
+	public func setPeerTrust(id: String, isTrusted: Bool) async throws {
 		lock.withLock {
 			if let index = storedPeers.firstIndex(where: { $0.id == id }) {
 				let existing = storedPeers[index]
@@ -262,7 +261,7 @@ final class FakePeerDirectoryPort: PeerDirectoryPort, @unchecked Sendable {
 		}
 	}
 
-	func revokeCloudTrustSession() async throws {
+	public func revokeCloudTrustSession() async throws {
 		lock.withLock {
 			revokeCloudTrustCount += 1
 			storedPeers.removeAll()
@@ -274,12 +273,14 @@ final class FakePeerDirectoryPort: PeerDirectoryPort, @unchecked Sendable {
 	}
 }
 
-final class FakePackageSenderPort: PackageSenderPort, @unchecked Sendable {
+public final class FakePackageSenderPort: PackageSenderPort, @unchecked Sendable {
 	private let lock = NSLock()
-	private(set) var sentPackages: [(peerId: String, items: [OutgoingTransferItem])] = []
-	private(set) var cancelCount = 0
+	public private(set) var sentPackages: [(peerId: String, items: [OutgoingTransferItem])] = []
+	public private(set) var cancelCount = 0
 
-	func sendPackage(
+	public init() {}
+
+	public func sendPackage(
 		to peerIdentifier: String,
 		items: [OutgoingTransferItem],
 		onProgress: @escaping @Sendable (TransferProgressUpdate) -> Void
@@ -290,19 +291,21 @@ final class FakePackageSenderPort: PackageSenderPort, @unchecked Sendable {
 		onProgress(TransferProgressUpdate(phase: .completed))
 	}
 
-	func cancelOutgoingTransfer() async {
+	public func cancelOutgoingTransfer() async {
 		lock.withLock { cancelCount += 1 }
 	}
 }
 
-final class FakePackageReceiverPort: PackageReceiverPort, @unchecked Sendable {
+public final class FakePackageReceiverPort: PackageReceiverPort, @unchecked Sendable {
 	private let lock = NSLock()
 	private var continuations: [UUID: AsyncStream<IncomingPackageEvent>.Continuation] = [:]
-	private(set) var downloadedItemIds: [String] = []
-	private(set) var finishedPackageIds: [String] = []
-	private(set) var rejectedPackageIds: [String] = []
+	public private(set) var downloadedItemIds: [String] = []
+	public private(set) var finishedPackageIds: [String] = []
+	public private(set) var rejectedPackageIds: [String] = []
 
-	var incomingPackageEvents: AsyncStream<IncomingPackageEvent> {
+	public init() {}
+
+	public var incomingPackageEvents: AsyncStream<IncomingPackageEvent> {
 		let id = UUID()
 		return AsyncStream { continuation in
 			lock.withLock { continuations[id] = continuation }
@@ -312,12 +315,12 @@ final class FakePackageReceiverPort: PackageReceiverPort, @unchecked Sendable {
 		}
 	}
 
-	func emit(_ event: IncomingPackageEvent) {
+	public func emit(_ event: IncomingPackageEvent) {
 		let active = lock.withLock { Array(continuations.values) }
 		active.forEach { $0.yield(event) }
 	}
 
-	func downloadItems(
+	public func downloadItems(
 		packageId: String,
 		itemIds: [String],
 		onProgress: @escaping @Sendable (TransferProgressUpdate) -> Void
@@ -327,11 +330,11 @@ final class FakePackageReceiverPort: PackageReceiverPort, @unchecked Sendable {
 		return itemIds.map { DownloadedItemResult(itemId: $0, savedFileURL: nil, textContent: "ok") }
 	}
 
-	func finishPackage(packageId: String) async {
+	public func finishPackage(packageId: String) async {
 		lock.withLock { finishedPackageIds.append(packageId) }
 	}
 
-	func rejectPackage(packageId: String, reason: String) async {
+	public func rejectPackage(packageId: String, reason: String) async {
 		lock.withLock { rejectedPackageIds.append(packageId) }
 	}
 
