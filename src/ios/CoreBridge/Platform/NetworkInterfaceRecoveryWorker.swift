@@ -1,101 +1,30 @@
+import AirShipDomain
 import Foundation
 import Network
+import Synchronization
 
 public enum NetworkErrorCodeConstants {
 	public static let dnsDefunctConnection: Int32 = -65569
 	public static let dnsPolicyDenied: Int32 = -65570
 }
 
-public struct NetworkRecoveryPolicy: Equatable, Sendable {
-	public let initialDelayNanoseconds: UInt64
-	public let maximumDelayNanoseconds: UInt64
-	public let maxConsecutiveAttempts: Int
+package final class SessionTokenGate: Sendable {
+	private let currentToken = Mutex<UUID?>(nil)
 
-	public static let standard = NetworkRecoveryPolicy(
-		initialDelayNanoseconds: 500_000_000,
-		maximumDelayNanoseconds: 15_000_000_000,
-		maxConsecutiveAttempts: 5
-	)
+	package init() {}
 
-	public init(
-		initialDelayNanoseconds: UInt64,
-		maximumDelayNanoseconds: UInt64,
-		maxConsecutiveAttempts: Int
-	) {
-		self.initialDelayNanoseconds = initialDelayNanoseconds
-		self.maximumDelayNanoseconds = maximumDelayNanoseconds
-		self.maxConsecutiveAttempts = maxConsecutiveAttempts
-	}
-}
-
-public enum NetworkInterfaceState: Equatable, Sendable {
-	case starting
-	case active
-	case waitingForPermission
-	case reconnecting(attempt: Int)
-	case failed(reason: String, isRecoverable: Bool)
-	case stopped
-
-	public var statusDescription: String {
-		switch self {
-		case .starting:
-			return AirShipLocalization.string("Starting Local Network...")
-		case .active:
-			return AirShipLocalization.string("Wi-Fi LAN Active")
-		case .waitingForPermission:
-			return AirShipLocalization.string("Waiting for Local Network Permission")
-		case .reconnecting(let attempt):
-			return AirShipLocalization.string("Reconnecting Local Network (Attempt \(attempt))...")
-		case .failed(let reason, _):
-			return AirShipLocalization.string("Listener Error: \(reason)")
-		case .stopped:
-			return AirShipLocalization.string("Stopped")
-		}
-	}
-
-	public var isHealthy: Bool {
-		return self == .active
-	}
-
-	public var isRecoverableFailure: Bool {
-		guard case .failed(_, let isRecoverable) = self else {
-			return false
-		}
-		return isRecoverable
-	}
-
-	public var requiresRestartOnResume: Bool {
-		switch self {
-		case .failed, .stopped:
-			return true
-		case .starting, .active, .waitingForPermission, .reconnecting:
-			return false
-		}
-	}
-}
-
-public enum NetworkPathEvent: Equatable, Sendable {
-	case becameAvailable
-	case becameUnavailable
-	case interfacesChanged
-}
-
-internal final class SessionTokenGate: @unchecked Sendable {
-	private let lock = NSLock()
-	private var currentToken: UUID?
-
-	func activateNewSession() -> UUID {
+	package func activateNewSession() -> UUID {
 		let nextToken = UUID()
-		lock.withLock { currentToken = nextToken }
+		currentToken.withLock { $0 = nextToken }
 		return nextToken
 	}
 
-	func invalidate() {
-		lock.withLock { currentToken = nil }
+	package func invalidate() {
+		currentToken.withLock { $0 = nil }
 	}
 
-	func isCurrent(_ candidateToken: UUID) -> Bool {
-		return lock.withLock { currentToken == candidateToken }
+	package func isCurrent(_ candidateToken: UUID) -> Bool {
+		currentToken.withLock { $0 == candidateToken }
 	}
 }
 
@@ -172,117 +101,6 @@ public func computeRecoveryBackoffNanoseconds(
 		return maximumDelay
 	}
 	return min(scaledDelay, maximumDelay)
-}
-
-public protocol NetworkPathMonitoring: Sendable {
-	func startMonitoring(onEvent: @escaping @Sendable (NetworkPathEvent) -> Void) async
-	func stopMonitoring() async
-}
-
-public protocol RecoveryDelayScheduling: Sendable {
-	func sleep(nanoseconds: UInt64) async throws
-}
-
-public struct LiveRecoveryDelayScheduler: RecoveryDelayScheduling {
-	public init() {}
-
-	public func sleep(nanoseconds: UInt64) async throws {
-		try await Task.sleep(nanoseconds: nanoseconds)
-	}
-}
-
-public actor LiveNetworkPathMonitor: NetworkPathMonitoring {
-	private let monitorQueue = DispatchQueue(label: "com.skdvcsm.airship.network.path")
-	private let sessionGate = SessionTokenGate()
-	private var activeMonitor: NWPathMonitor?
-	private var previousWasSatisfied: Bool?
-	private var previousInterfaceNames: Set<String> = []
-
-	public init() {}
-
-	public func startMonitoring(onEvent: @escaping @Sendable (NetworkPathEvent) -> Void) async {
-		await stopMonitoring()
-		let sessionToken = sessionGate.activateNewSession()
-		let monitor = NWPathMonitor()
-		attachPathHandler(to: monitor, sessionToken: sessionToken, onEvent: onEvent)
-		activeMonitor = monitor
-		monitor.start(queue: monitorQueue)
-	}
-
-	public func stopMonitoring() async {
-		sessionGate.invalidate()
-		if let monitor = activeMonitor {
-			activeMonitor = nil
-			monitor.pathUpdateHandler = nil
-			monitor.cancel()
-		}
-		previousWasSatisfied = nil
-		previousInterfaceNames = []
-	}
-
-	private func attachPathHandler(
-		to monitor: NWPathMonitor,
-		sessionToken: UUID,
-		onEvent: @escaping @Sendable (NetworkPathEvent) -> Void
-	) {
-		monitor.pathUpdateHandler = { [weak self, sessionGate] updatedPath in
-			guard sessionGate.isCurrent(sessionToken) else { return }
-			let isSatisfied = updatedPath.status == .satisfied
-			let interfaceNames = Set(updatedPath.availableInterfaces.map(\.name))
-			Task {
-				await self?.evaluatePathTransition(
-					isSatisfied: isSatisfied,
-					interfaceNames: interfaceNames,
-					sessionToken: sessionToken,
-					onEvent: onEvent
-				)
-			}
-		}
-	}
-
-	private func evaluatePathTransition(
-		isSatisfied: Bool,
-		interfaceNames: Set<String>,
-		sessionToken: UUID,
-		onEvent: @escaping @Sendable (NetworkPathEvent) -> Void
-	) {
-		guard sessionGate.isCurrent(sessionToken) else { return }
-		guard let wasSatisfied = previousWasSatisfied else {
-			previousWasSatisfied = isSatisfied
-			previousInterfaceNames = interfaceNames
-			return
-		}
-		let priorInterfaces = previousInterfaceNames
-		previousWasSatisfied = isSatisfied
-		previousInterfaceNames = interfaceNames
-		emitTransitionIfChanged(
-			wasSatisfied: wasSatisfied,
-			isSatisfied: isSatisfied,
-			priorInterfaces: priorInterfaces,
-			currentInterfaces: interfaceNames,
-			onEvent: onEvent
-		)
-	}
-
-	private func emitTransitionIfChanged(
-		wasSatisfied: Bool,
-		isSatisfied: Bool,
-		priorInterfaces: Set<String>,
-		currentInterfaces: Set<String>,
-		onEvent: @escaping @Sendable (NetworkPathEvent) -> Void
-	) {
-		if !wasSatisfied && isSatisfied {
-			onEvent(.becameAvailable)
-			return
-		}
-		if wasSatisfied && !isSatisfied {
-			onEvent(.becameUnavailable)
-			return
-		}
-		if wasSatisfied && isSatisfied && currentInterfaces != priorInterfaces {
-			onEvent(.interfacesChanged)
-		}
-	}
 }
 
 public actor NetworkInterfaceRecoveryWorker {

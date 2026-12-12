@@ -43,17 +43,24 @@ jobs:
         uses: actions/cache@v4
         with:
           path: src/ios/.build
-          key: ${{ runner.os }}-spm-${{ hashFiles('src/ios/Package.swift') }}
+          key: ${{ runner.os }}-spm-swiftbuild-${{ hashFiles('src/ios/Package.swift') }}
           restore-keys: |
-            ${{ runner.os }}-spm-
+            ${{ runner.os }}-spm-swiftbuild-
 
       - name: Build Swift package
         working-directory: src/ios
-        run: swift build
+        run: swift build --build-system swiftbuild
 
       - name: Run Swift package tests
         working-directory: src/ios
-        run: swift test
+        run: |
+          set -o pipefail
+          swift test --build-system swiftbuild --no-parallel | tee /tmp/swift-test.log || {
+            echo ""
+            echo "=== FAILURE SUMMARY ==="
+            grep -n -C 2 -E "(Test (Case|Suite) .* failed|failed \(|error:|fatalError|XCTAssert|XCTFail)" /tmp/swift-test.log || true
+            exit 1
+          }
 
       - name: Ensure placeholder GoogleService-Info.plist for CI build
         working-directory: src/ios

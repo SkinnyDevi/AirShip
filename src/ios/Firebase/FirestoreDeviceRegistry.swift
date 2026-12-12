@@ -1,4 +1,4 @@
-import AirShipKit
+import AirShipDomain
 @preconcurrency import FirebaseFirestore
 import Foundation
 
@@ -91,21 +91,25 @@ private func decodePeerDirectoryEntry(
 	)
 }
 
-final class FirestoreDeviceRegistry: DeviceRegistrySyncing, PeerDirectoryLookingUp,
+public final class FirestoreDeviceRegistry: DeviceRegistrySyncing, PeerDirectoryLookingUp,
 	@unchecked Sendable
 {
 	private let firestore: Firestore
 	private let authSessionProvider: any AuthSessionProviding
 
-	init(
-		firestore: Firestore = Firestore.firestore(),
+	public convenience init(authSessionProvider: any AuthSessionProviding) {
+		self.init(firestore: Firestore.firestore(), authSessionProvider: authSessionProvider)
+	}
+
+	internal init(
+		firestore: Firestore,
 		authSessionProvider: any AuthSessionProviding
 	) {
 		self.firestore = firestore
 		self.authSessionProvider = authSessionProvider
 	}
 
-	func registerOrUpdateCurrentDevice(_ record: RegisteredDeviceRecord) async throws {
+	public func registerOrUpdateCurrentDevice(_ record: RegisteredDeviceRecord) async throws {
 		do {
 			let account = try requireSignedInAccount()
 			let batch = firestore.batch()
@@ -127,7 +131,7 @@ final class FirestoreDeviceRegistry: DeviceRegistrySyncing, PeerDirectoryLooking
 		}
 	}
 
-	func fetchAccountDevices() async throws -> [RegisteredDeviceRecord] {
+	public func fetchAccountDevices() async throws -> [RegisteredDeviceRecord] {
 		do {
 			let account = try requireSignedInAccount()
 			let snapshot = try await devicesCollection(uid: account.uid).getDocuments()
@@ -141,7 +145,7 @@ final class FirestoreDeviceRegistry: DeviceRegistrySyncing, PeerDirectoryLooking
 		}
 	}
 
-	func removeDevice(userNameId: String) async throws {
+	public func removeDevice(userNameId: String) async throws {
 		let trimmedId = userNameId.trimmingCharacters(in: .whitespacesAndNewlines)
 		guard !trimmedId.isEmpty else { return }
 
@@ -156,7 +160,7 @@ final class FirestoreDeviceRegistry: DeviceRegistrySyncing, PeerDirectoryLooking
 		}
 	}
 
-	func deleteAllAccountDevices() async throws {
+	public func deleteAllAccountDevices() async throws {
 		do {
 			let account = try requireSignedInAccount()
 			let snapshot = try await devicesCollection(uid: account.uid).getDocuments()
@@ -199,7 +203,7 @@ final class FirestoreDeviceRegistry: DeviceRegistrySyncing, PeerDirectoryLooking
 		}
 	}
 
-	func lookupPeer(userNameId: String) async throws -> PeerDirectoryEntry? {
+	public func lookupPeer(userNameId: String) async throws -> PeerDirectoryEntry? {
 		let trimmedId = userNameId.trimmingCharacters(in: .whitespacesAndNewlines)
 		guard !trimmedId.isEmpty else { return nil }
 

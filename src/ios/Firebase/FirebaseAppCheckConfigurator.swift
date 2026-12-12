@@ -8,8 +8,8 @@ final class AirShipAppAttestProviderFactory: NSObject, AppCheckProviderFactory {
 	}
 }
 
-enum FirebaseAppCheckConfigurator {
-	static func configureAppCheckAndFirebase() {
+public enum FirebaseAppCheckConfigurator {
+	public static func configureAppCheckAndFirebase() {
 		#if DEBUG
 			let providerFactory: any AppCheckProviderFactory = AppCheckDebugProviderFactory()
 		#else

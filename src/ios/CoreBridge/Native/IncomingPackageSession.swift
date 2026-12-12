@@ -1,18 +1,6 @@
+import AirShipDomain
 import CryptoKit
 import Foundation
-
-public enum IncomingSessionCloseReason: Equatable, Sendable {
-	case finishedByReceiver
-	case rejectedByReceiver
-	case cancelledBySender
-	case failedByRemote
-}
-
-public typealias IncomingSessionClosedHandler = @Sendable (
-	_ packageId: String,
-	_ senderAlias: String,
-	_ reason: IncomingSessionCloseReason
-) -> Void
 
 private actor IncomingFrameBuffer {
 	private var queuedFrames: [WireFrame] = []
@@ -51,31 +39,6 @@ private actor IncomingFrameBuffer {
 	}
 }
 
-private func buildIncomingOffer(from manifest: WirePackageManifest) -> IncomingPackageOffer {
-	let mappedItems = manifest.items.map { wireItem in
-		IncomingPackageItemBridgeModel(
-			id: wireItem.id,
-			name: wireItem.name,
-			byteSize: wireItem.byteSize,
-			mimeType: wireItem.mimeType,
-			isTextSnippet: wireItem.isTextSnippet,
-			sha256Hex: wireItem.sha256Hex
-		)
-	}
-	return IncomingPackageOffer(
-		id: manifest.packageId,
-		senderIdentifier: manifest.senderId,
-		senderAlias: manifest.senderAlias,
-		senderFingerprintHex: manifest.senderFingerprint,
-		items: mappedItems
-	)
-}
-
-private func createTempPartFileURL() -> URL {
-	return FileManager.default.temporaryDirectory
-		.appendingPathComponent("airship_part_\(UUID().uuidString)")
-}
-
 public actor IncomingPackageSession {
 	private let channel: any FramedByteChannel
 	public let manifest: WirePackageManifest
@@ -107,12 +70,13 @@ public actor IncomingPackageSession {
 		guard firstFrame.frameType == .manifestOffer else {
 			throw CoreBridgeError.invalidPayload("Expected manifest offer frame")
 		}
-		let manifest = try decodeWirePayload(WirePackageManifest.self, from: firstFrame)
+		let manifest = try WireTransferHandler.decodeWirePayload(
+			WirePackageManifest.self, from: firstFrame)
 		guard !manifest.items.isEmpty else {
 			throw CoreBridgeError.invalidPayload("Incoming manifest has no items")
 		}
 
-		let pendingFrame = try encodeWireFrame(
+		let pendingFrame = try WireTransferHandler.encodeWireFrame(
 			type: .manifestPending,
 			payload: WireStatusPayload(status: 202)
 		)
@@ -143,7 +107,7 @@ public actor IncomingPackageSession {
 			accumulated + (manifestItemsById[itemId]?.byteSize ?? 0)
 		}
 
-		let requestFrame = try encodeWireFrame(
+		let requestFrame = try WireTransferHandler.encodeWireFrame(
 			type: .requestItems,
 			payload: WireItemRequestPayload(itemIds: pendingIds)
 		)
@@ -169,19 +133,21 @@ public actor IncomingPackageSession {
 		if let completeFrame = try? WireFrame(frameType: .transferComplete) {
 			try? await channel.writeFrame(completeFrame)
 		}
-		await finalizeSessionClosure(error: CoreBridgeError.transferCancelled, reason: .finishedByReceiver)
+		await finalizeSessionClosure(
+			error: CoreBridgeError.transferCancelled, reason: .finishedByReceiver)
 	}
 
 	public func rejectSession(reason: String) async {
 		guard !isSessionClosed else { return }
 		isSessionClosed = true
-		if let rejectFrame = try? encodeWireFrame(
+		if let rejectFrame = try? WireTransferHandler.encodeWireFrame(
 			type: .transferRejected,
 			payload: WireReasonPayload(reason: reason)
 		) {
 			try? await channel.writeFrame(rejectFrame)
 		}
-		await finalizeSessionClosure(error: CoreBridgeError.transferCancelled, reason: .rejectedByReceiver)
+		await finalizeSessionClosure(
+			error: CoreBridgeError.transferCancelled, reason: .rejectedByReceiver)
 	}
 
 	private func startFrameReader() {
@@ -217,7 +183,8 @@ public actor IncomingPackageSession {
 	}
 
 	private func handleRemoteErrorFrame(_ frame: WireFrame) async {
-		let message = (try? decodeWirePayload(WireErrorPayload.self, from: frame).message) ?? ""
+		let message =
+			(try? WireTransferHandler.decodeWirePayload(WireErrorPayload.self, from: frame).message) ?? ""
 		if message == TransferCancellationConstants.wireCancelledBySenderMessage {
 			await closeFromRemoteCancellation()
 			return
@@ -291,7 +258,8 @@ public actor IncomingPackageSession {
 		guard headerFrame.frameType == .itemHeader else {
 			throw CoreBridgeError.transferFailed("Expected item header frame")
 		}
-		let itemHeader = try decodeWirePayload(WireItemHeaderPayload.self, from: headerFrame)
+		let itemHeader = try WireTransferHandler.decodeWirePayload(
+			WireItemHeaderPayload.self, from: headerFrame)
 		guard itemHeader.itemId == manifestItem.id else {
 			throw CoreBridgeError.transferFailed("Item header mismatch for \(manifestItem.name)")
 		}
@@ -367,7 +335,8 @@ public actor IncomingPackageSession {
 				let digestHex = hasher.finalize().map { String(format: "%02x", $0) }.joined()
 				return (itemBytes, digestHex)
 			case .transferError:
-				let errorPayload = try decodeWirePayload(WireErrorPayload.self, from: nextFrame)
+				let errorPayload = try WireTransferHandler.decodeWirePayload(
+					WireErrorPayload.self, from: nextFrame)
 				throw CoreBridgeError.transferFailed(errorPayload.message)
 			default:
 				throw CoreBridgeError.transferFailed("Unexpected frame while receiving \(expectedItemName)")
@@ -383,7 +352,7 @@ public actor IncomingPackageSession {
 	) async throws {
 		let hashesMatch = actualSha256.caseInsensitiveCompare(expectedHeader.sha256Hex) == .orderedSame
 		guard receivedBytes == expectedHeader.byteSize && hashesMatch else {
-			if let errorFrame = try? encodeWireFrame(
+			if let errorFrame = try? WireTransferHandler.encodeWireFrame(
 				type: .transferError,
 				payload: WireErrorPayload(message: "Checksum mismatch for \(itemName)")
 			) {
@@ -398,11 +367,37 @@ public actor IncomingPackageSession {
 	{
 		let fileManager = FileManager.default
 		try fileManager.createDirectory(at: downloadsDirectoryURL, withIntermediateDirectories: true)
-		let destinationURL = uniqueDestinationFileURL(
+		let destinationURL = WireTransferHandler.uniqueDestinationFileURL(
 			in: downloadsDirectoryURL,
 			preferredFilename: preferredFilename
 		)
 		try fileManager.moveItem(at: tempFileURL, to: destinationURL)
 		return destinationURL
+	}
+
+	private static func buildIncomingOffer(from manifest: WirePackageManifest) -> IncomingPackageOffer
+	{
+		let mappedItems = manifest.items.map { wireItem in
+			IncomingPackageItemBridgeModel(
+				id: wireItem.id,
+				name: wireItem.name,
+				byteSize: wireItem.byteSize,
+				mimeType: wireItem.mimeType,
+				isTextSnippet: wireItem.isTextSnippet,
+				sha256Hex: wireItem.sha256Hex
+			)
+		}
+		return IncomingPackageOffer(
+			id: manifest.packageId,
+			senderIdentifier: manifest.senderId,
+			senderAlias: manifest.senderAlias,
+			senderFingerprintHex: manifest.senderFingerprint,
+			items: mappedItems
+		)
+	}
+
+	private func createTempPartFileURL() -> URL {
+		return FileManager.default.temporaryDirectory
+			.appendingPathComponent("airship_part_\(UUID().uuidString)")
 	}
 }

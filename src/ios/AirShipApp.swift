@@ -1,14 +1,29 @@
-import AirShipKit
+import AirShipDesignSystem
+import AirShipDomain
+import FeatureAuth
+import FeatureSettings
+import FeatureTransfer
+import FeatureTrustList
 import SwiftUI
+
+private func mapScenePhase(_ phase: ScenePhase) -> AppLifecyclePhase {
+	switch phase {
+	case .active:
+		return .active
+	case .background:
+		return .background
+	case .inactive:
+		return .inactive
+	@unknown default:
+		return .inactive
+	}
+}
 
 @main
 public struct AirShipApp: App {
 	@Environment(\.scenePhase) private var scenePhase
 
-	private let coreBridge: AirShipCoreBridgeProtocol
-	private let deviceRegistryCoordinator: AccountDeviceRegistryCoordinator
-	private let trustedContactsCoordinator: TrustedContactsSyncCoordinator
-	@StateObject private var homeViewModel: HomeViewModel
+	private let container: AppContainer
 	@StateObject private var sendViewModel: SendViewModel
 	@StateObject private var receiveViewModel: ReceiveViewModel
 	@StateObject private var trustListViewModel: TrustListViewModel
@@ -16,95 +31,16 @@ public struct AirShipApp: App {
 	@StateObject private var authSheetCoordinator: AuthSheetCoordinator
 
 	@State private var activeTab: NavigationTab = .transfer
+	@State private var selectedMode: ModeSwitchOption = .receive
 
 	public init() {
-		FirebaseAppCheckConfigurator.configureAppCheckAndFirebase()
-
-		let bridge = RustAirShipCoreBridge()
-		self.coreBridge = bridge
-		let authAdapter = FirebaseAuthAdapter()
-		let emailDomainValidator = DnsEmailDomainValidator()
-		let localAccountStore = LocalUserAccountStore {
-			bridge.getLocalDisplayAlias()
-		}
-		let cloudAccountStore = FirestoreUserAccountStore(
-			authSessionProvider: authAdapter,
-			defaultUsernameProvider: { bridge.getLocalDisplayAlias() }
-		)
-		let sessionAccountStore = SessionAwareUserAccountStore(
-			localStore: localAccountStore,
-			cloudStore: cloudAccountStore,
-			authSessionProvider: authAdapter
-		)
-		let firestoreDeviceRegistry = FirestoreDeviceRegistry(authSessionProvider: authAdapter)
-		let deviceCoordinator = AccountDeviceRegistryCoordinator(
-			coreBridge: bridge,
-			authSessionProvider: authAdapter,
-			accountReader: sessionAccountStore,
-			deviceRegistry: firestoreDeviceRegistry
-		)
-		self.deviceRegistryCoordinator = deviceCoordinator
-
-		let trustedContactsStore = FirestoreTrustedContactsStore()
-		let contactsCoordinator = TrustedContactsSyncCoordinator(
-			coreBridge: bridge,
-			authSessionProvider: authAdapter,
-			trustedContactsStore: trustedContactsStore
-		)
-		self.trustedContactsCoordinator = contactsCoordinator
-
-		let homeModel = HomeViewModel(coreBridge: bridge)
-		let sendModel = SendViewModel(
-			coreBridge: bridge,
-			ownDeviceProvider: deviceCoordinator
-		)
-		let receiveModel = ReceiveViewModel(
-			coreBridge: bridge,
-			authSessionProvider: authAdapter,
-			accountReader: sessionAccountStore,
-			ownDeviceProvider: deviceCoordinator,
-			hapticFeedbackPlayer: SystemHapticFeedbackPlayer()
-		)
-		let trustModel = TrustListViewModel(
-			coreBridge: bridge,
-			authSessionProvider: authAdapter,
-			peerDirectoryLookup: firestoreDeviceRegistry,
-			ownAccountDeviceProvider: deviceCoordinator,
-			trustedContactsCoordinator: contactsCoordinator
-		)
-		let settingsModel = SettingsViewModel(
-			coreBridge: bridge,
-			accountStore: sessionAccountStore,
-			authSessionProvider: authAdapter,
-			authService: authAdapter,
-			emailDomainValidator: emailDomainValidator,
-			onBeforeSignOut: {
-				await deviceCoordinator.unregisterCurrentDeviceAndClear()
-				await contactsCoordinator.revokeLocalSavedPeers()
-			},
-			onBeforeAccountDeletion: {
-				try await contactsCoordinator.deleteAllContactsForAccount()
-				try await deviceCoordinator.deleteAllAccountDevicesAndClear()
-			},
-			onDeviceSyncNeeded: {
-				Task { await deviceCoordinator.syncCurrentDeviceIfSignedIn() }
-			}
-		) {
-			homeModel.refreshIdentity()
-			receiveModel.refreshIdentity()
-			trustModel.refreshIdentity()
-		}
-		let authCoordinator = AuthSheetCoordinator(
-			authService: authAdapter,
-			emailDomainValidator: emailDomainValidator
-		)
-
-		_homeViewModel = StateObject(wrappedValue: homeModel)
-		_sendViewModel = StateObject(wrappedValue: sendModel)
-		_receiveViewModel = StateObject(wrappedValue: receiveModel)
-		_trustListViewModel = StateObject(wrappedValue: trustModel)
-		_settingsViewModel = StateObject(wrappedValue: settingsModel)
-		_authSheetCoordinator = StateObject(wrappedValue: authCoordinator)
+		let appContainer = AppContainer()
+		self.container = appContainer
+		_sendViewModel = StateObject(wrappedValue: appContainer.sendViewModel)
+		_receiveViewModel = StateObject(wrappedValue: appContainer.receiveViewModel)
+		_trustListViewModel = StateObject(wrappedValue: appContainer.trustListViewModel)
+		_settingsViewModel = StateObject(wrappedValue: appContainer.settingsViewModel)
+		_authSheetCoordinator = StateObject(wrappedValue: appContainer.authSheetCoordinator)
 	}
 
 	public var body: some Scene {
@@ -112,31 +48,30 @@ public struct AirShipApp: App {
 			navigationTabView
 				.environment(\.locale, AirShipLocalization.preferredLocale())
 				.tint(AirShipTheme.accentCyan)
-				.preferredColorScheme(settingsViewModel.preferredColorScheme)
+				.preferredColorScheme(settingsViewModel.selectedAppearanceMode.preferredColorScheme)
 				.task {
-					await startNetworkingAndListener()
+					await container.startNetworkingAndListener()
 				}
 				.task {
 					await receiveViewModel.startObservingAuthSession()
 				}
 				.task {
-					await deviceRegistryCoordinator.startObservingAuthSession()
+					await container.accountSessionCoordinator.startObservingAuthSession()
 				}
 				.task {
-					let trustModel = trustListViewModel
-					await trustedContactsCoordinator.setOnContactsReconciled {
-						await trustModel.loadPeers()
-					}
-
-					await trustedContactsCoordinator.startObservingAuthSession()
+					await container.deviceRegistryCoordinator.startObservingAuthSession()
+				}
+				.task {
+					await container.startTrustedContactsSync()
 				}
 				.onChange(of: scenePhase) { _, updatedPhase in
-					handleScenePhaseChange(updatedPhase)
+					let lifecyclePhase = mapScenePhase(updatedPhase)
+					Task { await container.handleScenePhaseChange(lifecyclePhase) }
 				}
 				.onChange(of: receiveViewModel.screenState) { _, updatedState in
 					if case .packageReceived = updatedState {
 						activeTab = .transfer
-						homeViewModel.selectedMode = .receive
+						selectedMode = .receive
 					}
 				}
 		}
@@ -186,19 +121,19 @@ public struct AirShipApp: App {
 				AirShipTheme.primaryDarkBackground.ignoresSafeArea()
 
 				VStack(spacing: 20) {
-					SegmentedToggleView(selectedOption: $homeViewModel.selectedMode)
+					SegmentedToggleView(selectedOption: $selectedMode)
 						.padding(.horizontal)
 
-					if homeViewModel.selectedMode == .send {
+					if selectedMode == .send {
 						SendView(
 							viewModel: sendViewModel,
-							selectedMode: $homeViewModel.selectedMode,
+							selectedMode: $selectedMode,
 							showsModeSwitcher: false
 						)
 					} else {
 						ReceiveView(
 							viewModel: receiveViewModel,
-							selectedMode: $homeViewModel.selectedMode,
+							selectedMode: $selectedMode,
 							showsModeSwitcher: false
 						)
 					}
@@ -208,30 +143,6 @@ public struct AirShipApp: App {
 			#if os(iOS)
 				.toolbar(.hidden, for: .navigationBar)
 			#endif
-		}
-	}
-
-	private func startNetworkingAndListener() async {
-		try? await coreBridge.startBroadcasting()
-		settingsViewModel.refreshNetworkStatus()
-		await receiveViewModel.startListeningForIncomingPackages()
-	}
-
-	private func handleScenePhaseChange(_ phase: ScenePhase) {
-		#if os(iOS)
-			if phase == .background {
-				Task {
-					try? await coreBridge.stopBroadcasting()
-					settingsViewModel.refreshNetworkStatus()
-				}
-				return
-			}
-		#endif
-
-		guard phase == .active else { return }
-		Task {
-			try? await coreBridge.startBroadcasting()
-			settingsViewModel.refreshNetworkStatus()
 		}
 	}
 }

@@ -1,3 +1,4 @@
+import AirShipDomain
 import SwiftUI
 
 public struct OrbitalPeerOffset: Equatable, Sendable {
@@ -237,17 +238,19 @@ private struct OrbitalPeerNodeView: View {
 	}
 
 	private var peerNodeLabel: some View {
-		VStack(spacing: 3) {
+		VStack(alignment: .center, spacing: 3) {
 			peerAvatarBadge
 			Text(radarPeerDisplayLabel(for: peer))
 				.font(.caption2.weight(.medium))
 				.foregroundStyle(AirShipTheme.textPrimary)
 				.lineLimit(1)
+				.multilineTextAlignment(.center)
 			if let deviceLabel = radarPeerDeviceLabel(for: peer) {
 				Text(deviceLabel)
 					.font(.system(size: 10, weight: .regular))
 					.foregroundStyle(AirShipTheme.textSecondary)
 					.lineLimit(1)
+					.multilineTextAlignment(.center)
 			}
 		}
 		.frame(maxWidth: PeerRadarMetrics.peerNodeMaxWidth)

@@ -1,4 +1,5 @@
 import AirShipCoreBindings
+import AirShipDomain
 import Foundation
 
 internal final class RustTransferProgressCallbackBridge: FfiTransferProgressCallback,

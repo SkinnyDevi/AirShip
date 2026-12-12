@@ -1,4 +1,4 @@
-import AirShipKit
+import AirShipDomain
 @preconcurrency import FirebaseFirestore
 import Foundation
 
@@ -76,14 +76,18 @@ private final class ListenerRegistrationBox: @unchecked Sendable {
 	}
 }
 
-final class FirestoreTrustedContactsStore: TrustedContactsSyncing, @unchecked Sendable {
+public final class FirestoreTrustedContactsStore: TrustedContactsSyncing, @unchecked Sendable {
 	private let firestore: Firestore
 
-	init(firestore: Firestore = Firestore.firestore()) {
+	public convenience init() {
+		self.init(firestore: Firestore.firestore())
+	}
+
+	internal init(firestore: Firestore) {
 		self.firestore = firestore
 	}
 
-	func observeTrustedContacts(uid: String) -> AsyncStream<[TrustedContactRecord]> {
+	public func observeTrustedContacts(uid: String) -> AsyncStream<[TrustedContactRecord]> {
 		let collection = trustedContactsCollection(uid: uid)
 		let box = ListenerRegistrationBox()
 		return AsyncStream { continuation in
@@ -100,7 +104,7 @@ final class FirestoreTrustedContactsStore: TrustedContactsSyncing, @unchecked Se
 		}
 	}
 
-	func upsertTrustedContact(uid: String, contact: TrustedContactRecord) async throws {
+	public func upsertTrustedContact(uid: String, contact: TrustedContactRecord) async throws {
 		let normalized = contact.normalized()
 		guard !normalized.peerIdentifier.isEmpty else {
 			throw TrustedContactsError.invalidPeerIdentifier
@@ -117,7 +121,7 @@ final class FirestoreTrustedContactsStore: TrustedContactsSyncing, @unchecked Se
 		}
 	}
 
-	func deleteTrustedContact(uid: String, peerIdentifier: String) async throws {
+	public func deleteTrustedContact(uid: String, peerIdentifier: String) async throws {
 		let trimmedId = peerIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
 		guard !trimmedId.isEmpty else { return }
 		do {
@@ -127,7 +131,7 @@ final class FirestoreTrustedContactsStore: TrustedContactsSyncing, @unchecked Se
 		}
 	}
 
-	func deleteAllTrustedContacts(uid: String) async throws {
+	public func deleteAllTrustedContacts(uid: String) async throws {
 		do {
 			let snapshot = try await trustedContactsCollection(uid: uid).getDocuments()
 			guard !snapshot.documents.isEmpty else { return }

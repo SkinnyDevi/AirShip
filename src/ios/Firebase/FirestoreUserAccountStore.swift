@@ -1,4 +1,4 @@
-import AirShipKit
+import AirShipDomain
 @preconcurrency import FirebaseFirestore
 import Foundation
 
@@ -20,6 +20,7 @@ private func resolvedFallbackUsername(
 	{
 		return displayName
 	}
+
 	let fallback = defaultUsernameProvider().trimmingCharacters(in: .whitespacesAndNewlines)
 	return fallback.isEmpty ? "AirShipPeer" : fallback
 }
@@ -55,28 +56,106 @@ private func mapFirestoreDeletionError(_ error: Error) -> Error {
 	return UserAccountStorageError.accountDeletionFailed(error.localizedDescription)
 }
 
-final class FirestoreUserAccountStore: UserAccountStoring, @unchecked Sendable {
+private final class UserDocumentListenerBox: @unchecked Sendable {
+	private let lock = NSLock()
+	private var registration: (any ListenerRegistration)?
+
+	func store(_ registration: any ListenerRegistration) {
+		lock.withLock { self.registration = registration }
+	}
+
+	func remove() {
+		let activeRegistration = lock.withLock { () -> (any ListenerRegistration)? in
+			let current = registration
+			registration = nil
+			return current
+		}
+		activeRegistration?.remove()
+	}
+}
+
+public final class FirestoreUserAccountStore: UserProfilePort, AccountDocumentExistenceObserving,
+	@unchecked Sendable
+{
 	private let firestore: Firestore
 	private let authSessionProvider: any AuthSessionProviding
+	private let sessionValidator: (any AuthSessionValidating)?
 	private let defaultUsernameProvider: @Sendable () -> String
 
-	init(
-		firestore: Firestore = Firestore.firestore(),
+	public convenience init(
 		authSessionProvider: any AuthSessionProviding,
+		sessionValidator: (any AuthSessionValidating)? = nil,
+		defaultUsernameProvider: @escaping @Sendable () -> String
+	) {
+		self.init(
+			firestore: Firestore.firestore(),
+			authSessionProvider: authSessionProvider,
+			sessionValidator: sessionValidator,
+			defaultUsernameProvider: defaultUsernameProvider
+		)
+	}
+
+	internal init(
+		firestore: Firestore,
+		authSessionProvider: any AuthSessionProviding,
+		sessionValidator: (any AuthSessionValidating)? = nil,
 		defaultUsernameProvider: @escaping @Sendable () -> String
 	) {
 		self.firestore = firestore
 		self.authSessionProvider = authSessionProvider
+		self.sessionValidator = sessionValidator
 		self.defaultUsernameProvider = defaultUsernameProvider
 	}
 
-	func fetchCurrentProfile() async throws -> UserAccountProfile {
+	public func observeAccountDocumentExistence(uid: String) -> AsyncStream<RemoteUserDocumentState> {
+		let docRef = userDocument(for: uid)
+		let box = UserDocumentListenerBox()
+		return AsyncStream { continuation in
+			let registration = docRef.addSnapshotListener(includeMetadataChanges: true) {
+				snapshot, error in
+				if let error {
+					let nsError = error as NSError
+					if nsError.domain == FirestoreErrorDomain,
+						let code = FirestoreErrorCode.Code(rawValue: nsError.code),
+						code == .permissionDenied || code == .unauthenticated
+					{
+						continuation.yield(.accessDenied)
+					}
+					return
+				}
+
+				guard let snapshot else { return }
+				if snapshot.exists {
+					continuation.yield(.exists)
+				} else if !snapshot.metadata.isFromCache {
+					continuation.yield(.missingFromServer)
+				}
+			}
+
+			box.store(registration)
+			continuation.onTermination = { _ in
+				box.remove()
+			}
+		}
+	}
+
+	public func fetchCurrentProfile() async throws -> UserAccountProfile {
 		do {
 			let account = try requireSignedInAccount()
 			let snapshot = try await userDocument(for: account.uid).getDocument()
 			guard snapshot.exists, let documentData = snapshot.data() else {
+				if let sessionValidator {
+					let validatedSession = await sessionValidator.validateCurrentSession()
+					guard case .signedIn(let activeAccount) = validatedSession,
+						activeAccount.uid == account.uid
+					else {
+						throw AuthError.authenticationRequired
+					}
+				}
+
 				return try await bootstrapUserDocument(for: account)
 			}
+
 			return decodeUserProfile(
 				from: documentData,
 				account: account,
@@ -87,7 +166,7 @@ final class FirestoreUserAccountStore: UserAccountStoring, @unchecked Sendable {
 		}
 	}
 
-	func updateUsername(_ updatedUsername: String) async throws -> UserAccountProfile {
+	public func updateUsername(_ updatedUsername: String) async throws -> UserAccountProfile {
 		do {
 			let account = try requireSignedInAccount()
 			let validated = try validateAccountUsername(updatedUsername).get()
@@ -106,7 +185,7 @@ final class FirestoreUserAccountStore: UserAccountStoring, @unchecked Sendable {
 		}
 	}
 
-	func updateAvatarEmoji(_ updatedEmoji: String) async throws -> UserAccountProfile {
+	public func updateAvatarEmoji(_ updatedEmoji: String) async throws -> UserAccountProfile {
 		do {
 			let account = try requireSignedInAccount()
 			let validated = try validateAvatarEmoji(updatedEmoji).get()
@@ -121,7 +200,7 @@ final class FirestoreUserAccountStore: UserAccountStoring, @unchecked Sendable {
 		}
 	}
 
-	func deleteAccount() async throws {
+	public func deleteAccount() async throws {
 		do {
 			let account = try requireSignedInAccount()
 			try await userDocument(for: account.uid).delete()
