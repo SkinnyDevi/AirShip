@@ -3,6 +3,8 @@ package com.airship.features.auth
 import com.airship.corebridge.TransferProtocolConstants
 import com.airship.corebridge.resolvedPeerAvatarEmoji
 import com.airship.corebridge.resolvedPeerDeviceName
+import com.airship.designsystem.UiText
+import com.airship.designsystem.localizeRawErrorText
 
 // -----------------------------------------------------------------------------
 // Device Registry & Peer Directory Domain Models (Firestore Schema Parity)
@@ -36,5 +38,8 @@ data class PeerDirectoryEntry(
 
 sealed class DeviceRegistryResult<out T> {
     data class Success<T>(val value: T) : DeviceRegistryResult<T>()
-    data class Failure(val message: String) : DeviceRegistryResult<Nothing>()
+    data class Failure(
+        val message: String,
+        val uiText: UiText = localizeRawErrorText(message)
+    ) : DeviceRegistryResult<Nothing>()
 }

@@ -3,6 +3,8 @@ package com.airship
 import com.airship.corebridge.MockCoreBridge
 import com.airship.features.auth.InMemoryAuthService
 import com.airship.features.settings.CloudUserAccountDefaults
+import com.airship.designsystem.UiText
+import com.skdvcsm.airship.R
 import com.airship.features.settings.InMemoryCloudUserAccountStore
 import com.airship.features.settings.InMemoryUserAccountStore
 import com.airship.features.settings.SettingsViewModel
@@ -106,12 +108,12 @@ class UserSettingsTest {
 
         viewModel.updateDeviceName("   ")
         assertEquals("Pixel 8", viewModel.uiState.value.deviceName)
-        assertEquals("Device name cannot be empty.", viewModel.uiState.value.feedbackMessage)
+        assertEquals(UiText.Resource(R.string.airship_device_name_cannot_be_empty), viewModel.uiState.value.feedbackMessage)
 
         viewModel.updateDeviceName("  Cris's Pixel 9  ")
         assertEquals("Cris's Pixel 9", viewModel.uiState.value.deviceName)
         assertEquals("Cris's Pixel 9", mockBridge.getLocalDeviceName())
-        assertEquals("Device name saved", viewModel.uiState.value.feedbackMessage)
+        assertEquals(UiText.Resource(R.string.airship_device_name_saved), viewModel.uiState.value.feedbackMessage)
     }
 
     @Test

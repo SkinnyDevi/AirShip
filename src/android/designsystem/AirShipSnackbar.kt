@@ -38,10 +38,12 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.skdvcsm.airship.R
 
 enum class AirShipSnackbarTone {
     Success,
@@ -94,9 +96,9 @@ private fun iconForTone(tone: AirShipSnackbarTone): ImageVector = when (tone) {
 
 @Composable
 private fun iconContentDescriptionForTone(tone: AirShipSnackbarTone): String = when (tone) {
-    AirShipSnackbarTone.Success -> localizedString("Success")
-    AirShipSnackbarTone.Error -> localizedString("Error")
-    AirShipSnackbarTone.Info -> localizedString("Info")
+    AirShipSnackbarTone.Success -> stringResource(R.string.airship_success)
+    AirShipSnackbarTone.Error -> stringResource(R.string.airship_error)
+    AirShipSnackbarTone.Info -> stringResource(R.string.airship_info)
 }
 
 @Composable
@@ -145,7 +147,7 @@ fun AirShipSnackbarCard(
             )
         }
         Text(
-            text = localizedErrorMessage(snackbarData.visuals.message),
+            text = localizeRawErrorText(snackbarData.visuals.message).asString(),
             color = AirShipColors.TextPrimary,
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
@@ -172,7 +174,7 @@ fun AirShipSnackbarCard(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
-                    contentDescription = localizedString("Dismiss"),
+                    contentDescription = stringResource(R.string.airship_dismiss),
                     tint = AirShipColors.TextSecondary,
                     modifier = Modifier.size(16.dp)
                 )

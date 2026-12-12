@@ -3,8 +3,9 @@ package com.airship.firebase
 import android.util.Log
 import com.airship.corebridge.resolvedPeerAvatarEmoji
 import com.airship.corebridge.resolvedPeerDeviceName
-import com.airship.designsystem.AirShipLocalization
+import com.airship.designsystem.UiText
 import com.airship.features.auth.TrustedContactRecord
+import com.skdvcsm.airship.R
 import com.airship.features.auth.TrustedContactsResult
 import com.airship.features.auth.TrustedContactsSyncing
 import com.google.firebase.firestore.DocumentSnapshot
@@ -58,7 +59,10 @@ class FirestoreTrustedContactsStore(
     ): TrustedContactsResult<Unit> = runCatching {
         val normalized = contact.normalized()
         if (normalized.peerIdentifier.isEmpty()) {
-            return TrustedContactsResult.Failure(AirShipLocalization.string("Peer identifier cannot be empty"))
+            return TrustedContactsResult.Failure(
+                message = "Peer identifier cannot be empty",
+                uiText = UiText.Resource(R.string.airship_peer_identifier_cannot_be_empty)
+            )
         }
         val payload = buildMap<String, Any> {
             put("peerIdentifier", normalized.peerIdentifier)
@@ -76,7 +80,10 @@ class FirestoreTrustedContactsStore(
         TrustedContactsResult.Success(Unit)
     }.getOrElse { error ->
         Log.e("AirShipFirestore", "upsertTrustedContact failed for uid=$uid peer=${contact.peerIdentifier}", error)
-        TrustedContactsResult.Failure(error.localizedMessage ?: AirShipLocalization.string("Failed to save trusted contact"))
+        TrustedContactsResult.Failure(
+            message = error.localizedMessage ?: "Failed to save trusted contact",
+            uiText = error.localizedMessage?.let(UiText::Plain) ?: UiText.Resource(R.string.airship_failed_to_save_trusted_contact)
+        )
     }
 
     override suspend fun deleteTrustedContact(
@@ -89,7 +96,10 @@ class FirestoreTrustedContactsStore(
         TrustedContactsResult.Success(Unit)
     }.getOrElse { error ->
         Log.e("AirShipFirestore", "deleteTrustedContact failed for uid=$uid peer=$peerIdentifier", error)
-        TrustedContactsResult.Failure(error.localizedMessage ?: AirShipLocalization.string("Failed to delete trusted contact"))
+        TrustedContactsResult.Failure(
+            message = error.localizedMessage ?: "Failed to delete trusted contact",
+            uiText = error.localizedMessage?.let(UiText::Plain) ?: UiText.Resource(R.string.airship_failed_to_delete_trusted_contact)
+        )
     }
 
     override suspend fun deleteAllTrustedContacts(uid: String): TrustedContactsResult<Unit> =
@@ -101,7 +111,10 @@ class FirestoreTrustedContactsStore(
             batch.commit().await()
             TrustedContactsResult.Success(Unit)
         }.getOrElse { error ->
-            TrustedContactsResult.Failure(error.localizedMessage ?: AirShipLocalization.string("Failed to clear trusted contacts"))
+            TrustedContactsResult.Failure(
+                message = error.localizedMessage ?: "Failed to clear trusted contacts",
+                uiText = error.localizedMessage?.let(UiText::Plain) ?: UiText.Resource(R.string.airship_failed_to_clear_trusted_contacts)
+            )
         }
 
     private fun trustedContactsCollection(uid: String) = firestore

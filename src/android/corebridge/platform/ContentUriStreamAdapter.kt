@@ -2,7 +2,6 @@ package com.airship.corebridge.platform
 
 import android.content.ContentResolver
 import android.net.Uri
-import com.airship.designsystem.AirShipLocalization
 import uniffi.airship_ffi.FfiAirShipException
 import uniffi.airship_ffi.FfiPayloadByteStream
 import uniffi.airship_ffi.FfiPayloadByteStreamProvider
@@ -28,7 +27,7 @@ internal class InputStreamFfiByteStream(
         } catch (error: Exception) {
             closeQuietly()
             throw FfiAirShipException.TransferFailed(
-                error.message ?: AirShipLocalization.string("Failed reading attachment stream")
+                error.message ?: "Failed reading attachment stream"
             )
         }
         if (bytesRead <= 0) {
@@ -55,10 +54,10 @@ class ContentUriStreamAdapter(
             contentResolver.openInputStream(parsedUri)
         } catch (error: Exception) {
             throw FfiAirShipException.InvalidPayload(
-                error.message ?: AirShipLocalization.format("Unable to open attachment URI: %s", contentUriString)
+                error.message ?: "Unable to open attachment URI: $contentUriString"
             )
         } ?: throw FfiAirShipException.InvalidPayload(
-            AirShipLocalization.format("Attachment URI is not readable: %s", contentUriString)
+            "Attachment URI is not readable: $contentUriString"
         )
         return InputStreamFfiByteStream(stream)
     }

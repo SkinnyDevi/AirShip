@@ -77,9 +77,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.annotation.StringRes
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -92,15 +94,14 @@ import com.airship.corebridge.PeerBridgeModel
 import com.airship.corebridge.formattedPeerSubtitle
 import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AirShipDimens
-import com.airship.designsystem.AirShipLocalization
 import com.airship.designsystem.AirShipSnackbarHost
 import com.airship.designsystem.AirShipSnackbarTone
 import com.airship.designsystem.AppNavigationTab
 import com.airship.designsystem.FloatingBottomBar
 import com.airship.designsystem.PeerEmojiAvatar
 import com.airship.designsystem.airShipGlassSurface
-import com.airship.designsystem.localizedString
 import com.airship.designsystem.showAirShipSnackbar
+import com.skdvcsm.airship.R
 import kotlinx.coroutines.launch
 
 private object TrustListMetrics {
@@ -159,9 +160,9 @@ private fun SearchAndAddBar(
             value = searchQuery,
             onValueChange = onSearchQueryChanged,
             singleLine = true,
-            placeholder = { Text(localizedString("Search by USER_NAME_ID"), color = AirShipColors.TextSecondary) },
+            placeholder = { Text(stringResource(R.string.airship_search_by_user_name_id), color = AirShipColors.TextSecondary) },
             leadingIcon = {
-                Icon(Icons.Rounded.Search, contentDescription = localizedString("Search"), tint = AirShipColors.TextSecondary)
+                Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.airship_search), tint = AirShipColors.TextSecondary)
             },
             modifier = Modifier.weight(1f).airShipGlassSurface(shape = CircleShape, shadowElevation = 8.dp),
             colors = TextFieldDefaults.colors(
@@ -182,7 +183,7 @@ private fun SearchAndAddBar(
         ) {
             Icon(
                 imageVector = if (isExpanded) Icons.Rounded.Close else Icons.Rounded.Add,
-                contentDescription = localizedString("Add User"),
+                contentDescription = stringResource(R.string.airship_add_user),
                 tint = AirShipColors.OnAccentForeground,
                 modifier = Modifier.size(TrustListMetrics.AddButtonIconSize)
             )
@@ -206,7 +207,7 @@ private fun AddUserDrawer(
         OutlinedTextField(
             value = userIdInput,
             onValueChange = onUserIdChanged,
-            label = { Text(localizedString("Remote USER_NAME_ID")) },
+            label = { Text(stringResource(R.string.airship_remote_user_name_id)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -220,7 +221,7 @@ private fun AddUserDrawer(
             ),
             shape = CircleShape
         ) {
-            Text(text = localizedString("Add User"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = stringResource(R.string.airship_add_user), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -241,6 +242,7 @@ private fun SocialFilterChipsRow(
                 SocialFilterTab.Trusted -> Icons.Rounded.Favorite
                 SocialFilterTab.Nearby -> Icons.Rounded.Wifi
             }
+            val tabTitle = stringResource(tab.titleRes)
             FilterChip(
                 selected = isSelected,
                 onClick = { onSelectFilter(tab) },
@@ -248,12 +250,12 @@ private fun SocialFilterChipsRow(
                 leadingIcon = {
                     Icon(
                         imageVector = icon,
-                        contentDescription = tab.title,
+                        contentDescription = tabTitle,
                         modifier = Modifier.size(16.dp)
                     )
                 },
                 label = {
-                    Text(text = tab.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(text = tabTitle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 },
                 colors = FilterChipDefaults.filterChipColors(
                     containerColor = AirShipColors.SecondaryCardBackground,
@@ -290,13 +292,13 @@ private fun NearbyPeerBadge(isCompact: Boolean = false) {
         ) {
             Icon(
                 imageVector = Icons.Rounded.Wifi,
-                contentDescription = localizedString("Nearby user"),
+                contentDescription = stringResource(R.string.airship_nearby_user),
                 tint = AirShipColors.AccentCyan,
                 modifier = Modifier.size(13.dp)
             )
             if (!isCompact) {
                 Text(
-                    text = localizedString("Nearby"),
+                    text = stringResource(R.string.airship_nearby),
                     color = AirShipColors.AccentCyan,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -368,7 +370,7 @@ private fun HeartBurstToggleButton(
         ) {
             Icon(
                 imageVector = if (isTrusted) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                contentDescription = localizedString("Trust Toggle"),
+                contentDescription = stringResource(R.string.airship_trust_toggle),
                 tint = if (isTrusted) AirShipColors.AccentHeart else AirShipColors.TextSecondary,
                 modifier = Modifier
                     .size(TrustListMetrics.TrustIconSize)
@@ -426,10 +428,11 @@ private fun PeerListRow(
     }
 }
 
-private fun emptySocialMessage(selectedFilter: SocialFilterTab): String = when (selectedFilter) {
-    SocialFilterTab.All -> "No users yet. Pull down to search nearby or tap +"
-    SocialFilterTab.Trusted -> "No trusted users yet. Tap the heart on a user"
-    SocialFilterTab.Nearby -> "Pull down to search for nearby users"
+@StringRes
+private fun emptySocialMessageRes(selectedFilter: SocialFilterTab): Int = when (selectedFilter) {
+    SocialFilterTab.All -> R.string.airship_no_users_yet_pull_down_to_search_nearby_or_tap
+    SocialFilterTab.Trusted -> R.string.airship_no_trusted_users_yet_tap_the_heart_on_a_user
+    SocialFilterTab.Nearby -> R.string.airship_pull_down_to_search_for_nearby_users
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -479,7 +482,7 @@ private fun PeerList(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = localizedString(emptySocialMessage(selectedFilter)),
+                            text = stringResource(emptySocialMessageRes(selectedFilter)),
                             color = AirShipColors.TextSecondary,
                             fontSize = 14.sp
                         )
@@ -533,14 +536,14 @@ private fun LocalSocialIdCard(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Badge,
-                    contentDescription = localizedString("Your Social ID"),
+                    contentDescription = stringResource(R.string.airship_your_social_id),
                     tint = AirShipColors.AccentCyan,
                     modifier = Modifier.size(20.dp)
                 )
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = localizedString("Your Social ID"),
+                    text = stringResource(R.string.airship_your_social_id),
                     color = AirShipColors.TextSecondary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
@@ -569,12 +572,16 @@ private fun LocalSocialIdCard(
             ) {
                 Icon(
                     imageVector = if (isCopied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-                    contentDescription = if (isCopied) localizedString("Copied") else localizedString("Copy Social ID"),
+                    contentDescription = if (isCopied) {
+                        stringResource(R.string.airship_copied)
+                    } else {
+                        stringResource(R.string.airship_copy_social_id)
+                    },
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(modifier = Modifier.size(5.dp))
                 Text(
-                    text = if (isCopied) localizedString("Copied") else localizedString("Copy"),
+                    text = if (isCopied) stringResource(R.string.airship_copied) else stringResource(R.string.airship_copy),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -611,7 +618,7 @@ private fun TrustListConfirmationDialog(
                     modifier = Modifier.size(24.dp)
                 )
                 Text(
-                    text = action.title,
+                    text = action.title.asString(),
                     color = AirShipColors.TextPrimary,
                     fontWeight = FontWeight.Bold
                 )
@@ -619,14 +626,14 @@ private fun TrustListConfirmationDialog(
         },
         text = {
             Text(
-                text = action.message,
+                text = action.message.asString(),
                 color = AirShipColors.TextSecondary
             )
         },
         confirmButton = {
             TextButton(onClick = onConfirm) {
                 Text(
-                    text = action.confirmButtonTitle,
+                    text = action.confirmButtonTitle.asString(),
                     color = accentColor,
                     fontWeight = FontWeight.Bold
                 )
@@ -634,18 +641,18 @@ private fun TrustListConfirmationDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(text = localizedString("Cancel"), color = AirShipColors.TextSecondary)
+                Text(text = stringResource(R.string.airship_cancel), color = AirShipColors.TextSecondary)
             }
         }
     )
 }
 
-private fun confirmationFeedbackMessage(action: TrustListConfirmationAction): String = when (action) {
-    is TrustListConfirmationAction.AddUser -> AirShipLocalization.format("%s added to trusted list", action.alias)
+private fun confirmationFeedbackMessage(context: Context, action: TrustListConfirmationAction): String = when (action) {
+    is TrustListConfirmationAction.AddUser -> context.getString(R.string.airship_str_added_to_trusted_list, action.alias)
     is TrustListConfirmationAction.ToggleTrust -> if (action.peer.isTrusted) {
-        AirShipLocalization.format("%s removed from trusted list", action.peer.displayAlias)
+        context.getString(R.string.airship_str_removed_from_trusted_list, action.peer.displayAlias)
     } else {
-        AirShipLocalization.format("%s added to trusted list", action.peer.displayAlias)
+        context.getString(R.string.airship_str_added_to_trusted_list, action.peer.displayAlias)
     }
 }
 
@@ -667,18 +674,18 @@ private fun TrustListAuthGateCard(
         ) {
             Icon(
                 imageVector = Icons.Rounded.Lock,
-                contentDescription = localizedString("Sign in required"),
+                contentDescription = stringResource(R.string.airship_sign_in_required),
                 tint = AirShipColors.AccentCyan,
                 modifier = Modifier.size(36.dp)
             )
             Text(
-                text = localizedString("Sign in to manage Trusted Users"),
+                text = stringResource(R.string.airship_sign_in_to_manage_trusted_users),
                 color = AirShipColors.TextPrimary,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = localizedString("Adding trusted peers and enabling automatic downloads requires an AirShip account. You can still send and receive manually without signing in."),
+                text = stringResource(R.string.airship_adding_trusted_peers_and_enabling_automatic_down),
                 color = AirShipColors.TextSecondary,
                 fontSize = 13.sp
             )
@@ -690,7 +697,7 @@ private fun TrustListAuthGateCard(
                     contentColor = AirShipColors.OnAccentForeground
                 )
             ) {
-                Text(text = localizedString("Sign In"), fontWeight = FontWeight.SemiBold)
+                Text(text = stringResource(R.string.airship_sign_in), fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -717,7 +724,7 @@ fun TrustListScreen(
     LaunchedEffect(uiState.errorMessage) {
         val error = uiState.errorMessage ?: return@LaunchedEffect
         snackbarHostState.showAirShipSnackbar(
-            message = error,
+            message = error.asString(context),
             tone = AirShipSnackbarTone.Error,
             duration = SnackbarDuration.Long
         )
@@ -730,19 +737,19 @@ fun TrustListScreen(
             action = pendingConfirmation,
             onConfirm = {
                 val confirmedAction = pendingConfirmation
-                val feedback = confirmationFeedbackMessage(confirmedAction)
+                val feedback = confirmationFeedbackMessage(context, confirmedAction)
                 viewModel.confirmPendingAction()
                 coroutineScope.launch {
                     val result = snackbarHostState.showAirShipSnackbar(
                         message = feedback,
                         tone = AirShipSnackbarTone.Success,
-                        actionLabel = AirShipLocalization.string("Undo"),
+                        actionLabel = context.getString(R.string.airship_undo),
                         duration = SnackbarDuration.Long
                     )
                     if (result == SnackbarResult.ActionPerformed) {
                         viewModel.undoConfirmedAction(confirmedAction)
                         snackbarHostState.showAirShipSnackbar(
-                            message = AirShipLocalization.string("Change undone"),
+                            message = context.getString(R.string.airship_change_undone),
                             tone = AirShipSnackbarTone.Info,
                             duration = SnackbarDuration.Short
                         )
@@ -768,7 +775,7 @@ fun TrustListScreen(
                         isSocialIdCopied = true
                         coroutineScope.launch {
                             snackbarHostState.showAirShipSnackbar(
-                                message = AirShipLocalization.string("Social ID copied to clipboard"),
+                                message = context.getString(R.string.airship_social_id_copied_to_clipboard),
                                 tone = AirShipSnackbarTone.Success,
                                 duration = SnackbarDuration.Short
                             )

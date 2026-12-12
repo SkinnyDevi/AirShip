@@ -1,6 +1,8 @@
 package com.airship.corebridge
 
-import com.airship.designsystem.AirShipLocalization
+import com.airship.designsystem.UiText
+import com.airship.designsystem.localizeRawErrorText
+import com.skdvcsm.airship.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -35,14 +37,14 @@ sealed class NetworkInterfaceState {
     data class Failed(val reason: String, val isRecoverable: Boolean) : NetworkInterfaceState()
     data object Stopped : NetworkInterfaceState()
 
-    val statusDescription: String
+    val statusText: UiText
         get() = when (this) {
-            Starting -> AirShipLocalization.string("Starting Local Network...")
-            Active -> AirShipLocalization.string("Wi-Fi / Hotspot LAN Active")
-            WaitingForWifi -> AirShipLocalization.string("Waiting for Wi-Fi or Hotspot")
-            is Reconnecting -> AirShipLocalization.format("Reconnecting Local Network (Attempt %d)...", attempt)
-            is Failed -> AirShipLocalization.format("Network Error: %s", AirShipLocalization.localizeErrorMessage(reason))
-            Stopped -> AirShipLocalization.string("Stopped")
+            Starting -> UiText.Resource(R.string.airship_starting_local_network)
+            Active -> UiText.Resource(R.string.airship_wi_fi_hotspot_lan_active)
+            WaitingForWifi -> UiText.Resource(R.string.airship_waiting_for_wi_fi_or_hotspot)
+            is Reconnecting -> UiText.Resource(R.string.airship_reconnecting_local_network_attempt_num, attempt)
+            is Failed -> UiText.Resource(R.string.airship_network_error_str, localizeRawErrorText(reason))
+            Stopped -> UiText.Resource(R.string.airship_stopped)
         }
 
     val isHealthy: Boolean

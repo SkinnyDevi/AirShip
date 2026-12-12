@@ -2,7 +2,8 @@ package com.airship.features.auth
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.airship.designsystem.AirShipLocalization
+import com.airship.designsystem.UiText
+import com.skdvcsm.airship.R
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,8 +17,8 @@ data class AuthFormUiState(
     val confirmPassword: String = "",
     val username: String = "",
     val isSubmitting: Boolean = false,
-    val errorMessage: String? = null,
-    val infoMessage: String? = null
+    val errorMessage: UiText? = null,
+    val infoMessage: UiText? = null
 ) {
     val passwordRequirements: PasswordRequirementStatus
         get() = AuthValidation.evaluatePasswordRequirements(password)
@@ -97,7 +98,7 @@ class AuthViewModel(
     fun sendPasswordReset() {
         val validatedEmail = AuthValidation.validateAuthEmail(_uiState.value.email)
         if (validatedEmail is AuthResult.Failure) {
-            setError(validatedEmail.error.message)
+            setError(validatedEmail.error.uiText)
             return
         }
         val email = (validatedEmail as AuthResult.Success).value
@@ -105,18 +106,18 @@ class AuthViewModel(
             _uiState.update { it.copy(isSubmitting = true, errorMessage = null, infoMessage = null) }
             val domainCheck = emailDomainValidator.ensureDomainCanReceiveEmail(email)
             if (domainCheck is AuthResult.Failure) {
-                _uiState.update { it.copy(isSubmitting = false, errorMessage = domainCheck.error.message) }
+                _uiState.update { it.copy(isSubmitting = false, errorMessage = domainCheck.error.uiText) }
                 return@launch
             }
             when (val result = authService.sendPasswordReset(email)) {
                 is AuthResult.Success -> _uiState.update {
                     it.copy(
                         isSubmitting = false,
-                        infoMessage = AirShipLocalization.format("Password reset email sent to %s.", email)
+                        infoMessage = UiText.Resource(R.string.airship_password_reset_email_sent_to_str, email)
                     )
                 }
                 is AuthResult.Failure -> _uiState.update {
-                    it.copy(isSubmitting = false, errorMessage = result.error.message)
+                    it.copy(isSubmitting = false, errorMessage = result.error.uiText)
                 }
             }
         }
@@ -124,9 +125,9 @@ class AuthViewModel(
 
     private fun submitSignIn(state: AuthFormUiState) {
         val emailResult = AuthValidation.validateAuthEmail(state.email)
-        if (emailResult is AuthResult.Failure) return setError(emailResult.error.message)
+        if (emailResult is AuthResult.Failure) return setError(emailResult.error.uiText)
         val passwordResult = AuthValidation.validateAuthPassword(state.password, enforcePolicy = false)
-        if (passwordResult is AuthResult.Failure) return setError(passwordResult.error.message)
+        if (passwordResult is AuthResult.Failure) return setError(passwordResult.error.uiText)
 
         val email = (emailResult as AuthResult.Success).value
         val password = (passwordResult as AuthResult.Success).value
@@ -135,13 +136,13 @@ class AuthViewModel(
 
     private fun submitCreateAccount(state: AuthFormUiState) {
         val usernameResult = AuthValidation.validateAuthUsername(state.username)
-        if (usernameResult is AuthResult.Failure) return setError(usernameResult.error.message)
+        if (usernameResult is AuthResult.Failure) return setError(usernameResult.error.uiText)
         val emailResult = AuthValidation.validateAuthEmail(state.email)
-        if (emailResult is AuthResult.Failure) return setError(emailResult.error.message)
+        if (emailResult is AuthResult.Failure) return setError(emailResult.error.uiText)
         val passwordResult = AuthValidation.validateAuthPassword(state.password, enforcePolicy = true)
-        if (passwordResult is AuthResult.Failure) return setError(passwordResult.error.message)
+        if (passwordResult is AuthResult.Failure) return setError(passwordResult.error.uiText)
         val confirmResult = AuthValidation.validatePasswordConfirmation(state.password, state.confirmPassword)
-        if (confirmResult is AuthResult.Failure) return setError(confirmResult.error.message)
+        if (confirmResult is AuthResult.Failure) return setError(confirmResult.error.uiText)
 
         val username = (usernameResult as AuthResult.Success).value
         val email = (emailResult as AuthResult.Success).value
@@ -158,7 +159,7 @@ class AuthViewModel(
             val domainCheck = emailDomainValidator.ensureDomainCanReceiveEmail(normalizedEmail)
             if (domainCheck is AuthResult.Failure) {
                 _uiState.update {
-                    it.copy(isSubmitting = false, errorMessage = domainCheck.error.message)
+                    it.copy(isSubmitting = false, errorMessage = domainCheck.error.uiText)
                 }
                 return@launch
             }
@@ -168,13 +169,13 @@ class AuthViewModel(
                     onAuthenticated(result.value)
                 }
                 is AuthResult.Failure -> _uiState.update {
-                    it.copy(isSubmitting = false, errorMessage = result.error.message)
+                    it.copy(isSubmitting = false, errorMessage = result.error.uiText)
                 }
             }
         }
     }
 
-    private fun setError(message: String) {
+    private fun setError(message: UiText) {
         _uiState.update { it.copy(errorMessage = message, infoMessage = null) }
     }
 }

@@ -1,6 +1,8 @@
 package com.airship.features.settings
 
 import com.airship.corebridge.TransferProtocolConstants
+import com.airship.designsystem.UiText
+import com.airship.designsystem.localizeRawErrorText
 import com.airship.features.auth.AuthenticatedAccount
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -19,7 +21,10 @@ object CloudUserAccountDefaults {
 
 sealed class CloudUserAccountResult<out T> {
     data class Success<T>(val value: T) : CloudUserAccountResult<T>()
-    data class Failure(val message: String) : CloudUserAccountResult<Nothing>()
+    data class Failure(
+        val message: String,
+        val uiText: UiText = localizeRawErrorText(message)
+    ) : CloudUserAccountResult<Nothing>()
 }
 
 // -----------------------------------------------------------------------------

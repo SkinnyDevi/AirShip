@@ -23,7 +23,8 @@ import com.airship.corebridge.platform.MediaStoreStorageExporter
 import com.airship.corebridge.platform.NsdPeerBrowser
 import com.airship.corebridge.platform.NsdPeerBrowsing
 import com.airship.corebridge.platform.NsdPortAdvertiser
-import com.airship.designsystem.AirShipLocalization
+import com.airship.designsystem.UiText
+import com.skdvcsm.airship.R
 import com.airship.corebridge.platform.NsdPortAdvertising
 import com.airship.corebridge.platform.ReceivedFileExporting
 import com.airship.corebridge.platform.defaultAndroidDeviceName
@@ -162,7 +163,10 @@ class RustAirShipCoreBridge(
     override suspend fun refreshDiscovery(): BridgeResult<Unit> = withContext(ioDispatcher) {
         if (wifiMonitor?.hasActiveWifi() == false) {
             recoveryWorker.handleWifiLost()
-            return@withContext BridgeResult.Failure(AirShipLocalization.string("Wi-Fi is not connected"))
+            return@withContext BridgeResult.Failure(
+                message = "Wi-Fi is not connected",
+                uiText = UiText.Resource(R.string.airship_wi_fi_is_not_connected)
+            )
         }
         if (rustCore.boundListeningPort() == null || !recoveryWorker.stateFlow.value.isHealthy) {
             return@withContext recoveryWorker.triggerManualRecovery()
@@ -175,7 +179,8 @@ class RustAirShipCoreBridge(
         if (wifiMonitor?.hasActiveWifi() == false) {
             recoveryWorker.handleWifiLost()
             return@withContext BridgeResult.Failure(
-                AirShipLocalization.string("Wi-Fi is turned off. Connect to a Wi-Fi network first.")
+                message = "Wi-Fi is turned off. Connect to a Wi-Fi network first.",
+                uiText = UiText.Resource(R.string.airship_wi_fi_is_turned_off_connect_to_a_wi_fi_network_f)
             )
         }
         recoveryWorker.triggerManualRecovery()
@@ -230,7 +235,10 @@ class RustAirShipCoreBridge(
     override suspend fun updateLocalDeviceAlias(newAlias: String): BridgeResult<Unit> = withContext(ioDispatcher) {
         val trimmed = newAlias.trim()
         if (trimmed.isEmpty()) {
-            return@withContext BridgeResult.Failure(AirShipLocalization.string("Device alias cannot be empty"))
+            return@withContext BridgeResult.Failure(
+                message = "Device alias cannot be empty",
+                uiText = UiText.Resource(R.string.airship_device_alias_cannot_be_empty)
+            )
         }
         mutateLocalIdentity { rustCore.updateLocalAlias(trimmed) }
     }

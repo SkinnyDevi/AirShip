@@ -48,6 +48,7 @@ import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalAutofillManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.password
 import androidx.compose.ui.semantics.semantics
@@ -59,7 +60,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airship.designsystem.AirShipColors
-import com.airship.designsystem.localizedString
+import com.skdvcsm.airship.R
 
 @Composable
 private fun PasswordRequirementRow(
@@ -95,11 +96,11 @@ fun PasswordRequirementsChecklist(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        PasswordRequirementRow(localizedString("At least 8 characters"), status.hasMinimumLength)
-        PasswordRequirementRow(localizedString("One uppercase letter (A-Z)"), status.hasUppercase)
-        PasswordRequirementRow(localizedString("One lowercase letter (a-z)"), status.hasLowercase)
-        PasswordRequirementRow(localizedString("One number (0-9)"), status.hasNumeric)
-        PasswordRequirementRow(localizedString("One special character (!@#\$%^&*...)"), status.hasSpecialCharacter)
+        PasswordRequirementRow(stringResource(R.string.airship_at_least_8_characters), status.hasMinimumLength)
+        PasswordRequirementRow(stringResource(R.string.airship_one_uppercase_letter_a_z), status.hasUppercase)
+        PasswordRequirementRow(stringResource(R.string.airship_one_lowercase_letter_a_z), status.hasLowercase)
+        PasswordRequirementRow(stringResource(R.string.airship_one_number_0_9), status.hasNumeric)
+        PasswordRequirementRow(stringResource(R.string.airship_one_special_character), status.hasSpecialCharacter)
     }
 }
 
@@ -125,7 +126,7 @@ private fun AuthModeSelector(
                     inactiveBorderColor = AirShipColors.TextSecondary.copy(alpha = 0.30f)
                 )
             ) {
-                Text(text = mode.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(text = stringResource(mode.titleRes), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -163,7 +164,11 @@ fun SecurePasswordTextField(
             IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
                 Icon(
                     imageVector = if (isPasswordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                    contentDescription = if (isPasswordVisible) localizedString("Hide password") else localizedString("Show password"),
+                    contentDescription = if (isPasswordVisible) {
+                        stringResource(R.string.airship_hide_password)
+                    } else {
+                        stringResource(R.string.airship_show_password)
+                    },
                     tint = AirShipColors.TextSecondary
                 )
             }
@@ -220,7 +225,7 @@ fun AuthFlowSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = uiState.mode.title,
+                text = stringResource(uiState.mode.titleRes),
                 color = AirShipColors.TextPrimary,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold
@@ -233,7 +238,7 @@ fun AuthFlowSheet(
                 OutlinedTextField(
                     value = uiState.username,
                     onValueChange = viewModel::updateUsername,
-                    label = { Text(localizedString("Username")) },
+                    label = { Text(stringResource(R.string.airship_username)) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -242,7 +247,7 @@ fun AuthFlowSheet(
             OutlinedTextField(
                 value = uiState.email,
                 onValueChange = viewModel::updateEmail,
-                label = { Text(localizedString("Email")) },
+                label = { Text(stringResource(R.string.airship_email)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Email,
@@ -259,7 +264,7 @@ fun AuthFlowSheet(
             SecurePasswordTextField(
                 value = uiState.password,
                 onValueChange = viewModel::updatePassword,
-                label = localizedString("Password"),
+                label = stringResource(R.string.airship_password),
                 autofillContentType = if (uiState.mode == AuthMode.CreateAccount) {
                     ContentType.NewPassword
                 } else {
@@ -274,7 +279,7 @@ fun AuthFlowSheet(
                 SecurePasswordTextField(
                     value = uiState.confirmPassword,
                     onValueChange = viewModel::updateConfirmPassword,
-                    label = localizedString("Confirm Password"),
+                    label = stringResource(R.string.airship_confirm_password),
                     autofillContentType = ContentType.NewPassword,
                     imeAction = ImeAction.Done,
                     onImeDone = submitWithAutofillCommit
@@ -282,10 +287,10 @@ fun AuthFlowSheet(
                 PasswordRequirementsChecklist(status = uiState.passwordRequirements)
             }
             uiState.errorMessage?.let { error ->
-                Text(text = error, color = AirShipColors.DestructiveRed, fontSize = 13.sp)
+                Text(text = error.asString(), color = AirShipColors.DestructiveRed, fontSize = 13.sp)
             }
             uiState.infoMessage?.let { info ->
-                Text(text = info, color = AirShipColors.StatusGreen, fontSize = 13.sp)
+                Text(text = info.asString(), color = AirShipColors.StatusGreen, fontSize = 13.sp)
             }
             val submitButtonContainerColor by animateColorAsState(
                 targetValue = if (uiState.canSubmit) {
@@ -332,7 +337,7 @@ fun AuthFlowSheet(
                     )
                 } else {
                     Text(
-                        text = uiState.mode.submitButtonTitle,
+                        text = stringResource(uiState.mode.submitButtonTitleRes),
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(vertical = 4.dp)
                     )
@@ -347,7 +352,7 @@ fun AuthFlowSheet(
                     enabled = !uiState.isSubmitting,
                     modifier = Modifier.align(Alignment.CenterHorizontally)
                 ) {
-                    Text(text = localizedString("Forgot Password?"), color = AirShipColors.AccentCyan)
+                    Text(text = stringResource(R.string.airship_forgot_password), color = AirShipColors.AccentCyan)
                 }
             }
         }

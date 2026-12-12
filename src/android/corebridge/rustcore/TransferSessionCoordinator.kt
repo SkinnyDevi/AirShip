@@ -9,7 +9,8 @@ import com.airship.corebridge.TransferProgressUpdate
 import com.airship.corebridge.platform.ForegroundTransferGuarding
 import com.airship.corebridge.platform.NsdPeerBrowsing
 import com.airship.corebridge.platform.ReceivedFileExporting
-import com.airship.designsystem.AirShipLocalization
+import com.airship.designsystem.UiText
+import com.skdvcsm.airship.R
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -58,13 +59,13 @@ internal class TransferSessionCoordinator(
         items: List<OutgoingAttachmentBridgeModel>,
         onProgress: (TransferProgressUpdate) -> Unit
     ) {
-        if (items.isEmpty()) throw CoreBridgeError.InvalidPayload(AirShipLocalization.string("Package is empty"))
+        if (items.isEmpty()) throw CoreBridgeError.InvalidPayload("Package is empty")
         val endpoint = peerBrowser.findPeerEndpoint(targetPeerId)
             ?: throw CoreBridgeError.PeerNotFound(targetPeerId)
         val statusText = if (items.size == 1) {
-            AirShipLocalization.string("Sending 1 item...")
+            UiText.Resource(R.string.airship_sending_1_item)
         } else {
-            AirShipLocalization.format("Sending %d items...", items.size)
+            UiText.Resource(R.string.airship_sending_num_items, items.size)
         }
         withForegroundGuard(statusText) {
             rustCore.sendPackage(endpoint.hostAddress, endpoint.port, items, onProgress)
@@ -81,9 +82,9 @@ internal class TransferSessionCoordinator(
         onProgress: (TransferProgressUpdate) -> Unit
     ): List<IncomingItemBridgeModel> {
         val statusText = if (itemIds.size == 1) {
-            AirShipLocalization.string("Receiving 1 item...")
+            UiText.Resource(R.string.airship_receiving_1_item)
         } else {
-            AirShipLocalization.format("Receiving %d items...", itemIds.size)
+            UiText.Resource(R.string.airship_receiving_num_items, itemIds.size)
         }
         return withForegroundGuard(statusText) {
             val downloaded = rustCore.downloadIncomingItems(packageId, itemIds, onProgress)
@@ -102,7 +103,7 @@ internal class TransferSessionCoordinator(
         rustCore.rejectIncomingPackage(packageId, reason)
     }
 
-    private inline fun <T> withForegroundGuard(statusText: String, operation: () -> T): T {
+    private inline fun <T> withForegroundGuard(statusText: UiText, operation: () -> T): T {
         foregroundTransferGuard.beginTransfer(statusText)
         return try {
             operation()

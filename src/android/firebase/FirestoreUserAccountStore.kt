@@ -1,8 +1,9 @@
 package com.airship.firebase
 
 import android.util.Log
-import com.airship.designsystem.AirShipLocalization
+import com.airship.designsystem.UiText
 import com.airship.features.auth.AuthenticatedAccount
+import com.skdvcsm.airship.R
 import com.airship.features.settings.CloudUserAccountDefaults
 import com.airship.features.settings.CloudUserAccountResult
 import com.airship.features.settings.CloudUserAccountStore
@@ -96,7 +97,10 @@ class FirestoreUserAccountStore(
         CloudUserAccountResult.Success(profile)
     }.getOrElse { error ->
         Log.e("AirShipFirestore", "fetchOrBootstrapProfile failed for uid=${account.uid}", error)
-        CloudUserAccountResult.Failure(error.localizedMessage ?: AirShipLocalization.string("Failed to load user profile"))
+        CloudUserAccountResult.Failure(
+            message = error.localizedMessage ?: "Failed to load user profile",
+            uiText = error.localizedMessage?.let(UiText::Plain) ?: UiText.Resource(R.string.airship_failed_to_load_user_profile)
+        )
     }
 
     override suspend fun updateUsername(
@@ -109,7 +113,10 @@ class FirestoreUserAccountStore(
         CloudUserAccountResult.Success(Unit)
     }.getOrElse { error ->
         Log.e("AirShipFirestore", "updateUsername failed for uid=$uid", error)
-        CloudUserAccountResult.Failure(error.localizedMessage ?: AirShipLocalization.string("Failed to update username"))
+        CloudUserAccountResult.Failure(
+            message = error.localizedMessage ?: "Failed to update username",
+            uiText = error.localizedMessage?.let(UiText::Plain) ?: UiText.Resource(R.string.airship_failed_to_update_username)
+        )
     }
 
     override suspend fun updateAvatarEmoji(
@@ -121,7 +128,10 @@ class FirestoreUserAccountStore(
         CloudUserAccountResult.Success(Unit)
     }.getOrElse { error ->
         Log.e("AirShipFirestore", "updateAvatarEmoji failed for uid=$uid", error)
-        CloudUserAccountResult.Failure(error.localizedMessage ?: AirShipLocalization.string("Failed to update avatar emoji"))
+        CloudUserAccountResult.Failure(
+            message = error.localizedMessage ?: "Failed to update avatar emoji",
+            uiText = error.localizedMessage?.let(UiText::Plain) ?: UiText.Resource(R.string.airship_failed_to_update_avatar_emoji)
+        )
     }
 
     override suspend fun deleteAccountDocument(uid: String): CloudUserAccountResult<Unit> = runCatching {
@@ -129,7 +139,10 @@ class FirestoreUserAccountStore(
         CloudUserAccountResult.Success(Unit)
     }.getOrElse { error ->
         Log.e("AirShipFirestore", "deleteAccountDocument failed for uid=$uid", error)
-        CloudUserAccountResult.Failure(error.localizedMessage ?: AirShipLocalization.string("Failed to delete user document"))
+        CloudUserAccountResult.Failure(
+            message = error.localizedMessage ?: "Failed to delete user document",
+            uiText = error.localizedMessage?.let(UiText::Plain) ?: UiText.Resource(R.string.airship_failed_to_delete_user_document)
+        )
     }
 
     override fun observeAccountDeleted(uid: String): Flow<Unit> = callbackFlow {

@@ -15,7 +15,6 @@ import com.airship.corebridge.TransferProgressUpdate
 import com.airship.corebridge.resolvedPeerAvatarEmoji
 import com.airship.corebridge.resolvedPeerDeviceName
 import com.airship.corebridge.platform.ContentUriStreamAdapter
-import com.airship.designsystem.AirShipLocalization
 import uniffi.airship_ffi.FfiAirShipException
 import uniffi.airship_ffi.FfiDownloadedItemResult
 import uniffi.airship_ffi.FfiIncomingPackageEvent
@@ -54,7 +53,7 @@ fun mapFfiException(error: Throwable): CoreBridgeError = when (error) {
         CoreBridgeError.InvalidPayload(error.detail)
     else ->
         CoreBridgeError.TransferFailed(
-            error.message ?: AirShipLocalization.string("Unexpected core bridge error")
+            error.message ?: "Unexpected core bridge error"
         )
 }
 
@@ -92,7 +91,7 @@ private fun resolveOutgoingPayloadSource(
     }
     val uriString = item.contentUri
         ?: throw CoreBridgeError.InvalidPayload(
-            AirShipLocalization.format("Attachment '%s' has no payload source", item.name)
+            "Attachment '${item.name}' has no payload source"
         )
     val parsedUri = Uri.parse(uriString)
     if (parsedUri.scheme == "file" && !parsedUri.path.isNullOrBlank()) {

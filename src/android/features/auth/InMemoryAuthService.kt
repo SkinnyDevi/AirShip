@@ -1,6 +1,7 @@
 package com.airship.features.auth
 
-import com.airship.designsystem.AirShipLocalization
+import com.airship.designsystem.UiText
+import com.skdvcsm.airship.R
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -110,7 +111,8 @@ class InMemoryAuthService(
         runCatching { onBeforeDelete() }.onFailure { error ->
             return AuthResult.Failure(
                 AuthError.OperationFailed(
-                    error.message ?: AirShipLocalization.string("Failed to clean up account data.")
+                    error.message?.let(UiText::Plain)
+                        ?: UiText.Resource(R.string.airship_failed_to_clean_up_account_data)
                 )
             )
         }

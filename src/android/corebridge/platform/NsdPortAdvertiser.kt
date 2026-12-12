@@ -5,8 +5,8 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import com.airship.corebridge.LocalDeviceIdentity
 import com.airship.corebridge.TransferProtocolConstants
-import com.airship.designsystem.AirShipLocalization
 import com.airship.corebridge.resolvedPeerDeviceName
+import com.skdvcsm.airship.R
 
 fun truncatedUtf8Prefix(rawValue: String, maxBytes: Int): String {
     if (maxBytes <= 0 || rawValue.isEmpty()) return ""
@@ -59,8 +59,9 @@ private fun buildNsdServiceInfo(
 class NsdPortAdvertiser(
     context: Context
 ) : NsdPortAdvertising {
+    private val appContext = context.applicationContext
     private val nsdManager =
-        context.applicationContext.getSystemService(Context.NSD_SERVICE) as NsdManager
+        appContext.getSystemService(Context.NSD_SERVICE) as NsdManager
 
     @Volatile
     private var registrationListener: NsdManager.RegistrationListener? = null
@@ -82,7 +83,7 @@ class NsdPortAdvertiser(
             nsdManager.registerService(serviceInfo, NsdManager.PROTOCOL_DNS_SD, listener)
         }.onFailure { error ->
             registrationListener = null
-            onRegistrationFailed(error.message ?: AirShipLocalization.string("NSD registration threw exception"), true)
+            onRegistrationFailed(error.message ?: appContext.getString(R.string.airship_nsd_registration_threw_exception), true)
         }
     }
 
@@ -105,7 +106,7 @@ class NsdPortAdvertiser(
 
         override fun onRegistrationFailed(info: NsdServiceInfo, errorCode: Int) {
             registrationListener = null
-            onRegistrationFailed(AirShipLocalization.format("NSD registration failed (code %d)", errorCode), true)
+            onRegistrationFailed(appContext.getString(R.string.airship_nsd_registration_failed_code_num, errorCode), true)
         }
 
         override fun onServiceUnregistered(info: NsdServiceInfo) = Unit

@@ -2,7 +2,8 @@ package com.airship.features.auth
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.airship.designsystem.AirShipLocalization
+import com.airship.designsystem.UiText
+import com.skdvcsm.airship.R
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,8 +13,8 @@ import kotlinx.coroutines.launch
 data class ForgotPasswordUiState(
     val email: String = "",
     val isSubmitting: Boolean = false,
-    val errorMessage: String? = null,
-    val statusMessage: String? = null,
+    val errorMessage: UiText? = null,
+    val statusMessage: UiText? = null,
     val didSendResetEmail: Boolean = false
 ) {
     val canSubmit: Boolean
@@ -69,7 +70,7 @@ class ForgotPasswordViewModel(
                 it.copy(
                     didSendResetEmail = false,
                     statusMessage = null,
-                    errorMessage = validation.error.message
+                    errorMessage = validation.error.uiText
                 )
             }
             return
@@ -92,7 +93,7 @@ class ForgotPasswordViewModel(
                         isSubmitting = false,
                         didSendResetEmail = false,
                         statusMessage = null,
-                        errorMessage = domainCheck.error.message
+                        errorMessage = domainCheck.error.uiText
                     )
                 }
                 return@launch
@@ -103,8 +104,8 @@ class ForgotPasswordViewModel(
                         isSubmitting = false,
                         didSendResetEmail = true,
                         errorMessage = null,
-                        statusMessage = AirShipLocalization.format(
-                            "If an account exists for %s, a password reset link has been sent.",
+                        statusMessage = UiText.Resource(
+                            R.string.airship_if_an_account_exists_for_str_a_password_reset_li,
                             normalizedEmail
                         )
                     )
@@ -114,7 +115,7 @@ class ForgotPasswordViewModel(
                         isSubmitting = false,
                         didSendResetEmail = false,
                         statusMessage = null,
-                        errorMessage = result.error.message
+                        errorMessage = result.error.uiText
                     )
                 }
             }

@@ -3,6 +3,8 @@ package com.airship.features.auth
 import com.airship.corebridge.TransferProtocolConstants
 import com.airship.corebridge.resolvedPeerAvatarEmoji
 import com.airship.corebridge.resolvedPeerDeviceName
+import com.airship.designsystem.UiText
+import com.airship.designsystem.localizeRawErrorText
 import kotlinx.coroutines.flow.Flow
 
 // -----------------------------------------------------------------------------
@@ -29,7 +31,10 @@ data class TrustedContactRecord(
 
 sealed class TrustedContactsResult<out T> {
     data class Success<T>(val value: T) : TrustedContactsResult<T>()
-    data class Failure(val message: String) : TrustedContactsResult<Nothing>()
+    data class Failure(
+        val message: String,
+        val uiText: UiText = localizeRawErrorText(message)
+    ) : TrustedContactsResult<Nothing>()
 }
 
 interface TrustedContactsSyncing {

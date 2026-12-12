@@ -41,6 +41,7 @@ import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -50,7 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airship.designsystem.AirShipColors
-import com.airship.designsystem.localizedString
+import com.skdvcsm.airship.R
 
 @Composable
 private fun ForgotPasswordFeedbackBanner(
@@ -142,13 +143,13 @@ fun ForgotPasswordSheet(
                 modifier = Modifier.size(40.dp)
             )
             Text(
-                text = localizedString("Forgot Password?"),
+                text = stringResource(R.string.airship_forgot_password),
                 color = AirShipColors.TextPrimary,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = localizedString("Enter your account email address and we'll send you a link to reset your password."),
+                text = stringResource(R.string.airship_enter_your_account_email_address_and_we_ll_send),
                 color = AirShipColors.TextSecondary,
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center
@@ -156,13 +157,13 @@ fun ForgotPasswordSheet(
 
             uiState.errorMessage?.let { error ->
                 ForgotPasswordFeedbackBanner(
-                    text = error,
+                    text = error.asString(),
                     accentColor = AirShipColors.DestructiveRed,
                     icon = Icons.Rounded.ErrorOutline
                 )
             } ?: uiState.statusMessage?.let { status ->
                 ForgotPasswordFeedbackBanner(
-                    text = status,
+                    text = status.asString(),
                     accentColor = AirShipColors.StatusGreen,
                     icon = Icons.Rounded.CheckCircle
                 )
@@ -171,7 +172,7 @@ fun ForgotPasswordSheet(
             OutlinedTextField(
                 value = uiState.email,
                 onValueChange = viewModel::updateEmail,
-                label = { Text(localizedString("Email")) },
+                label = { Text(stringResource(R.string.airship_email)) },
                 singleLine = true,
                 enabled = !uiState.isSubmitting,
                 keyboardOptions = KeyboardOptions(
@@ -229,14 +230,18 @@ fun ForgotPasswordSheet(
                         )
                     }
                     Text(
-                        text = if (uiState.didSendResetEmail) localizedString("Done") else localizedString("Send Reset Link"),
+                        text = if (uiState.didSendResetEmail) {
+                            stringResource(R.string.airship_done)
+                        } else {
+                            stringResource(R.string.airship_send_reset_link)
+                        },
                         fontWeight = FontWeight.SemiBold
                     )
                 }
             }
 
             TextButton(onClick = onDismiss) {
-                Text(text = localizedString("Close"), color = AirShipColors.TextSecondary)
+                Text(text = stringResource(R.string.airship_close), color = AirShipColors.TextSecondary)
             }
         }
     }

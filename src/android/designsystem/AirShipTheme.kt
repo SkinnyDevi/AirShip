@@ -1,5 +1,7 @@
 package com.airship.designsystem
 
+import androidx.annotation.StringRes
+import com.skdvcsm.airship.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -23,13 +25,10 @@ import androidx.compose.ui.unit.dp
 // 1. Appearance Mode & Scheme Resolution
 // -----------------------------------------------------------------------------
 
-enum class AppearanceMode(private val defaultTitle: String, val storageValue: String) {
-    Auto(defaultTitle = "Auto", storageValue = "auto"),
-    Light(defaultTitle = "Light", storageValue = "light"),
-    Dark(defaultTitle = "Dark", storageValue = "dark");
-
-    val title: String
-        get() = AirShipLocalization.string(defaultTitle)
+enum class AppearanceMode(@param:StringRes val titleRes: Int, val storageValue: String) {
+    Auto(titleRes = R.string.airship_auto, storageValue = "auto"),
+    Light(titleRes = R.string.airship_light, storageValue = "light"),
+    Dark(titleRes = R.string.airship_dark, storageValue = "dark");
 
     companion object {
         fun fromStorageValue(rawValue: String?): AppearanceMode =

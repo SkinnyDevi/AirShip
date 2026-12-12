@@ -1,6 +1,9 @@
 package com.airship.features.auth
 
-import com.airship.designsystem.AirShipLocalization
+import androidx.annotation.StringRes
+import com.airship.designsystem.UiText
+import com.airship.designsystem.localizeRawErrorText
+import com.skdvcsm.airship.R
 
 // -----------------------------------------------------------------------------
 // 1. Validation Constants & Password Policy Models (iOS Parity)
@@ -32,17 +35,11 @@ data class PasswordRequirementStatus(
 }
 
 enum class AuthMode(
-    private val defaultTitle: String,
-    private val defaultSubmitButtonTitle: String
+    @param:StringRes val titleRes: Int,
+    @param:StringRes val submitButtonTitleRes: Int
 ) {
-    SignIn("Sign In", "Sign In"),
-    CreateAccount("Create Account", "Create Account");
-
-    val title: String
-        get() = AirShipLocalization.string(defaultTitle)
-
-    val submitButtonTitle: String
-        get() = AirShipLocalization.string(defaultSubmitButtonTitle)
+    SignIn(R.string.airship_sign_in, R.string.airship_sign_in),
+    CreateAccount(R.string.airship_create_account, R.string.airship_create_account)
 }
 
 // -----------------------------------------------------------------------------
@@ -67,94 +64,73 @@ sealed class AuthSessionState {
 }
 
 sealed class AuthError {
-    abstract val message: String
+    abstract val uiText: UiText
 
     data object EmptyEmail : AuthError() {
-        override val message: String
-            get() = AirShipLocalization.string("Please enter your email address.")
+        override val uiText: UiText = UiText.Resource(R.string.airship_please_enter_your_email_address)
     }
     data object InvalidEmailFormat : AuthError() {
-        override val message: String
-            get() = AirShipLocalization.string("Please enter a valid email address.")
+        override val uiText: UiText = UiText.Resource(R.string.airship_please_enter_a_valid_email_address)
     }
     data object EmptyPassword : AuthError() {
-        override val message: String
-            get() = AirShipLocalization.string("Please enter a password.")
+        override val uiText: UiText = UiText.Resource(R.string.airship_please_enter_a_password)
     }
     data class WeakPassword(val minimumLength: Int) : AuthError() {
-        override val message: String
-            get() = AirShipLocalization.format("Password must be at least %d characters.", minimumLength)
+        override val uiText: UiText = UiText.Resource(R.string.airship_password_must_be_at_least_num_characters, minimumLength)
     }
     data class PasswordTooLong(val maximumLength: Int) : AuthError() {
-        override val message: String
-            get() = AirShipLocalization.format("Password cannot exceed %d characters.", maximumLength)
+        override val uiText: UiText = UiText.Resource(R.string.airship_password_cannot_exceed_num_characters, maximumLength)
     }
     data object PasswordMissingUppercase : AuthError() {
-        override val message: String
-            get() = AirShipLocalization.string("Password must include at least one uppercase letter.")
+        override val uiText: UiText = UiText.Resource(R.string.airship_password_must_include_at_least_one_uppercase_let)
     }
     data object PasswordMissingLowercase : AuthError() {
-        override val message: String
-            get() = AirShipLocalization.string("Password must include at least one lowercase letter.")
+        override val uiText: UiText = UiText.Resource(R.string.airship_password_must_include_at_least_one_lowercase_let)
     }
     data object PasswordMissingNumeric : AuthError() {
-        override val message: String
-            get() = AirShipLocalization.string("Password must include at least one number.")
+        override val uiText: UiText = UiText.Resource(R.string.airship_password_must_include_at_least_one_number)
     }
     data object PasswordMissingSpecialCharacter : AuthError() {
-        override val message: String
-            get() = AirShipLocalization.string("Password must include at least one special character.")
+        override val uiText: UiText = UiText.Resource(R.string.airship_password_must_include_at_least_one_special_chara)
     }
     data object PasswordsDoNotMatch : AuthError() {
-        override val message: String
-            get() = AirShipLocalization.string("Passwords do not match.")
+        override val uiText: UiText = UiText.Resource(R.string.airship_passwords_do_not_match)
     }
     data object EmptyUsername : AuthError() {
-        override val message: String
-            get() = AirShipLocalization.string("Please enter a username.")
+        override val uiText: UiText = UiText.Resource(R.string.airship_please_enter_a_username)
     }
     data class UsernameTooShort(val minimumLength: Int) : AuthError() {
-        override val message: String
-            get() = AirShipLocalization.format("Username must be at least %d characters.", minimumLength)
+        override val uiText: UiText = UiText.Resource(R.string.airship_username_must_be_at_least_num_characters, minimumLength)
     }
     data class UsernameTooLong(val maximumLength: Int) : AuthError() {
-        override val message: String
-            get() = AirShipLocalization.format("Username cannot exceed %d characters.", maximumLength)
+        override val uiText: UiText = UiText.Resource(R.string.airship_username_cannot_exceed_num_characters, maximumLength)
     }
     data object InvalidCredentials : AuthError() {
-        override val message: String
-            get() = AirShipLocalization.string("Invalid email or password.")
+        override val uiText: UiText = UiText.Resource(R.string.airship_invalid_email_or_password)
     }
     data object AccountNotFound : AuthError() {
-        override val message: String
-            get() = AirShipLocalization.string("No account found with this email address.")
+        override val uiText: UiText = UiText.Resource(R.string.airship_no_account_found_with_this_email_address)
     }
     data object EmailDomainNotFound : AuthError() {
-        override val message: String
-            get() = AirShipLocalization.string("This email domain does not exist or cannot receive email.")
+        override val uiText: UiText = UiText.Resource(R.string.airship_this_email_domain_does_not_exist_or_cannot_recei)
     }
     data object EmailAlreadyInUse : AuthError() {
-        override val message: String
-            get() = AirShipLocalization.string("An account with this email already exists.")
+        override val uiText: UiText = UiText.Resource(R.string.airship_an_account_with_this_email_already_exists)
     }
     data object RequiresRecentLogin : AuthError() {
-        override val message: String
-            get() = AirShipLocalization.string("Please sign in again before completing this action.")
+        override val uiText: UiText = UiText.Resource(R.string.airship_please_sign_in_again_before_completing_this_acti)
     }
     data object TooManyRequests : AuthError() {
-        override val message: String
-            get() = AirShipLocalization.string("Too many attempts. Please wait a moment and try again.")
+        override val uiText: UiText = UiText.Resource(R.string.airship_too_many_attempts_please_wait_a_moment_and_try_a)
     }
     data object NetworkUnavailable : AuthError() {
-        override val message: String
-            get() = AirShipLocalization.string("Network unavailable. Check your connection and try again.")
+        override val uiText: UiText = UiText.Resource(R.string.airship_network_unavailable_check_your_connection_and_tr)
     }
     data object NotAuthenticated : AuthError() {
-        override val message: String
-            get() = AirShipLocalization.string("You must be signed in to perform this action.")
+        override val uiText: UiText = UiText.Resource(R.string.airship_you_must_be_signed_in_to_perform_this_action)
     }
-    data class OperationFailed(val detail: String) : AuthError() {
-        override val message: String get() = detail
+    data class OperationFailed(override val uiText: UiText) : AuthError() {
+        constructor(detail: String) : this(localizeRawErrorText(detail))
     }
 }
 

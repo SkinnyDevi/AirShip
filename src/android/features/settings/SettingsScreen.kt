@@ -45,17 +45,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airship.designsystem.AirShipColors
-import com.airship.designsystem.AirShipLocalization
 import com.airship.designsystem.AirShipSnackbarHost
 import com.airship.designsystem.AppNavigationTab
 import com.airship.designsystem.AppearanceMode
 import com.airship.designsystem.FloatingBottomBar
-import com.airship.designsystem.localizedString
 import com.airship.designsystem.showAirShipSnackbar
+import com.skdvcsm.airship.R
 
 private object SettingsScreenMetrics {
     val ScreenPadding = 16.dp
@@ -119,7 +120,7 @@ private fun SettingsRootContent(
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         Text(
-            text = localizedString("Settings"),
+            text = stringResource(R.string.tab_settings),
             color = AirShipColors.TextPrimary,
             fontSize = SettingsScreenMetrics.TitleFontSize,
             fontWeight = FontWeight.Bold,
@@ -147,8 +148,8 @@ private fun SettingsRootContent(
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 SettingsListRow(
-                    title = localizedString("User Settings"),
-                    subtitle = localizedString("Username, device name & local identity"),
+                    title = stringResource(R.string.airship_user_settings),
+                    subtitle = stringResource(R.string.airship_username_device_name_local_identity),
                     icon = Icons.Rounded.ManageAccounts,
                     onClick = onOpenUserSettings
                 )
@@ -157,8 +158,8 @@ private fun SettingsRootContent(
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
                 SettingsListRow(
-                    title = localizedString("Permissions"),
-                    subtitle = localizedString("Camera, files, local network & language"),
+                    title = stringResource(R.string.airship_permissions),
+                    subtitle = stringResource(R.string.airship_camera_files_local_network_language),
                     icon = Icons.Rounded.VerifiedUser,
                     onClick = onOpenPermissions
                 )
@@ -187,6 +188,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var isEmojiPickerVisible by remember { mutableStateOf(false) }
 
@@ -203,9 +205,9 @@ fun SettingsScreen(
         val message = uiState.feedbackMessage ?: return@LaunchedEffect
         val pendingUndo = uiState.undoAction
         val result = snackbarHostState.showAirShipSnackbar(
-            message = message,
+            message = message.asString(context),
             tone = uiState.feedbackTone,
-            actionLabel = if (pendingUndo != null) AirShipLocalization.string("Undo") else null,
+            actionLabel = if (pendingUndo != null) context.getString(R.string.airship_undo) else null,
             duration = if (pendingUndo != null) SnackbarDuration.Long else SnackbarDuration.Short
         )
         viewModel.consumeFeedback()

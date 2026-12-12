@@ -15,6 +15,7 @@ import com.airship.corebridge.platform.ForegroundTransferGuarding
 import com.airship.corebridge.platform.NsdPeerBrowsing
 import com.airship.corebridge.platform.NsdPortAdvertising
 import com.airship.corebridge.platform.ReceivedFileExporting
+import com.airship.designsystem.UiText
 import com.airship.corebridge.platform.isGenericFallbackDeviceName
 import com.airship.corebridge.platform.resolveAndroidDeviceModelName
 import com.airship.corebridge.platform.truncatedUtf8Prefix
@@ -192,7 +193,7 @@ private class FakeForegroundTransferGuard : ForegroundTransferGuarding {
     var beginCount = 0
     var endCount = 0
 
-    override fun beginTransfer(statusText: String) {
+    override fun beginTransfer(statusText: UiText) {
         beginCount += 1
     }
 

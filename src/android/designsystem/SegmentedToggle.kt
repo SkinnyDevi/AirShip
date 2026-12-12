@@ -1,5 +1,8 @@
 package com.airship.designsystem
 
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.stringResource
+import com.skdvcsm.airship.R
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -33,12 +36,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-enum class TransferModeOption(private val defaultTitle: String) {
-    Send("Send"),
-    Receive("Receive");
-
-    val title: String
-        get() = AirShipLocalization.string(defaultTitle)
+enum class TransferModeOption(@param:StringRes val titleRes: Int) {
+    Send(R.string.mode_send),
+    Receive(R.string.mode_receive)
 }
 
 private object SegmentedToggleMetrics {
@@ -105,7 +105,7 @@ private fun SegmentOptionButton(
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = localizedString(option.name),
+            text = stringResource(option.titleRes),
             color = textColor,
             fontSize = SegmentedToggleMetrics.LabelFontSize,
             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium

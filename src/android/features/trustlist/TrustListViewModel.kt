@@ -1,12 +1,14 @@
 package com.airship.features.trustlist
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.airship.corebridge.AirShipCoreBridge
 import com.airship.corebridge.BridgeResult
 import com.airship.corebridge.PeerBridgeModel
 import com.airship.corebridge.resolvedPeerAvatarEmoji
-import com.airship.designsystem.AirShipLocalization
+import com.airship.designsystem.UiText
+import com.skdvcsm.airship.R
 import com.airship.features.auth.AuthSessionProvider
 import com.airship.features.auth.DeviceRegistryResult
 import com.airship.features.auth.OwnAccountDeviceProviding
@@ -22,13 +24,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class SocialFilterTab(private val defaultTitle: String) {
-    All("All"),
-    Trusted("Trusted"),
-    Nearby("Nearby");
-
-    val title: String
-        get() = AirShipLocalization.string(defaultTitle)
+enum class SocialFilterTab(@param:StringRes val titleRes: Int) {
+    All(R.string.airship_all),
+    Trusted(R.string.airship_trusted),
+    Nearby(R.string.airship_nearby)
 }
 
 private fun isMeaningfulPeerAlias(alias: String, peerId: String): Boolean {
@@ -79,41 +78,41 @@ sealed class TrustListConfirmationAction {
     data class AddUser(val identifier: String, val alias: String) : TrustListConfirmationAction()
     data class ToggleTrust(val peer: PeerBridgeModel) : TrustListConfirmationAction()
 
-    val title: String
+    val title: UiText
         get() = when (this) {
-            is AddUser -> AirShipLocalization.string("Add User to Trust List")
+            is AddUser -> UiText.Resource(R.string.airship_add_user_to_trust_list)
             is ToggleTrust -> if (peer.isTrusted) {
-                AirShipLocalization.string("Remove from Trust List?")
+                UiText.Resource(R.string.airship_remove_from_trust_list)
             } else {
-                AirShipLocalization.string("Add to Trust List?")
+                UiText.Resource(R.string.airship_add_to_trust_list)
             }
         }
 
-    val message: String
+    val message: UiText
         get() = when (this) {
-            is AddUser -> AirShipLocalization.format("Add %s (%s) to your trust list?", alias, identifier)
+            is AddUser -> UiText.Resource(R.string.airship_add_str_str_to_your_trust_list, alias, identifier)
             is ToggleTrust -> if (peer.isTrusted) {
-                AirShipLocalization.format(
-                    "Incoming packages from %s (%s) will require manual approval.",
+                UiText.Resource(
+                    R.string.airship_incoming_packages_from_str_str_will_require_manu,
                     peer.displayAlias,
                     peer.identifier
                 )
             } else {
-                AirShipLocalization.format(
-                    "Incoming packages from %s (%s) will be downloaded automatically.",
+                UiText.Resource(
+                    R.string.airship_incoming_packages_from_str_str_will_be_downloade,
                     peer.displayAlias,
                     peer.identifier
                 )
             }
         }
 
-    val confirmButtonTitle: String
+    val confirmButtonTitle: UiText
         get() = when (this) {
-            is AddUser -> AirShipLocalization.string("Add User")
+            is AddUser -> UiText.Resource(R.string.airship_add_user)
             is ToggleTrust -> if (peer.isTrusted) {
-                AirShipLocalization.string("Remove Trust")
+                UiText.Resource(R.string.airship_remove_trust)
             } else {
-                AirShipLocalization.string("Trust")
+                UiText.Resource(R.string.airship_trust)
             }
         }
 
@@ -131,7 +130,7 @@ data class TrustListUiState(
     val isAddDrawerExpanded: Boolean = false,
     val newUserIdInput: String = "",
     val pendingConfirmation: TrustListConfirmationAction? = null,
-    val errorMessage: String? = null
+    val errorMessage: UiText? = null
 ) {
     val filteredPeers: List<PeerBridgeModel>
         get() {
@@ -274,7 +273,7 @@ class TrustListViewModel(
 
             is BridgeResult.Failure -> {
                 _uiState.update {
-                    it.copy(localSocialId = latestSocialId, errorMessage = result.message)
+                    it.copy(localSocialId = latestSocialId, errorMessage = result.uiText)
                 }
                 false
             }
@@ -349,7 +348,7 @@ class TrustListViewModel(
         if (trimmedId.isEmpty()) return
         if (trimmedId.equals(coreBridge.getLocalUserNameId(), ignoreCase = true)) {
             _uiState.update {
-                it.copy(errorMessage = AirShipLocalization.string("You cannot add your own device to the trust list."))
+                it.copy(errorMessage = UiText.Resource(R.string.airship_you_cannot_add_your_own_device_to_the_trust_list))
             }
             return
         }
@@ -411,7 +410,7 @@ class TrustListViewModel(
                 )
             }
             if (syncResult is TrustedContactsResult.Failure) {
-                _uiState.update { it.copy(errorMessage = syncResult.message) }
+                _uiState.update { it.copy(errorMessage = syncResult.uiText) }
             }
             loadPeers()
         }
@@ -429,7 +428,7 @@ class TrustListViewModel(
                     coreBridge.removePeer(action.identifier)
                     val syncResult = trustedContactsCoordinator?.syncDeleteContact(action.identifier)
                     if (syncResult is TrustedContactsResult.Failure) {
-                        _uiState.update { it.copy(errorMessage = syncResult.message) }
+                        _uiState.update { it.copy(errorMessage = syncResult.uiText) }
                     }
                     loadPeers()
                 }
@@ -443,7 +442,7 @@ class TrustListViewModel(
         if (trimmedId.isEmpty()) return
         if (trimmedId.equals(coreBridge.getLocalUserNameId(), ignoreCase = true)) {
             _uiState.update {
-                it.copy(errorMessage = AirShipLocalization.string("You cannot add your own device to the trust list."))
+                it.copy(errorMessage = UiText.Resource(R.string.airship_you_cannot_add_your_own_device_to_the_trust_list))
             }
             return
         }
@@ -456,7 +455,7 @@ class TrustListViewModel(
                 is DeviceRegistryResult.Success -> lookupResult.value
                 is DeviceRegistryResult.Failure -> {
                     if (existingPeer == null) {
-                        _uiState.update { it.copy(errorMessage = lookupResult.message) }
+                        _uiState.update { it.copy(errorMessage = lookupResult.uiText) }
                         return@launch
                     }
                     null
@@ -471,7 +470,7 @@ class TrustListViewModel(
             }
             val syncResult = trustedContactsCoordinator?.syncUpsertContact(contactRecord)
             if (syncResult is TrustedContactsResult.Failure) {
-                _uiState.update { it.copy(errorMessage = syncResult.message) }
+                _uiState.update { it.copy(errorMessage = syncResult.uiText) }
             }
             _uiState.value = _uiState.value.copy(
                 newUserIdInput = "",

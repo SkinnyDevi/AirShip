@@ -32,15 +32,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AirShipDimens
-import com.airship.designsystem.AirShipLocalization
+import com.airship.designsystem.UiText
 import com.airship.designsystem.airShipGlassSurface
-import com.airship.designsystem.localizedString
+import com.skdvcsm.airship.R
 import java.util.Locale
 
 private object SendComponentMetrics {
@@ -65,11 +66,11 @@ private object SendComponentMetrics {
     const val BytesPerMegabyte = 1024L * 1024L
 }
 
-internal fun formatSendActionTitle(itemCount: Int): String =
+internal fun formatSendActionTitle(itemCount: Int): UiText =
     if (itemCount == 1) {
-        AirShipLocalization.string("Send 1 Item")
+        UiText.Resource(R.string.airship_send_1_item)
     } else {
-        AirShipLocalization.format("Send %d Items", itemCount)
+        UiText.Resource(R.string.airship_send_num_items, itemCount)
     }
 
 internal fun formatStagedByteSize(byteSize: Long): String {
@@ -87,6 +88,15 @@ private fun iconForStagedItem(typeLabel: String): ImageVector = when (typeLabel)
     "Camera" -> Icons.Rounded.PhotoCamera
     "Text" -> Icons.Rounded.Description
     else -> Icons.Rounded.InsertDriveFile
+}
+
+@Composable
+private fun localizedStagedItemTypeLabel(typeLabel: String): String = when (typeLabel) {
+    "Photo" -> stringResource(R.string.airship_photo)
+    "Camera" -> stringResource(R.string.airship_camera)
+    "Text" -> stringResource(R.string.airship_text)
+    "File" -> stringResource(R.string.airship_file)
+    else -> typeLabel
 }
 
 @Composable
@@ -133,10 +143,10 @@ internal fun AttachmentActionRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(SendComponentMetrics.ActionRowSpacing)
     ) {
-        AttachmentButton(localizedString("Photos"), Icons.Rounded.Photo, Modifier.weight(1f), onPickPhotos)
-        AttachmentButton(localizedString("Camera"), Icons.Rounded.PhotoCamera, Modifier.weight(1f), onCaptureCamera)
-        AttachmentButton(localizedString("Files"), Icons.Rounded.Folder, Modifier.weight(1f), onPickFiles)
-        AttachmentButton(localizedString("Text"), Icons.Rounded.Description, Modifier.weight(1f), onAddText)
+        AttachmentButton(stringResource(R.string.airship_photos), Icons.Rounded.Photo, Modifier.weight(1f), onPickPhotos)
+        AttachmentButton(stringResource(R.string.airship_camera), Icons.Rounded.PhotoCamera, Modifier.weight(1f), onCaptureCamera)
+        AttachmentButton(stringResource(R.string.airship_files), Icons.Rounded.Folder, Modifier.weight(1f), onPickFiles)
+        AttachmentButton(stringResource(R.string.airship_text), Icons.Rounded.Description, Modifier.weight(1f), onAddText)
     }
 }
 
@@ -148,12 +158,12 @@ private fun EmptyStagingPlaceholder() {
     ) {
         Icon(
             imageVector = Icons.Rounded.Inbox,
-            contentDescription = localizedString("Empty package"),
+            contentDescription = stringResource(R.string.airship_empty_package),
             tint = AirShipColors.TextSecondary,
             modifier = Modifier.size(SendComponentMetrics.EmptyStateIconSize)
         )
         Text(
-            text = localizedString("No files selected"),
+            text = stringResource(R.string.airship_no_files_selected),
             color = AirShipColors.TextSecondary,
             fontSize = 15.sp
         )
@@ -174,7 +184,7 @@ private fun StagedItemRow(
     ) {
         Icon(
             imageVector = iconForStagedItem(item.typeLabel),
-            contentDescription = localizedString(item.typeLabel),
+            contentDescription = localizedStagedItemTypeLabel(item.typeLabel),
             tint = AirShipColors.AccentCyan,
             modifier = Modifier.size(SendComponentMetrics.StagedItemIconSize)
         )
@@ -194,7 +204,7 @@ private fun StagedItemRow(
         }
         Icon(
             imageVector = Icons.Rounded.Cancel,
-            contentDescription = localizedString("Remove"),
+            contentDescription = stringResource(R.string.airship_remove),
             tint = AirShipColors.TextSecondary,
             modifier = Modifier
                 .size(SendComponentMetrics.StagedItemIconSize)
@@ -252,12 +262,12 @@ internal fun SendPackageActionButton(
     ) {
         Icon(
             imageVector = Icons.Rounded.Send,
-            contentDescription = localizedString("Send Package"),
+            contentDescription = stringResource(R.string.airship_send_package),
             tint = AirShipColors.PrimaryDarkBackground,
             modifier = Modifier.size(SendComponentMetrics.SendButtonIconSize)
         )
         Text(
-            text = formatSendActionTitle(itemCount),
+            text = formatSendActionTitle(itemCount).asString(),
             color = AirShipColors.PrimaryDarkBackground,
             fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold

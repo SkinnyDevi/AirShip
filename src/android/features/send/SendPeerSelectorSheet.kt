@@ -55,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -66,15 +67,14 @@ import com.airship.corebridge.formattedPeerSubtitle
 import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AirShipDimens
 import com.airship.designsystem.AirShipIcon
-import com.airship.designsystem.AirShipLocalization
 import com.airship.designsystem.BlimpLogo
 import com.airship.designsystem.PeerEmojiAvatar
 import com.airship.designsystem.PeerRadarView
+import com.airship.designsystem.UiText
 import com.airship.designsystem.airShipGlassSurface
-import com.airship.designsystem.localizedErrorMessage
-import com.airship.designsystem.localizedString
+import com.airship.designsystem.localizeRawErrorText
 import com.airship.designsystem.radarPeerDisplayLabel
-import com.airship.designsystem.localizedFormat
+import com.skdvcsm.airship.R
 
 // -----------------------------------------------------------------------------
 // 1. Display Mode Enum & Formatting Helpers
@@ -85,11 +85,11 @@ enum class PeerSelectorDisplayMode {
     List
 }
 
-internal fun formatReadyToSendSummary(itemCount: Int): String =
+internal fun formatReadyToSendSummary(itemCount: Int): UiText =
     if (itemCount == 1) {
-        AirShipLocalization.string("Ready to send 1 item")
+        UiText.Resource(R.string.airship_ready_to_send_1_item)
     } else {
-        AirShipLocalization.format("Ready to send %d items", itemCount)
+        UiText.Resource(R.string.airship_ready_to_send_num_items, itemCount)
     }
 
 // -----------------------------------------------------------------------------
@@ -110,12 +110,12 @@ private fun SelectRecipientTopBar(
         IconButton(onClick = onBack) {
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = localizedString("Back"),
+                contentDescription = stringResource(R.string.airship_back),
                 tint = AirShipColors.TextPrimary
             )
         }
         Text(
-            text = localizedString("Select Recipient"),
+            text = stringResource(R.string.airship_select_recipient),
             color = AirShipColors.TextPrimary,
             fontSize = 19.sp,
             fontWeight = FontWeight.Bold
@@ -130,7 +130,7 @@ private fun SelectRecipientTopBar(
             } else {
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
-                    contentDescription = localizedString("Refresh peers"),
+                    contentDescription = stringResource(R.string.airship_refresh_peers),
                     tint = AirShipColors.AccentCyan
                 )
             }
@@ -153,13 +153,13 @@ private fun PackageSummaryCard(
     ) {
         Icon(
             imageVector = Icons.Rounded.Inventory2,
-            contentDescription = localizedString("Package"),
+            contentDescription = stringResource(R.string.airship_package),
             tint = AirShipColors.AccentCyan,
             modifier = Modifier.size(26.dp)
         )
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = formatReadyToSendSummary(itemCount),
+                text = formatReadyToSendSummary(itemCount).asString(),
                 color = AirShipColors.TextPrimary,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold
@@ -189,7 +189,7 @@ private fun ShowListModeButton(onClick: () -> Unit) {
     ) {
         Icon(
             imageVector = Icons.Rounded.MoreHoriz,
-            contentDescription = localizedString("Show nearby users in a list"),
+            contentDescription = stringResource(R.string.airship_show_nearby_users_in_a_list),
             modifier = Modifier.size(20.dp)
         )
     }
@@ -207,11 +207,11 @@ private fun ShowRadarModeButton(onClick: () -> Unit) {
     ) {
         Icon(
             imageVector = Icons.Rounded.Radar,
-            contentDescription = localizedString("Radar View"),
+            contentDescription = stringResource(R.string.airship_radar_view),
             modifier = Modifier.size(18.dp)
         )
         Spacer(modifier = Modifier.size(8.dp))
-        Text(text = localizedString("Radar View"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(text = stringResource(R.string.airship_radar_view), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -230,7 +230,7 @@ private fun ScanAgainButton(
         )
     ) {
         Text(
-            text = if (isRefreshing) localizedString("Scanning...") else localizedString("Scan Again"),
+            text = if (isRefreshing) stringResource(R.string.airship_scanning) else stringResource(R.string.airship_scan_again),
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold
         )
@@ -252,13 +252,13 @@ private fun EmptyRecipientsStatus(
             BlimpLogo(size = 96.dp)
         }
         Text(
-            text = localizedString("No nearby users found"),
+            text = stringResource(R.string.airship_no_nearby_users_found),
             color = AirShipColors.TextPrimary,
             fontSize = 17.sp,
             fontWeight = FontWeight.SemiBold
         )
         Text(
-            text = localizedString("Make sure recipients are on the same Wi-Fi network."),
+            text = stringResource(R.string.airship_make_sure_recipients_are_on_the_same_wi_fi_netwo),
             color = AirShipColors.TextSecondary,
             fontSize = 13.sp,
             textAlign = TextAlign.Center
@@ -300,7 +300,7 @@ private fun RadarSelectionContent(
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = localizedString("Searching for nearby users..."),
+                    text = stringResource(R.string.airship_searching_for_nearby_users),
                     color = AirShipColors.TextSecondary,
                     fontSize = 14.sp
                 )
@@ -313,7 +313,7 @@ private fun RadarSelectionContent(
             )
         } else {
             Text(
-                text = localizedString("Tap a nearby user to send"),
+                text = stringResource(R.string.airship_tap_a_nearby_user_to_send),
                 color = AirShipColors.TextSecondary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium
@@ -327,7 +327,7 @@ private fun NearbyPeerOptionRow(
     peer: PeerBridgeModel,
     onSelectPeer: (String) -> Unit
 ) {
-    val displayLabel = radarPeerDisplayLabel(peer)
+    val displayLabel = radarPeerDisplayLabel(peer).asString()
     val hapticFeedback = LocalHapticFeedback.current
     Row(
         modifier = Modifier
@@ -351,14 +351,14 @@ private fun NearbyPeerOptionRow(
         if (peer.isTrusted) {
             Icon(
                 imageVector = Icons.Rounded.Favorite,
-                contentDescription = localizedString("Trusted"),
+                contentDescription = stringResource(R.string.airship_trusted),
                 tint = AirShipColors.AccentHeart,
                 modifier = Modifier.size(16.dp)
             )
         }
         Icon(
             imageVector = AirShipIcon,
-            contentDescription = localizedFormat("Send to %s", displayLabel),
+            contentDescription = stringResource(R.string.airship_send_to_str, displayLabel),
             tint = AirShipColors.AccentCyan,
             modifier = Modifier.size(22.dp)
         )
@@ -407,17 +407,18 @@ private fun ListSelectionContent(
 // 5. Sending & Completed Transfer Views
 // -----------------------------------------------------------------------------
 
+@Composable
 private fun transferProgressStatusLabel(progress: TransferProgressUpdate?): String =
     when (val phase = progress?.phase) {
-        TransferProgressPhase.Connecting -> AirShipLocalization.string("Connecting to recipient...")
-        TransferProgressPhase.AwaitingApproval -> AirShipLocalization.string("Waiting for recipient approval...")
+        TransferProgressPhase.Connecting -> stringResource(R.string.airship_connecting_to_recipient)
+        TransferProgressPhase.AwaitingApproval -> stringResource(R.string.airship_waiting_for_recipient_approval)
         is TransferProgressPhase.Transferring -> {
             val percent = (progress.fractionCompleted * 100f).toInt().coerceIn(0, 100)
-            AirShipLocalization.format("Sending package (%d%%)...", percent)
+            stringResource(R.string.airship_sending_package_num, percent)
         }
-        TransferProgressPhase.Completed -> AirShipLocalization.string("Finishing transfer...")
-        is TransferProgressPhase.Failed -> phase.message
-        null -> AirShipLocalization.string("Sending package...")
+        TransferProgressPhase.Completed -> stringResource(R.string.airship_finishing_transfer)
+        is TransferProgressPhase.Failed -> localizeRawErrorText(phase.message).asString()
+        null -> stringResource(R.string.airship_sending_package)
     }
 
 @Composable
@@ -464,7 +465,7 @@ private fun SendingProgressView(
             colors = ButtonDefaults.outlinedButtonColors(contentColor = AirShipColors.DestructiveRed)
         ) {
             Text(
-                text = localizedString("Cancel Transfer"),
+                text = stringResource(R.string.airship_cancel_transfer),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
@@ -485,12 +486,12 @@ private fun CompletedTransferView(
     ) {
         Icon(
             imageVector = Icons.Rounded.CheckCircle,
-            contentDescription = localizedString("Sent"),
+            contentDescription = stringResource(R.string.airship_sent),
             tint = AirShipColors.StatusGreen,
             modifier = Modifier.size(64.dp)
         )
         Text(
-            text = localizedString("Package Sent!"),
+            text = stringResource(R.string.airship_package_sent),
             color = AirShipColors.TextPrimary,
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold
@@ -505,7 +506,7 @@ private fun CompletedTransferView(
             )
         ) {
             Text(
-                text = localizedString("Done"),
+                text = stringResource(R.string.airship_done),
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(vertical = 6.dp)
@@ -521,7 +522,7 @@ private fun CompletedTransferView(
             )
         ) {
             Text(
-                text = localizedString("Send Again"),
+                text = stringResource(R.string.airship_send_again),
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(vertical = 6.dp)
@@ -539,14 +540,14 @@ private fun TransferErrorDialog(
     message: String,
     onDismiss: () -> Unit
 ) {
-    val localizedMessage = localizedErrorMessage(message)
-    val rejectedPrefix = localizedString("Transfer rejected: %s").substringBefore("%").trim()
+    val localizedMessage = localizeRawErrorText(message).asString()
+    val rejectedPrefix = stringResource(R.string.airship_transfer_rejected_str, "").trim()
     val isRejected = message.contains("rejected", ignoreCase = true) ||
         (rejectedPrefix.isNotEmpty() && localizedMessage.startsWith(rejectedPrefix, ignoreCase = true))
     val dialogTitle = if (isRejected) {
-        localizedString("Transfer Rejected")
+        stringResource(R.string.airship_transfer_rejected)
     } else {
-        localizedString("Transfer Error")
+        stringResource(R.string.airship_transfer_error)
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -578,7 +579,7 @@ private fun TransferErrorDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text(text = localizedString("OK"), color = AirShipColors.AccentCyan, fontWeight = FontWeight.SemiBold)
+                Text(text = stringResource(R.string.airship_ok), color = AirShipColors.AccentCyan, fontWeight = FontWeight.SemiBold)
             }
         }
     )

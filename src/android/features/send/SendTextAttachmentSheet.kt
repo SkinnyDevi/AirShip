@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -49,7 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AirShipDimens
 import com.airship.designsystem.airShipGlassSurface
-import com.airship.designsystem.localizedString
+import com.skdvcsm.airship.R
 
 private object TextAttachmentSheetMetrics {
     val SheetPadding = 16.dp
@@ -85,13 +86,13 @@ private fun TextSheetHeader(onCancel: () -> Unit) {
             modifier = Modifier.align(Alignment.CenterStart)
         ) {
             Text(
-                text = localizedString("Cancel"),
+                text = stringResource(R.string.airship_cancel),
                 color = AirShipColors.TextSecondary,
                 fontSize = 15.sp
             )
         }
         Text(
-            text = localizedString("Add Text"),
+            text = stringResource(R.string.airship_add_text),
             color = AirShipColors.TextPrimary,
             fontSize = 17.sp,
             fontWeight = FontWeight.SemiBold,
@@ -114,7 +115,7 @@ private fun TextEditorCard(
     ) {
         if (draftText.isEmpty()) {
             Text(
-                text = localizedString("Type or paste text to share..."),
+                text = stringResource(R.string.airship_type_or_paste_text_to_share),
                 color = AirShipColors.TextSecondary,
                 fontSize = 15.sp
             )
@@ -141,11 +142,11 @@ private fun PasteClipboardButton(onPaste: () -> Unit) {
     ) {
         Icon(
             imageVector = Icons.Rounded.ContentPaste,
-            contentDescription = localizedString("Paste"),
+            contentDescription = stringResource(R.string.airship_paste),
             modifier = Modifier.size(TextAttachmentSheetMetrics.PasteIconSize)
         )
         Spacer(modifier = Modifier.size(TextAttachmentSheetMetrics.PasteContentSpacing))
-        Text(text = localizedString("Paste"), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Text(text = stringResource(R.string.airship_paste), fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -169,7 +170,7 @@ private fun SubmitTextButton(
             disabledContentColor = AirShipColors.OnAccentForeground.copy(alpha = TextAttachmentSheetMetrics.DisabledAlpha)
         )
     ) {
-        Text(text = localizedString("Add Text"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(text = stringResource(R.string.airship_add_text), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

@@ -7,8 +7,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.skdvcsm.airship.R
 
 private object BlimpLogoMetrics {
     const val GlyphScaleFactor = 0.62f
@@ -27,7 +29,7 @@ fun BlimpLogo(
     ) {
         Icon(
             imageVector = AirShipIcon,
-            contentDescription = localizedString("AirShip Blimp Logo"),
+            contentDescription = stringResource(R.string.airship_airship_blimp_logo),
             tint = AirShipColors.AccentCyan,
             modifier = Modifier.size(size * BlimpLogoMetrics.GlyphScaleFactor)
         )

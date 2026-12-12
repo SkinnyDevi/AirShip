@@ -1,7 +1,8 @@
 package com.airship.firebase
 
-import com.airship.designsystem.AirShipLocalization
+import com.airship.designsystem.UiText
 import com.airship.features.auth.AuthError
+import com.skdvcsm.airship.R
 import com.airship.features.auth.AuthResult
 import com.airship.features.auth.AuthService
 import com.airship.features.auth.AuthSessionState
@@ -36,7 +37,7 @@ private fun FirebaseUser?.toAuthSessionState(): AuthSessionState {
     )
 }
 
-internal fun mapFirebaseAuthErrorCode(errorCode: String, fallbackMessage: String): AuthError =
+internal fun mapFirebaseAuthErrorCode(errorCode: String, fallbackUiText: UiText): AuthError =
     when (errorCode) {
         "ERROR_INVALID_EMAIL" -> AuthError.InvalidEmailFormat
         "ERROR_MISSING_EMAIL" -> AuthError.EmptyEmail
@@ -47,7 +48,7 @@ internal fun mapFirebaseAuthErrorCode(errorCode: String, fallbackMessage: String
         "ERROR_REQUIRES_RECENT_LOGIN" -> AuthError.RequiresRecentLogin
         "ERROR_TOO_MANY_REQUESTS" -> AuthError.TooManyRequests
         "ERROR_NETWORK_REQUEST_FAILED" -> AuthError.NetworkUnavailable
-        else -> AuthError.OperationFailed(fallbackMessage)
+        else -> AuthError.OperationFailed(fallbackUiText)
     }
 
 private fun mapFirebaseAuthError(error: Throwable): AuthError = when (error) {
@@ -61,14 +62,18 @@ private fun mapFirebaseAuthError(error: Throwable): AuthError = when (error) {
     is FirebaseAuthInvalidCredentialsException ->
         mapFirebaseAuthErrorCode(
             errorCode = error.errorCode,
-            fallbackMessage = AuthError.InvalidCredentials.message
+            fallbackUiText = AuthError.InvalidCredentials.uiText
         )
     is FirebaseAuthException ->
         mapFirebaseAuthErrorCode(
             errorCode = error.errorCode,
-            fallbackMessage = error.localizedMessage ?: AirShipLocalization.string("Authentication failed.")
+            fallbackUiText = error.localizedMessage?.let(UiText::Plain)
+                ?: UiText.Resource(R.string.airship_authentication_failed)
         )
-    else -> AuthError.OperationFailed(error.localizedMessage ?: AirShipLocalization.string("Authentication failed."))
+    else -> AuthError.OperationFailed(
+        error.localizedMessage?.let(UiText::Plain)
+            ?: UiText.Resource(R.string.airship_authentication_failed)
+    )
 }
 
 class FirebaseAuthAdapter(
@@ -93,7 +98,7 @@ class FirebaseAuthAdapter(
         runCatching {
             val result = firebaseAuth.signInWithEmailAndPassword(email, password).await()
             val account = result.user.toAuthSessionState().currentAccount
-                ?: return AuthResult.Failure(AuthError.OperationFailed(AirShipLocalization.string("Missing user session.")))
+                ?: return AuthResult.Failure(AuthError.OperationFailed(UiText.Resource(R.string.airship_missing_user_session)))
             _sessionFlow.value = AuthSessionState.SignedIn(account)
             AuthResult.Success(account)
         }.getOrElse { AuthResult.Failure(mapFirebaseAuthError(it)) }
@@ -107,7 +112,7 @@ class FirebaseAuthAdapter(
         return try {
             val result = firebaseAuth.createUserWithEmailAndPassword(email, password).await()
             val user = result.user
-                ?: return AuthResult.Failure(AuthError.OperationFailed(AirShipLocalization.string("Account creation returned no user.")))
+                ?: return AuthResult.Failure(AuthError.OperationFailed(UiText.Resource(R.string.airship_account_creation_returned_no_user)))
             val profileUpdate = UserProfileChangeRequest.Builder()
                 .setDisplayName(username)
                 .build()

@@ -7,9 +7,9 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import com.airship.corebridge.PeerBridgeModel
 import com.airship.corebridge.TransferProtocolConstants
-import com.airship.designsystem.AirShipLocalization
 import com.airship.corebridge.resolvedPeerAvatarEmoji
 import com.airship.corebridge.resolvedPeerDeviceName
+import com.skdvcsm.airship.R
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -100,8 +100,9 @@ class NsdPeerBrowser(
     private val multicastLockController: MulticastLockControlling = MulticastLockController(context),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 ) : NsdPeerBrowsing {
+    private val appContext = context.applicationContext
     private val nsdManager =
-        context.applicationContext.getSystemService(Context.NSD_SERVICE) as NsdManager
+        appContext.getSystemService(Context.NSD_SERVICE) as NsdManager
     private val resolveMutex = Mutex()
     private val callbackExecutor = Executors.newSingleThreadExecutor()
     private val discoveredById = MutableStateFlow<Map<String, DiscoveredLanPeer>>(emptyMap())
@@ -163,7 +164,7 @@ class NsdPeerBrowser(
             )
         }.onFailure { error ->
             discoveryListener = null
-            failureCallback(error.message ?: AirShipLocalization.string("Failed starting NSD discovery"), true)
+            failureCallback(error.message ?: appContext.getString(R.string.airship_failed_starting_nsd_discovery), true)
         }
     }
 
@@ -187,7 +188,7 @@ class NsdPeerBrowser(
             override fun onDiscoveryStopped(serviceType: String) = Unit
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
                 stopDiscoverySession()
-                failureCallback(AirShipLocalization.format("NSD discovery failed (code %d)", errorCode), true)
+                failureCallback(appContext.getString(R.string.airship_nsd_discovery_failed_code_num, errorCode), true)
             }
 
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit

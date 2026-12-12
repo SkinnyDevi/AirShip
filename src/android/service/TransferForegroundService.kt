@@ -8,7 +8,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
-import com.airship.designsystem.AirShipLocalization
+import com.skdvcsm.airship.R
 
 class TransferForegroundService : Service() {
 
@@ -16,19 +16,17 @@ class TransferForegroundService : Service() {
         const val CHANNEL_ID = "airship_transfer_channel"
         const val NOTIFICATION_ID = 1001
         const val EXTRA_STATUS_TEXT = "airship_transfer_status_text"
-        private const val DEFAULT_STATUS_TEXT = "Active transfer in progress..."
     }
 
     override fun onCreate() {
         super.onCreate()
-        AirShipLocalization.bindResources(resources)
         createNotificationChannel()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val statusText = intent?.getStringExtra(EXTRA_STATUS_TEXT)
             ?.takeIf { it.isNotBlank() }
-            ?: AirShipLocalization.string(DEFAULT_STATUS_TEXT)
+            ?: getString(R.string.airship_active_transfer_in_progress)
         val notification = buildForegroundNotification(statusText)
         startForeground(NOTIFICATION_ID, notification)
         return START_NOT_STICKY
@@ -40,7 +38,7 @@ class TransferForegroundService : Service() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            AirShipLocalization.string("AirShip Active Transfers"),
+            getString(R.string.airship_airship_active_transfers),
             NotificationManager.IMPORTANCE_LOW
         )
         val notificationManager = getSystemService(NotificationManager::class.java)
@@ -49,7 +47,7 @@ class TransferForegroundService : Service() {
 
     private fun buildForegroundNotification(contentText: String): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(AirShipLocalization.string("AirShip Transfer"))
+            .setContentTitle(getString(R.string.airship_airship_transfer))
             .setContentText(contentText)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setOngoing(true)

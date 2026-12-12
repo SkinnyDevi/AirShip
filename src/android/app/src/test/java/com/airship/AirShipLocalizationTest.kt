@@ -4,12 +4,12 @@ import com.airship.corebridge.CoreBridgeError
 import com.airship.corebridge.NetworkInterfaceState
 import com.airship.corebridge.PeerBridgeModel
 import com.airship.corebridge.rustcore.mapFfiException
-import com.airship.designsystem.AirShipLocalization
-import com.airship.designsystem.radarPeerDisplayLabel
-import uniffi.airship_ffi.FfiAirShipException
 import com.airship.designsystem.AppNavigationTab
 import com.airship.designsystem.AppearanceMode
 import com.airship.designsystem.TransferModeOption
+import com.airship.designsystem.UiText
+import com.airship.designsystem.localizeRawErrorText
+import com.airship.designsystem.radarPeerDisplayLabel
 import com.airship.features.auth.AuthError
 import com.airship.features.auth.AuthMode
 import com.airship.features.send.formatReadyToSendSummary
@@ -19,43 +19,46 @@ import com.airship.features.settings.AppPermissionKind
 import com.airship.features.settings.AppPermissionStatus
 import com.airship.features.trustlist.SocialFilterTab
 import com.airship.features.trustlist.TrustListConfirmationAction
+import com.skdvcsm.airship.R
 import java.io.File
-import java.util.Locale
-import org.junit.After
+import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import uniffi.airship_ffi.FfiAirShipException
 
 class AirShipLocalizationTest {
 
-    @After
-    fun tearDown() {
-        AirShipLocalization.setLocaleForTesting(null)
-        AirShipLocalization.updateAppLocale(null)
-        AirShipLocalization.bindResources(null)
+    private fun locateResDirectory(): File? = listOf(
+        File("src/main/res"),
+        File("app/src/main/res"),
+        File("src/android/app/src/main/res")
+    ).firstOrNull { it.isDirectory }
+
+    private fun parseStringsXml(xmlFile: File): Map<String, String> {
+        val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(xmlFile)
+        val nodes = document.getElementsByTagName("string")
+        val parsed = LinkedHashMap<String, String>(nodes.length)
+        for (index in 0 until nodes.length) {
+            val element = nodes.item(index)
+            val name = element.attributes?.getNamedItem("name")?.nodeValue ?: continue
+            parsed[name] = element.textContent ?: ""
+        }
+        return parsed
     }
 
     @Test
-    fun testAllXmlLocaleFilesContainAllRegisteredKeysAndPreserveFormatSpecifiers() {
-        val resDir = AirShipLocalization.locateResDirectory()
+    fun testAllXmlLocaleFilesContainAllBaseKeysAndPreserveFormatSpecifiers() {
+        val resDir = locateResDirectory()
         assertNotNull("Could not locate Android res directory", resDir)
         val defaultXml = File(resDir!!, "values/strings.xml")
         assertTrue("Missing default values/strings.xml", defaultXml.isFile)
 
-        val defaultMap = AirShipLocalization.loadXmlStringsForDirectory(defaultXml)
-        val registeredNames = AirShipLocalization.registeredResourceNames()
-        assertTrue(registeredNames.isNotEmpty())
-
-        registeredNames.forEach { (englishKey, xmlName) ->
-            assertTrue(
-                "Missing '$xmlName' (for '$englishKey') in values/strings.xml",
-                defaultMap.containsKey(xmlName)
-            )
-            assertTrue(
-                "Blank value for '$xmlName' in values/strings.xml",
-                defaultMap[xmlName].orEmpty().isNotBlank()
-            )
+        val defaultMap = parseStringsXml(defaultXml)
+        assertTrue(defaultMap.isNotEmpty())
+        defaultMap.forEach { (key, value) ->
+            assertTrue("Blank value for '$key' in values/strings.xml", value.isNotBlank())
         }
 
         val localeDirs = resDir.listFiles { file ->
@@ -70,218 +73,122 @@ class AirShipLocalizationTest {
                 .toList()
 
         localeDirs.forEach { localeDir ->
-            val localeMap = AirShipLocalization.loadXmlStringsForDirectory(File(localeDir, "strings.xml"))
-            registeredNames.forEach { (englishKey, xmlName) ->
+            val localeMap = parseStringsXml(File(localeDir, "strings.xml"))
+            defaultMap.forEach { (xmlName, baseValue) ->
                 val localizedValue = localeMap[xmlName]
                 assertNotNull(
-                    "Missing '$xmlName' (for '$englishKey') in ${localeDir.name}/strings.xml",
+                    "Missing '$xmlName' in ${localeDir.name}/strings.xml",
                     localizedValue
                 )
                 assertTrue(
                     "Blank translation for '$xmlName' in ${localeDir.name}/strings.xml",
                     localizedValue!!.isNotBlank()
                 )
-                val baseSpecs = normalizedSpecifiers(defaultMap.getValue(xmlName))
-                val localizedSpecs = normalizedSpecifiers(localizedValue)
                 assertEquals(
                     "Format specifiers mismatch for '$xmlName' in ${localeDir.name}/strings.xml",
-                    baseSpecs,
-                    localizedSpecs
+                    normalizedSpecifiers(baseValue),
+                    normalizedSpecifiers(localizedValue)
                 )
             }
         }
     }
 
     @Test
-    fun testNavigationTransferAndAppearanceLabelsSwitchBetweenEnglishAndSpanish() {
-        AirShipLocalization.setLocaleForTesting(Locale.ENGLISH)
-        assertEquals("Transfer", AppNavigationTab.Transfer.title)
-        assertEquals("Settings", AppNavigationTab.Settings.title)
-        assertEquals("Send", TransferModeOption.Send.title)
-        assertEquals("Receive", TransferModeOption.Receive.title)
-        assertEquals("Light", AppearanceMode.Light.title)
-        assertEquals("Dark", AppearanceMode.Dark.title)
-        assertEquals("Send 1 Item", formatSendActionTitle(1))
-        assertEquals("Send 3 Items", formatSendActionTitle(3))
-        assertEquals("Ready to send 1 item", formatReadyToSendSummary(1))
-        assertEquals("Ready to send 4 items", formatReadyToSendSummary(4))
-
-        AirShipLocalization.setLocaleForTesting(Locale.forLanguageTag("es"))
-        assertEquals("Transferir", AppNavigationTab.Transfer.title)
-        assertEquals("Ajustes", AppNavigationTab.Settings.title)
-        assertEquals("Enviar", TransferModeOption.Send.title)
-        assertEquals("Recibir", TransferModeOption.Receive.title)
-        assertEquals("Claro", AppearanceMode.Light.title)
-        assertEquals("Oscuro", AppearanceMode.Dark.title)
-        assertEquals("Enviar 1 elemento", formatSendActionTitle(1))
-        assertEquals("Enviar 3 elementos", formatSendActionTitle(3))
-        assertEquals("Listo para enviar 1 elemento", formatReadyToSendSummary(1))
-        assertEquals("Listo para enviar 4 elementos", formatReadyToSendSummary(4))
+    fun testNavigationTransferAndAppearanceLabelsBindExpectedResources() {
+        assertEquals(R.string.tab_transfer, AppNavigationTab.Transfer.titleRes)
+        assertEquals(R.string.tab_social, AppNavigationTab.TrustList.titleRes)
+        assertEquals(R.string.tab_settings, AppNavigationTab.Settings.titleRes)
+        assertEquals(R.string.mode_send, TransferModeOption.Send.titleRes)
+        assertEquals(R.string.mode_receive, TransferModeOption.Receive.titleRes)
+        assertEquals(R.string.airship_auto, AppearanceMode.Auto.titleRes)
+        assertEquals(R.string.airship_light, AppearanceMode.Light.titleRes)
+        assertEquals(R.string.airship_dark, AppearanceMode.Dark.titleRes)
+        assertEquals(UiText.Resource(R.string.airship_send_1_item), formatSendActionTitle(1))
+        assertEquals(UiText.Resource(R.string.airship_send_num_items, 3), formatSendActionTitle(3))
+        assertEquals(UiText.Resource(R.string.airship_ready_to_send_1_item), formatReadyToSendSummary(1))
+        assertEquals(UiText.Resource(R.string.airship_ready_to_send_num_items, 4), formatReadyToSendSummary(4))
     }
 
     @Test
-    fun testAuthTrustListAndPermissionModelsLocalizeToSpanish() {
-        AirShipLocalization.setLocaleForTesting(Locale.forLanguageTag("es"))
-
-        assertEquals("Iniciar sesión", AuthMode.SignIn.title)
-        assertEquals("Crear cuenta", AuthMode.CreateAccount.title)
+    fun testAuthTrustListAndPermissionModelsBindExpectedResources() {
+        assertEquals(R.string.airship_sign_in, AuthMode.SignIn.titleRes)
+        assertEquals(R.string.airship_create_account, AuthMode.CreateAccount.titleRes)
+        assertEquals(UiText.Resource(R.string.airship_invalid_email_or_password), AuthError.InvalidCredentials.uiText)
         assertEquals(
-            "La contraseña debe tener al menos 8 caracteres.",
-            AuthError.WeakPassword(8).message
+            UiText.Resource(R.string.airship_password_must_be_at_least_num_characters, 8),
+            AuthError.WeakPassword(8).uiText
         )
+
+        assertEquals(R.string.airship_all, SocialFilterTab.All.titleRes)
+        assertEquals(R.string.airship_trusted, SocialFilterTab.Trusted.titleRes)
+        assertEquals(R.string.airship_nearby, SocialFilterTab.Nearby.titleRes)
+
+        val addUserAction = TrustListConfirmationAction.AddUser("USER_1", "Alice")
+        assertEquals(UiText.Resource(R.string.airship_add_user_to_trust_list), addUserAction.title)
         assertEquals(
-            "No se encontró ninguna cuenta con este correo electrónico.",
-            AuthError.AccountNotFound.message
-        )
-        assertEquals(
-            "Este dominio de correo no existe o no puede recibir correos.",
-            AuthError.EmailDomainNotFound.message
+            UiText.Resource(R.string.airship_add_str_str_to_your_trust_list, "Alice", "USER_1"),
+            addUserAction.message
         )
 
-        assertEquals("Todos", SocialFilterTab.All.title)
-        assertEquals("De confianza", SocialFilterTab.Trusted.title)
-        assertEquals("Cercanos", SocialFilterTab.Nearby.title)
-
-        val addUserAction = TrustListConfirmationAction.AddUser("USER_BOB", "Bob")
-        assertEquals("Añadir usuario a la lista de confianza", addUserAction.title)
-        assertEquals("¿Añadir a Bob (USER_BOB) a tu lista de confianza?", addUserAction.message)
-
-        val peer = PeerBridgeModel(
-            identifier = "USER_BOB",
-            displayAlias = "Bob",
-            fingerprintHex = "a".repeat(64),
-            isTrusted = false
-        )
+        val peer = PeerBridgeModel("USER_2", "Bob", "0".repeat(64), isTrusted = false)
         val toggleAction = TrustListConfirmationAction.ToggleTrust(peer)
-        assertEquals("¿Añadir a la lista de confianza?", toggleAction.title)
-        assertEquals("Confiar", toggleAction.confirmButtonTitle)
+        assertEquals(UiText.Resource(R.string.airship_add_to_trust_list), toggleAction.title)
+        assertEquals(
+            UiText.Resource(R.string.airship_incoming_packages_from_str_str_will_be_downloade, "Bob", "USER_2"),
+            toggleAction.message
+        )
 
-        assertEquals("Cámara", AppPermissionKind.Camera.title)
-        assertEquals("Fotos y archivos", AppPermissionKind.Files.title)
-        assertEquals("Descubrimiento en red local", AppPermissionKind.LocalNetworkDiscovery.title)
-        assertEquals("Idioma", AppPermissionKind.Language.title)
-        assertEquals("Permitido", AppPermissionStatus.Authorized.badgeLabel)
-        assertEquals("Permitir", AppPermissionAction.RequestAccess.buttonLabel)
+        assertEquals(R.string.airship_camera, AppPermissionKind.Camera.titleRes)
+        assertEquals(R.string.airship_photos_files, AppPermissionKind.Files.titleRes)
+        assertEquals(R.string.airship_local_network_discovery, AppPermissionKind.LocalNetworkDiscovery.titleRes)
+        assertEquals(R.string.airship_language, AppPermissionKind.Language.titleRes)
+        assertEquals(R.string.airship_allowed, AppPermissionStatus.Authorized.badgeLabelRes)
+        assertEquals(R.string.airship_allow, AppPermissionAction.RequestAccess.buttonLabelRes)
     }
 
     @Test
-    fun testFfiEmptyPayloadMapsToLocalizedCoreBridgeError() {
-        AirShipLocalization.setLocaleForTesting(Locale.ENGLISH)
-        val englishMapped = mapFfiException(FfiAirShipException.EmptyPayload())
-        assertTrue(englishMapped is CoreBridgeError.EmptyPayload)
-        assertEquals("Payload cannot be empty.", englishMapped.message)
-
-        AirShipLocalization.setLocaleForTesting(Locale.forLanguageTag("es"))
-        val spanishMapped = mapFfiException(FfiAirShipException.EmptyPayload())
-        assertTrue(spanishMapped is CoreBridgeError.EmptyPayload)
-        assertEquals("El contenido no puede estar vacío.", spanishMapped.message)
-    }
-
-    @Test
-    fun testNetworkStateStatusDescriptionsLocalizeBetweenEnglishAndSpanish() {
-        AirShipLocalization.setLocaleForTesting(Locale.ENGLISH)
-        assertEquals("Starting Local Network...", NetworkInterfaceState.Starting.statusDescription)
-        assertEquals("Wi-Fi / Hotspot LAN Active", NetworkInterfaceState.Active.statusDescription)
-        assertEquals("Waiting for Wi-Fi or Hotspot", NetworkInterfaceState.WaitingForWifi.statusDescription)
+    fun testNetworkStatesCoreBridgeErrorsAndRawErrorMapper() {
+        assertEquals(UiText.Resource(R.string.airship_starting_local_network), NetworkInterfaceState.Starting.statusText)
+        assertEquals(UiText.Resource(R.string.airship_wi_fi_hotspot_lan_active), NetworkInterfaceState.Active.statusText)
+        assertEquals(UiText.Resource(R.string.airship_waiting_for_wi_fi_or_hotspot), NetworkInterfaceState.WaitingForWifi.statusText)
         assertEquals(
-            "Reconnecting Local Network (Attempt 2)...",
-            NetworkInterfaceState.Reconnecting(2).statusDescription
+            UiText.Resource(R.string.airship_reconnecting_local_network_attempt_num, 2),
+            NetworkInterfaceState.Reconnecting(2).statusText
         )
         assertEquals(
-            "Network Error: Connection lost with peer. Please try again.",
-            NetworkInterfaceState.Failed("Broken pipe", isRecoverable = true).statusDescription
+            UiText.Resource(
+                R.string.airship_network_error_str,
+                UiText.Resource(R.string.airship_connection_lost_with_peer_please_try_again)
+            ),
+            NetworkInterfaceState.Failed("Broken pipe", isRecoverable = true).statusText
         )
-        assertEquals("Stopped", NetworkInterfaceState.Stopped.statusDescription)
+        assertEquals(UiText.Resource(R.string.airship_stopped), NetworkInterfaceState.Stopped.statusText)
 
-        AirShipLocalization.setLocaleForTesting(Locale.forLanguageTag("es"))
-        assertEquals("Iniciando red local...", NetworkInterfaceState.Starting.statusDescription)
-        assertEquals("Red local Wi-Fi / Zona Wi-Fi activa", NetworkInterfaceState.Active.statusDescription)
-        assertEquals("Esperando Wi-Fi o Zona Wi-Fi", NetworkInterfaceState.WaitingForWifi.statusDescription)
         assertEquals(
-            "Reconectando red local (intento 2)...",
-            NetworkInterfaceState.Reconnecting(2).statusDescription
-        )
-        assertEquals(
-            "Error de red: Se perdió la conexión con el dispositivo. Inténtalo de nuevo.",
-            NetworkInterfaceState.Failed("Broken pipe", isRecoverable = true).statusDescription
-        )
-        assertEquals("Detenido", NetworkInterfaceState.Stopped.statusDescription)
-    }
-
-    @Test
-    fun testLocalizeErrorMessageTranslatesPrefixedAndLowLevelErrors() {
-        AirShipLocalization.setLocaleForTesting(Locale.ENGLISH)
-        assertEquals(
-            "The transfer was cancelled by the sender.",
-            AirShipLocalization.localizeErrorMessage("The transfer was cancelled by the sender.")
+            UiText.Resource(R.string.airship_the_transfer_was_cancelled_by_the_sender),
+            localizeRawErrorText("The transfer was cancelled by the sender.")
         )
         assertEquals(
-            "Transfer rejected: Declined by user",
-            AirShipLocalization.localizeErrorMessage("Transfer rejected: Declined by user")
-        )
-
-        AirShipLocalization.setLocaleForTesting(Locale.forLanguageTag("es"))
-        assertEquals(
-            "La transferencia fue cancelada por el remitente.",
-            AirShipLocalization.localizeErrorMessage("The transfer was cancelled by the sender.")
+            UiText.Resource(
+                R.string.airship_transfer_rejected_str,
+                UiText.Resource(R.string.airship_declined_by_user)
+            ),
+            localizeRawErrorText("Transfer rejected: Declined by user")
         )
         assertEquals(
-            "Transferencia rechazada: Rechazado por el usuario",
-            AirShipLocalization.localizeErrorMessage("Transfer rejected: Declined by user")
+            UiText.Resource(R.string.airship_peer_not_found_str, "USER_1"),
+            localizeRawErrorText("Peer not found: USER_1")
         )
         assertEquals(
-            "Error en la transferencia: Se perdió la conexión con el dispositivo. Inténtalo de nuevo.",
-            AirShipLocalization.localizeErrorMessage("Transfer failed: Broken pipe")
+            UiText.Resource(R.string.airship_payload_cannot_be_empty),
+            CoreBridgeError.EmptyPayload().uiText
         )
         assertEquals(
-            "Dispositivo no encontrado: USER_1",
-            AirShipLocalization.localizeErrorMessage("Peer not found: USER_1")
-        )
-    }
-
-    @Test
-    fun testUpdateAppLocaleOverridesSystemLocaleAndResetsCleanly() {
-        AirShipLocalization.updateAppLocale(Locale.forLanguageTag("es"))
-        assertEquals(
-            "Ajustes",
-            AirShipLocalization.string("Settings", AirShipLocalization.activeLocale(systemLocale = Locale.ENGLISH))
+            UiText.Resource(R.string.airship_connection_lost_with_peer_please_try_again),
+            mapFfiException(FfiAirShipException.TransferFailed("Broken pipe")).uiText
         )
 
-        AirShipLocalization.updateAppLocale(Locale.ENGLISH)
-        assertEquals(
-            "Settings",
-            AirShipLocalization.string("Settings", AirShipLocalization.activeLocale(systemLocale = Locale.forLanguageTag("es")))
-        )
-
-        AirShipLocalization.updateAppLocale(null)
-        assertEquals(
-            "Ajustes",
-            AirShipLocalization.string("Settings", AirShipLocalization.activeLocale(systemLocale = Locale.forLanguageTag("es")))
-        )
-    }
-
-    @Test
-    fun testRadarPeerDisplayLabelLocalizesLoadingPlaceholder() {
-        val unresolved = PeerBridgeModel("USER_2", "   ", "0".repeat(64), false)
-
-        AirShipLocalization.setLocaleForTesting(Locale.ENGLISH)
-        assertEquals("Loading...", radarPeerDisplayLabel(unresolved))
-
-        AirShipLocalization.setLocaleForTesting(Locale.forLanguageTag("es"))
-        assertEquals("Cargando...", radarPeerDisplayLabel(unresolved))
-    }
-
-    @Test
-    fun testRegionalAndUnsupportedLocalesResolveAndFallbackCleanly() {
-        AirShipLocalization.setLocaleForTesting(Locale.forLanguageTag("es-MX"))
-        assertEquals("Ajustes", AirShipLocalization.string("Settings"))
-        assertEquals("Transferir", AppNavigationTab.Transfer.title)
-
-        AirShipLocalization.setLocaleForTesting(Locale.FRENCH)
-        assertEquals("Settings", AirShipLocalization.string("Settings"))
-        assertEquals("Transfer", AppNavigationTab.Transfer.title)
-
-        AirShipLocalization.setLocaleForTesting(Locale.JAPANESE)
-        assertEquals("Settings", AirShipLocalization.string("Settings"))
+        val unresolved = PeerBridgeModel("USER_9", "   ", "0".repeat(64), isTrusted = false)
+        assertEquals(UiText.Resource(R.string.airship_loading), radarPeerDisplayLabel(unresolved))
     }
 }

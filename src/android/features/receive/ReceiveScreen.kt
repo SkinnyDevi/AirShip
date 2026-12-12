@@ -66,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,7 +77,6 @@ import com.airship.corebridge.TransferProgressPhase
 import com.airship.corebridge.TransferProgressUpdate
 import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AirShipDimens
-import com.airship.designsystem.AirShipLocalization
 import com.airship.designsystem.AirShipSnackbarHost
 import com.airship.designsystem.AirShipSnackbarTone
 import com.airship.designsystem.AppNavigationTab
@@ -84,10 +84,9 @@ import com.airship.designsystem.FloatingBottomBar
 import com.airship.designsystem.PeerRadarView
 import com.airship.designsystem.SegmentedToggle
 import com.airship.designsystem.airShipGlassSurface
-import com.airship.designsystem.localizedErrorMessage
-import com.airship.designsystem.localizedFormat
-import com.airship.designsystem.localizedString
+import com.airship.designsystem.localizeRawErrorText
 import com.airship.designsystem.showAirShipSnackbar
+import com.skdvcsm.airship.R
 import kotlinx.coroutines.launch
 
 // -----------------------------------------------------------------------------
@@ -141,13 +140,13 @@ private fun RefreshPeersPillButton(
         } else {
             Icon(
                 imageVector = Icons.Rounded.Refresh,
-                contentDescription = localizedString("Refresh"),
+                contentDescription = stringResource(R.string.airship_refresh),
                 modifier = Modifier.size(18.dp)
             )
         }
         Spacer(modifier = Modifier.size(8.dp))
         Text(
-            text = if (isRefreshing) localizedString("Searching...") else localizedString("Refresh"),
+            text = if (isRefreshing) stringResource(R.string.airship_searching) else stringResource(R.string.airship_refresh),
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold
         )
@@ -174,12 +173,12 @@ private fun CopyTextPillButton(
     ) {
         Icon(
             imageVector = if (isCopied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-            contentDescription = if (isCopied) localizedString("Copied") else localizedString("Copy"),
+            contentDescription = if (isCopied) stringResource(R.string.airship_copied) else stringResource(R.string.airship_copy),
             modifier = Modifier.size(15.dp)
         )
         Spacer(modifier = Modifier.size(5.dp))
         Text(
-            text = if (isCopied) localizedString("Copied") else localizedString("Copy"),
+            text = if (isCopied) stringResource(R.string.airship_copied) else stringResource(R.string.airship_copy),
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold
         )
@@ -266,7 +265,11 @@ private fun ReceivedTextPreviewSheet(
                 )
                 Spacer(modifier = Modifier.size(8.dp))
                 Text(
-                    text = if (isCopied) localizedString("Copied to Clipboard") else localizedString("Copy Text"),
+                    text = if (isCopied) {
+                        stringResource(R.string.airship_copied_to_clipboard)
+                    } else {
+                        stringResource(R.string.airship_copy_text)
+                    },
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -291,12 +294,12 @@ private fun LocalDeviceIdentityPill(deviceName: String) {
         ) {
             Icon(
                 imageVector = Icons.Rounded.Smartphone,
-                contentDescription = localizedString("Your device"),
+                contentDescription = stringResource(R.string.airship_your_device_3),
                 tint = AirShipColors.AccentCyan,
                 modifier = Modifier.size(16.dp)
             )
             Text(
-                text = localizedString("Your device:"),
+                text = stringResource(R.string.airship_your_device),
                 color = AirShipColors.TextSecondary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
@@ -329,20 +332,20 @@ private fun WaitingState(
         PeerRadarView(nearbyPeers = nearbyPeers)
         if (nearbyPeers.isEmpty()) {
             Text(
-                text = localizedString("No nearby users found"),
+                text = stringResource(R.string.airship_no_nearby_users_found),
                 color = AirShipColors.TextPrimary,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = localizedString("Make sure devices are on the same Wi-Fi network."),
+                text = stringResource(R.string.airship_make_sure_devices_are_on_the_same_wi_fi_network),
                 color = AirShipColors.TextSecondary,
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center
             )
         } else {
             Text(
-                text = localizedString("Waiting for your package..."),
+                text = stringResource(R.string.airship_waiting_for_your_package),
                 color = AirShipColors.TextPrimary,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Medium
@@ -400,7 +403,7 @@ private fun ReceivedPackageRow(
                 val iconVector = if (item.isDownloaded) Icons.Rounded.CheckCircle else Icons.Rounded.DownloadForOffline
                 val iconTint = if (item.isDownloaded) AirShipColors.StatusGreen else AirShipColors.AccentCyan
                 val iconSize = if (item.isDownloaded) ReceiveScreenMetrics.DownloadedIconSize else ReceiveScreenMetrics.DownloadIconSize
-                Icon(imageVector = iconVector, contentDescription = localizedString("Download"), tint = iconTint, modifier = Modifier.size(iconSize))
+                Icon(imageVector = iconVector, contentDescription = stringResource(R.string.airship_download), tint = iconTint, modifier = Modifier.size(iconSize))
             }
         }
     }
@@ -423,9 +426,9 @@ private fun PackageReceivedState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(ReceiveScreenMetrics.PackageSpacing)
     ) {
-        Text(text = localizedString("Package Received!"), color = AirShipColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(text = stringResource(R.string.airship_package_received), color = AirShipColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         if (senderAlias != null) {
-            Text(text = localizedFormat("From %s", senderAlias), color = AirShipColors.AccentCyan, fontSize = 14.sp)
+            Text(text = stringResource(R.string.airship_from_str, senderAlias), color = AirShipColors.AccentCyan, fontSize = 14.sp)
         }
         LazyColumn(
             modifier = Modifier
@@ -458,7 +461,7 @@ private fun PackageReceivedState(
             ),
             shape = CircleShape
         ) {
-            Text(text = localizedString("Download All"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = stringResource(R.string.airship_download_all), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
         OutlinedButton(
             onClick = onDecline,
@@ -467,7 +470,7 @@ private fun PackageReceivedState(
             border = BorderStroke(1.dp, AirShipColors.TextSecondary.copy(alpha = 0.35f)),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = AirShipColors.TextSecondary)
         ) {
-            Text(text = localizedString("Decline"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = stringResource(R.string.airship_decline), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -484,9 +487,9 @@ private fun DownloadingState(
     }
     val statusText = if (transferringFraction != null) {
         val percent = (transferringFraction * 100f).toInt().coerceIn(0, 100)
-        localizedFormat("Downloading package (%d%%)...", percent)
+        stringResource(R.string.airship_downloading_package_num, percent)
     } else {
-        localizedString("Downloading package...")
+        stringResource(R.string.airship_downloading_package)
     }
     Column(
         modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp),
@@ -557,7 +560,7 @@ private fun SavedItemRow(
         } else {
             Icon(
                 imageVector = Icons.Rounded.CheckCircle,
-                contentDescription = localizedString("Saved"),
+                contentDescription = stringResource(R.string.airship_saved),
                 tint = AirShipColors.StatusGreen,
                 modifier = Modifier.size(ReceiveScreenMetrics.DownloadedIconSize)
             )
@@ -582,20 +585,20 @@ private fun CompletedState(
     ) {
         Icon(
             imageVector = Icons.Rounded.CheckCircle,
-            contentDescription = localizedString("Done"),
+            contentDescription = stringResource(R.string.airship_done),
             tint = AirShipColors.StatusGreen,
             modifier = Modifier.size(ReceiveScreenMetrics.CompletedIconSize)
         )
-        Text(text = localizedString("All Items Saved!"), color = AirShipColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(text = stringResource(R.string.airship_all_items_saved), color = AirShipColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         if (!senderAlias.isNullOrBlank()) {
             Text(
-                text = localizedFormat("From %s", senderAlias),
+                text = stringResource(R.string.airship_from_str, senderAlias),
                 color = AirShipColors.AccentCyan,
                 fontSize = 14.sp
             )
         }
         Text(
-            text = localizedString("Saved to Downloads › AirShip"),
+            text = stringResource(R.string.airship_saved_to_downloads_airship),
             color = AirShipColors.TextSecondary,
             fontSize = 12.sp
         )
@@ -627,7 +630,7 @@ private fun CompletedState(
             ),
             shape = CircleShape
         ) {
-            Text(text = localizedString("Done"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = stringResource(R.string.airship_done), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -657,7 +660,7 @@ private fun SenderCancellationDialog(
                     modifier = Modifier.size(26.dp)
                 )
                 Text(
-                    text = localizedString("Transfer Cancelled"),
+                    text = stringResource(R.string.airship_transfer_cancelled),
                     color = AirShipColors.TextPrimary,
                     fontWeight = FontWeight.Bold
                 )
@@ -665,13 +668,13 @@ private fun SenderCancellationDialog(
         },
         text = {
             Text(
-                text = localizedErrorMessage(message),
+                text = localizeRawErrorText(message).asString(),
                 color = AirShipColors.TextSecondary
             )
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text(text = localizedString("OK"), color = AirShipColors.AccentCyan, fontWeight = FontWeight.SemiBold)
+                Text(text = stringResource(R.string.airship_ok), color = AirShipColors.AccentCyan, fontWeight = FontWeight.SemiBold)
             }
         }
     )
@@ -698,7 +701,7 @@ fun ReceiveScreen(
             copiedItemId = item.identifier
             coroutineScope.launch {
                 snackbarHostState.showAirShipSnackbar(
-                    message = AirShipLocalization.string("Copied to clipboard"),
+                    message = context.getString(R.string.airship_copied_to_clipboard_2),
                     tone = AirShipSnackbarTone.Success,
                     duration = SnackbarDuration.Short
                 )
@@ -716,7 +719,7 @@ fun ReceiveScreen(
         snackbarHostState.showAirShipSnackbar(
             message = error,
             tone = AirShipSnackbarTone.Error,
-            actionLabel = AirShipLocalization.string("OK"),
+            actionLabel = context.getString(R.string.airship_ok),
             duration = SnackbarDuration.Short
         )
     }

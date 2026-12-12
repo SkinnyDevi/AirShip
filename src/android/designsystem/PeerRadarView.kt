@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airship.corebridge.PeerBridgeModel
 import com.airship.corebridge.resolvedPeerDeviceName
+import com.skdvcsm.airship.R
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -79,26 +81,25 @@ private object PeerRadarMetrics {
     const val PulseMinRadiusScale = 0.17f
     const val PulseMaxRadiusScale = 0.48f
     const val PulseMaxAlpha = 0.36f
-    const val LoadingPeerLabel = "Loading..."
 }
 
 // -----------------------------------------------------------------------------
 // 2. Pure Geometry, Label & Animation Helpers
 // -----------------------------------------------------------------------------
 
-fun radarPeerDisplayLabel(peer: PeerBridgeModel): String {
+fun radarPeerDisplayLabel(peer: PeerBridgeModel): UiText {
     val trimmedAlias = peer.displayAlias.trim()
     val trimmedIdentifier = peer.identifier.trim()
     val isUnresolvedAlias = trimmedAlias.isEmpty() ||
         trimmedAlias.equals(trimmedIdentifier, ignoreCase = true)
-    return if (isUnresolvedAlias) AirShipLocalization.string(PeerRadarMetrics.LoadingPeerLabel) else trimmedAlias
+    return if (isUnresolvedAlias) UiText.Resource(R.string.airship_loading) else UiText.Plain(trimmedAlias)
 }
 
 fun radarPeerDeviceLabel(peer: PeerBridgeModel): String? {
     val trimmedDeviceName = resolvedPeerDeviceName(peer.deviceName)
     if (trimmedDeviceName.isEmpty()) return null
-    val primaryLabel = radarPeerDisplayLabel(peer)
-    if (trimmedDeviceName.equals(primaryLabel, ignoreCase = true)) return null
+    val primaryLabel = (radarPeerDisplayLabel(peer) as? UiText.Plain)?.value
+    if (primaryLabel != null && trimmedDeviceName.equals(primaryLabel, ignoreCase = true)) return null
     return trimmedDeviceName
 }
 
@@ -214,7 +215,7 @@ private fun PeerAvatarWithTrustBadge(peer: PeerBridgeModel, displayLabel: String
         if (peer.isTrusted) {
             Icon(
                 imageVector = Icons.Rounded.Favorite,
-                contentDescription = localizedFormat("Trusted %s", displayLabel),
+                contentDescription = stringResource(R.string.airship_trusted_str, displayLabel),
                 tint = AirShipColors.AccentHeart,
                 modifier = Modifier
                     .offset(x = 2.dp, y = (-2).dp)
@@ -230,7 +231,7 @@ private fun OrbitalPeerNode(
     offset: OrbitalPeerOffset,
     onPeerSelected: ((PeerBridgeModel) -> Unit)?
 ) {
-    val displayLabel = radarPeerDisplayLabel(peer)
+    val displayLabel = radarPeerDisplayLabel(peer).asString()
     val deviceLabel = radarPeerDeviceLabel(peer)
     val accessibilityParts = buildList {
         add(displayLabel)

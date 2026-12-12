@@ -1,5 +1,8 @@
 package com.airship.designsystem
 
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.stringResource
+import com.skdvcsm.airship.R
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -54,15 +57,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 enum class AppNavigationTab(
-    private val defaultTitle: String,
+    @param:StringRes val titleRes: Int,
     val icon: ImageVector
 ) {
-    Transfer("Transfer", AirShipIcon),
-    TrustList("Social", Icons.Rounded.Group),
-    Settings("Settings", Icons.Rounded.Settings);
-
-    val title: String
-        get() = AirShipLocalization.string(defaultTitle)
+    Transfer(R.string.tab_transfer, AirShipIcon),
+    TrustList(R.string.tab_social, Icons.Rounded.Group),
+    Settings(R.string.tab_settings, Icons.Rounded.Settings)
 }
 
 private object FloatingBottomBarMetrics {
@@ -190,14 +190,15 @@ private fun NavigationTabItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(FloatingBottomBarMetrics.IconLabelSpacing)
     ) {
+        val tabTitle = stringResource(tab.titleRes)
         Icon(
             imageVector = tab.icon,
-            contentDescription = tab.title,
+            contentDescription = tabTitle,
             tint = contentColor,
             modifier = Modifier.size(FloatingBottomBarMetrics.IconSize)
         )
         Text(
-            text = tab.title,
+            text = tabTitle,
             color = contentColor,
             fontSize = 11.sp,
             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium

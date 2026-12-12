@@ -79,6 +79,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalAutofillManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -88,13 +89,12 @@ import com.airship.corebridge.NetworkInterfaceState
 import com.airship.corebridge.TransferProtocolConstants
 import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AppearanceMode
-import com.airship.designsystem.localizedFormat
-import com.airship.designsystem.localizedString
 import com.airship.designsystem.airShipGlassSurface
 import com.airship.features.auth.AuthSessionState
 import com.airship.features.auth.AuthValidation
 import com.airship.features.auth.PasswordRequirementsChecklist
 import com.airship.features.auth.SecurePasswordTextField
+import com.skdvcsm.airship.R
 import java.io.File
 
 // -----------------------------------------------------------------------------
@@ -130,7 +130,7 @@ internal fun ProfileEmojiAvatar(
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = Icons.Rounded.Edit,
-                    contentDescription = localizedString("Change avatar"),
+                    contentDescription = stringResource(R.string.airship_change_avatar),
                     tint = AirShipColors.OnAccentForeground,
                     modifier = Modifier.size(15.dp)
                 )
@@ -152,7 +152,7 @@ internal fun SubScreenTopBar(
         IconButton(onClick = onBack) {
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = localizedString("Back"),
+                contentDescription = stringResource(R.string.airship_back),
                 tint = AirShipColors.TextPrimary
             )
         }
@@ -193,7 +193,7 @@ internal fun AppearanceSegmentedCard(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = localizedString("Appearance"),
+                text = stringResource(R.string.airship_appearance),
                 color = AirShipColors.TextPrimary,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold
@@ -201,6 +201,7 @@ internal fun AppearanceSegmentedCard(
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 modes.forEachIndexed { index, mode ->
                     val isSelected = mode == selectedMode
+                    val modeTitle = stringResource(mode.titleRes)
                     SegmentedButton(
                         selected = isSelected,
                         onClick = {
@@ -219,12 +220,12 @@ internal fun AppearanceSegmentedCard(
                         icon = {
                             Icon(
                                 imageVector = appearanceModeIcon(mode),
-                                contentDescription = mode.title,
+                                contentDescription = modeTitle,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
                     ) {
-                        Text(text = mode.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(text = modeTitle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -254,7 +255,7 @@ internal fun EmojiAvatarPickerSheet(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = localizedString("Choose Avatar Emoji"),
+                text = stringResource(R.string.airship_choose_avatar_emoji),
                 color = AirShipColors.TextPrimary,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
@@ -337,7 +338,7 @@ private fun AccountFieldCard(
                 ),
                 modifier = Modifier.align(Alignment.End)
             ) {
-                Text(text = localizedString("Save"), fontWeight = FontWeight.SemiBold)
+                Text(text = stringResource(R.string.airship_save), fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -359,27 +360,27 @@ private fun ChangePasswordDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
         containerColor = AirShipColors.SecondaryCardBackground,
-        title = { Text(localizedString("Reset Password"), color = AirShipColors.TextPrimary, fontWeight = FontWeight.Bold) },
+        title = { Text(stringResource(R.string.airship_reset_password), color = AirShipColors.TextPrimary, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SecurePasswordTextField(
                     value = currentPassword,
                     onValueChange = { currentPassword = it },
-                    label = localizedString("Current Password"),
+                    label = stringResource(R.string.airship_current_password),
                     autofillContentType = ContentType.Password,
                     imeAction = ImeAction.Next
                 )
                 SecurePasswordTextField(
                     value = newPassword,
                     onValueChange = { newPassword = it },
-                    label = localizedString("New Password"),
+                    label = stringResource(R.string.airship_new_password),
                     autofillContentType = ContentType.NewPassword,
                     imeAction = ImeAction.Next
                 )
                 SecurePasswordTextField(
                     value = confirmPassword,
                     onValueChange = { confirmPassword = it },
-                    label = localizedString("Confirm New Password"),
+                    label = stringResource(R.string.airship_confirm_new_password),
                     autofillContentType = ContentType.NewPassword,
                     imeAction = ImeAction.Done
                 )
@@ -393,7 +394,7 @@ private fun ChangePasswordDialog(
                         modifier = Modifier.align(Alignment.CenterHorizontally)
                     ) {
                         Text(
-                            text = localizedString("Forgot current password? Send reset email"),
+                            text = stringResource(R.string.airship_forgot_current_password_send_reset_email),
                             color = AirShipColors.AccentCyan,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
@@ -411,12 +412,12 @@ private fun ChangePasswordDialog(
                 },
                 enabled = currentPassword.isNotEmpty() && requirements.satisfiesAll && newPassword == confirmPassword
             ) {
-                Text(localizedString("Update"), color = AirShipColors.AccentCyan, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.airship_update), color = AirShipColors.AccentCyan, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(localizedString("Cancel"), color = AirShipColors.TextSecondary)
+                Text(stringResource(R.string.airship_cancel), color = AirShipColors.TextSecondary)
             }
         }
     )
@@ -432,17 +433,17 @@ private fun DeleteCloudAccountDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
         containerColor = AirShipColors.SecondaryCardBackground,
-        title = { Text(localizedString("Delete Account?"), color = AirShipColors.TextPrimary, fontWeight = FontWeight.Bold) },
+        title = { Text(stringResource(R.string.airship_delete_account_2), color = AirShipColors.TextPrimary, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    localizedString("Enter your password to permanently delete your AirShip account and unregister all devices."),
+                    stringResource(R.string.airship_enter_your_password_to_permanently_delete_your_a),
                     color = AirShipColors.TextSecondary
                 )
                 SecurePasswordTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = localizedString("Current Password"),
+                    label = stringResource(R.string.airship_current_password),
                     autofillContentType = ContentType.Password,
                     imeAction = ImeAction.Done
                 )
@@ -456,12 +457,12 @@ private fun DeleteCloudAccountDialog(
                 },
                 enabled = password.isNotEmpty()
             ) {
-                Text(localizedString("Delete"), color = AirShipColors.DestructiveRed, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.airship_delete), color = AirShipColors.DestructiveRed, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(localizedString("Cancel"), color = AirShipColors.TextSecondary)
+                Text(stringResource(R.string.airship_cancel), color = AirShipColors.TextSecondary)
             }
         }
     )
@@ -487,7 +488,7 @@ private fun CloudAccountSection(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = localizedString("AirShip Account"),
+                text = stringResource(R.string.airship_airship_account),
                 color = AirShipColors.AccentCyan,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold
@@ -499,19 +500,19 @@ private fun CloudAccountSection(
                         shape = CircleShape,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(localizedString("Reset Password"), fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.airship_reset_password), fontWeight = FontWeight.SemiBold)
                     }
                     OutlinedButton(
                         onClick = onSignOut,
                         shape = CircleShape,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(localizedString("Sign Out"), color = AirShipColors.TextPrimary, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.airship_sign_out), color = AirShipColors.TextPrimary, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 AuthSessionState.SignedOut -> {
                     Text(
-                        text = localizedString("Sign in to sync your Trust List and authorize automatic downloads across your devices."),
+                        text = stringResource(R.string.airship_sign_in_to_sync_your_trust_list_and_authorize_au),
                         color = AirShipColors.TextSecondary,
                         fontSize = 13.sp
                     )
@@ -524,7 +525,7 @@ private fun CloudAccountSection(
                         ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(localizedString("Sign In / Create Account"), fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.airship_sign_in_create_account), fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -573,10 +574,10 @@ internal fun UserSettingsSubScreen(
             onDismissRequest = { isDeleteDialogVisible = false },
             shape = RoundedCornerShape(28.dp),
             containerColor = AirShipColors.SecondaryCardBackground,
-            title = { Text(localizedString("Delete Local Account?"), color = AirShipColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.airship_delete_local_account_2), color = AirShipColors.TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    localizedString("This clears your local username and emoji and regenerates your device identity."),
+                    stringResource(R.string.airship_this_clears_your_local_username_and_emoji_and_re),
                     color = AirShipColors.TextSecondary
                 )
             },
@@ -585,12 +586,12 @@ internal fun UserSettingsSubScreen(
                     isDeleteDialogVisible = false
                     onDeleteAccount()
                 }) {
-                    Text(localizedString("Delete"), color = AirShipColors.DestructiveRed, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.airship_delete), color = AirShipColors.DestructiveRed, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { isDeleteDialogVisible = false }) {
-                    Text(localizedString("Cancel"), color = AirShipColors.TextSecondary)
+                    Text(stringResource(R.string.airship_cancel), color = AirShipColors.TextSecondary)
                 }
             }
         )
@@ -600,7 +601,7 @@ internal fun UserSettingsSubScreen(
         modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        SubScreenTopBar(title = localizedString("User Settings"), onBack = onBack)
+        SubScreenTopBar(title = stringResource(R.string.airship_user_settings), onBack = onBack)
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = AirShipColors.SecondaryCardBackground,
@@ -616,22 +617,22 @@ internal fun UserSettingsSubScreen(
             ) {
                 ProfileEmojiAvatar(emoji = uiState.profile.avatarEmoji, onTapAvatar = onOpenEmojiPicker)
                 Text(text = uiState.profile.username, color = AirShipColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Text(text = localizedString("Tap avatar to customize"), color = AirShipColors.TextSecondary, fontSize = 12.sp)
+                Text(text = stringResource(R.string.airship_tap_avatar_to_customize), color = AirShipColors.TextSecondary, fontSize = 12.sp)
             }
         }
         AccountFieldCard(
-            label = localizedString("Username"),
+            label = stringResource(R.string.airship_username),
             value = usernameDraft,
             onValueChange = { usernameDraft = it },
             onSave = { onSaveUsername(usernameDraft) }
         )
         AccountFieldCard(
-            label = localizedString("Device Name"),
+            label = stringResource(R.string.airship_device_name),
             value = deviceNameDraft,
             onValueChange = { deviceNameDraft = it },
             onSave = { onSaveDeviceName(deviceNameDraft) },
-            placeholder = localizedString("e.g. Pixel 9"),
-            footnote = localizedString("Shown alongside your name to nearby AirShip devices.")
+            placeholder = stringResource(R.string.airship_e_g_pixel_9),
+            footnote = stringResource(R.string.airship_shown_alongside_your_name_to_nearby_airship_devi)
         )
         if (uiState.hasCloudAuthEnabled) {
             CloudAccountSection(
@@ -642,9 +643,9 @@ internal fun UserSettingsSubScreen(
             )
         }
         val syncFootnote = if (uiState.authSession.isAuthenticated) {
-            localizedString("Synced with your AirShip account. Device identity keys stay stored locally on this device.")
+            stringResource(R.string.airship_synced_with_your_airship_account_device_identity)
         } else {
-            localizedString("Device identity keys stay stored locally on this device. LAN transfers never leave your Wi-Fi network.")
+            stringResource(R.string.airship_device_identity_keys_stay_stored_locally_on_this)
         }
         Text(
             text = syncFootnote,
@@ -660,7 +661,7 @@ internal fun UserSettingsSubScreen(
                 border = BorderStroke(1.dp, AirShipColors.DestructiveRed.copy(alpha = 0.6f)),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = AirShipColors.DestructiveRed)
             ) {
-                Text(text = localizedString("Delete Account"), fontWeight = FontWeight.SemiBold)
+                Text(text = stringResource(R.string.airship_delete_account), fontWeight = FontWeight.SemiBold)
             }
         } else if (!uiState.hasCloudAuthEnabled) {
             OutlinedButton(
@@ -670,7 +671,7 @@ internal fun UserSettingsSubScreen(
                 border = BorderStroke(1.dp, AirShipColors.DestructiveRed.copy(alpha = 0.6f)),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = AirShipColors.DestructiveRed)
             ) {
-                Text(text = localizedString("Delete Local Account"), fontWeight = FontWeight.SemiBold)
+                Text(text = stringResource(R.string.airship_delete_local_account), fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -779,7 +780,7 @@ private fun OpenStorageFolderButton(
             modifier = Modifier.size(16.dp)
         )
         Spacer(modifier = Modifier.size(8.dp))
-        Text(text = localizedFormat("Open %s", folderPath), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(text = stringResource(R.string.airship_open_str, folderPath), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -810,6 +811,7 @@ private fun PermissionRowCard(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val permissionTitle = stringResource(item.kind.titleRes)
                 Box(
                     modifier = Modifier
                         .size(40.dp)
@@ -819,21 +821,21 @@ private fun PermissionRowCard(
                 ) {
                     Icon(
                         imageVector = permissionIcon(item.kind),
-                        contentDescription = item.kind.title,
+                        contentDescription = permissionTitle,
                         tint = AirShipColors.AccentCyan,
                         modifier = Modifier.size(20.dp)
                     )
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(text = item.kind.title, color = AirShipColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text(text = item.detailSummary, color = AirShipColors.TextSecondary, fontSize = 12.sp)
+                    Text(text = permissionTitle, color = AirShipColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(text = item.detailSummary.asString(), color = AirShipColors.TextSecondary, fontSize = 12.sp)
                     if (item.kind.showsStatusBadge) {
                         Surface(
                             shape = CircleShape,
                             color = badgeColor.copy(alpha = 0.14f)
                         ) {
                             Text(
-                                text = item.status.badgeLabel,
+                                text = stringResource(item.status.badgeLabelRes),
                                 color = badgeColor,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -842,13 +844,14 @@ private fun PermissionRowCard(
                         }
                     }
                 }
+                val actionLabelRes = item.action.buttonLabelRes
                 if (item.action == AppPermissionAction.OpenDetailView) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = localizedString("Open details"),
+                        contentDescription = stringResource(R.string.airship_open_details),
                         tint = AirShipColors.TextSecondary
                     )
-                } else if (item.action == AppPermissionAction.RequestAccess) {
+                } else if (item.action == AppPermissionAction.RequestAccess && actionLabelRes != null) {
                     Button(
                         onClick = onAction,
                         shape = CircleShape,
@@ -858,9 +861,9 @@ private fun PermissionRowCard(
                             contentColor = AirShipColors.OnAccentForeground
                         )
                     ) {
-                        Text(text = item.action.buttonLabel, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(text = stringResource(actionLabelRes), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
-                } else if (item.action.buttonLabel.isNotEmpty()) {
+                } else if (actionLabelRes != null) {
                     FilledTonalButton(
                         onClick = onAction,
                         shape = CircleShape,
@@ -870,7 +873,7 @@ private fun PermissionRowCard(
                             contentColor = AirShipColors.AccentCyan
                         )
                     ) {
-                        Text(text = item.action.buttonLabel, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(text = stringResource(actionLabelRes), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -904,7 +907,7 @@ internal fun PermissionsSubScreen(
         modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        SubScreenTopBar(title = localizedString("Permissions"), onBack = onBack)
+        SubScreenTopBar(title = stringResource(R.string.airship_permissions), onBack = onBack)
         uiState.permissionItems.forEach { item ->
             val isFilesPermission = item.kind == AppPermissionKind.Files
             PermissionRowCard(
@@ -957,10 +960,10 @@ internal fun LocalNetworkDiscoverySubScreen(
             onDismissRequest = { isResetConfirmVisible = false },
             shape = RoundedCornerShape(28.dp),
             containerColor = AirShipColors.SecondaryCardBackground,
-            title = { Text(localizedString("Reset Identity Certificate?"), color = AirShipColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.airship_reset_identity_certificate_2), color = AirShipColors.TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    localizedString("Peers that previously trusted this device will need to verify your new fingerprint."),
+                    stringResource(R.string.airship_peers_that_previously_trusted_this_device_will_n),
                     color = AirShipColors.TextSecondary
                 )
             },
@@ -969,12 +972,12 @@ internal fun LocalNetworkDiscoverySubScreen(
                     isResetConfirmVisible = false
                     onResetCertificate()
                 }) {
-                    Text(localizedString("Reset"), color = AirShipColors.DestructiveRed, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.airship_reset), color = AirShipColors.DestructiveRed, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { isResetConfirmVisible = false }) {
-                    Text(localizedString("Cancel"), color = AirShipColors.TextSecondary)
+                    Text(stringResource(R.string.airship_cancel), color = AirShipColors.TextSecondary)
                 }
             }
         )
@@ -984,7 +987,7 @@ internal fun LocalNetworkDiscoverySubScreen(
         modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        SubScreenTopBar(title = localizedString("Local Network Discovery"), onBack = onBack)
+        SubScreenTopBar(title = stringResource(R.string.airship_local_network_discovery), onBack = onBack)
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = AirShipColors.SecondaryCardBackground,
@@ -998,20 +1001,20 @@ internal fun LocalNetworkDiscoverySubScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(text = localizedString("Interface Status"), color = AirShipColors.TextPrimary, fontWeight = FontWeight.Medium)
+                    Text(text = stringResource(R.string.airship_interface_status), color = AirShipColors.TextPrimary, fontWeight = FontWeight.Medium)
                     val statusColor = when (uiState.networkState) {
                         is NetworkInterfaceState.Active -> AirShipColors.StatusGreen
                         is NetworkInterfaceState.Failed, is NetworkInterfaceState.Stopped -> AirShipColors.DestructiveRed
                         else -> Color(0xFFFF9500)
                     }
-                    Text(text = uiState.networkStatus, color = statusColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(text = uiState.networkStatus.asString(), color = statusColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(text = localizedString("Save Location"), color = AirShipColors.TextPrimary, fontWeight = FontWeight.Medium)
+                    Text(text = stringResource(R.string.airship_save_location), color = AirShipColors.TextPrimary, fontWeight = FontWeight.Medium)
                     Text(text = uiState.destinationFolderPath, color = AirShipColors.TextSecondary, fontSize = 13.sp)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(text = localizedString("Certificate Fingerprint"), color = AirShipColors.TextSecondary, fontSize = 12.sp)
+                    Text(text = stringResource(R.string.airship_certificate_fingerprint), color = AirShipColors.TextSecondary, fontSize = 12.sp)
                     Text(
                         text = uiState.certificateFingerprint,
                         color = AirShipColors.TextPrimary,
@@ -1036,7 +1039,7 @@ internal fun LocalNetworkDiscoverySubScreen(
             } else {
                 Icon(imageVector = Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.size(8.dp))
-                Text(text = localizedString("Restart Local Network"), fontWeight = FontWeight.SemiBold)
+                Text(text = stringResource(R.string.airship_restart_local_network), fontWeight = FontWeight.SemiBold)
             }
         }
         OutlinedButton(
@@ -1046,7 +1049,7 @@ internal fun LocalNetworkDiscoverySubScreen(
             border = BorderStroke(1.dp, AirShipColors.DestructiveRed.copy(alpha = 0.6f)),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = AirShipColors.DestructiveRed)
         ) {
-            Text(text = localizedString("Reset Identity Certificate"), fontWeight = FontWeight.SemiBold)
+            Text(text = stringResource(R.string.airship_reset_identity_certificate), fontWeight = FontWeight.SemiBold)
         }
     }
 }

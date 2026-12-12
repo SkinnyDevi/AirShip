@@ -1,5 +1,6 @@
 package com.airship.corebridge
 
+import com.airship.designsystem.UiText
 import kotlinx.coroutines.flow.Flow
 
 // -----------------------------------------------------------------------------
@@ -14,7 +15,7 @@ interface AirShipCoreBridge {
     fun getLocalFingerprint(): String
     fun getLocalPublicKeyBytes(): ByteArray = ByteArray(0)
     fun setAuthenticatedSession(isAuthenticated: Boolean) {}
-    fun getNetworkStatusDescription(): String = getNetworkState().statusDescription
+    fun getNetworkStatusText(): UiText = getNetworkState().statusText
     fun getNetworkState(): NetworkInterfaceState
     fun observeNetworkState(): Flow<NetworkInterfaceState>
     fun observeNetworkStatus(): Flow<NetworkInterfaceState> = observeNetworkState()

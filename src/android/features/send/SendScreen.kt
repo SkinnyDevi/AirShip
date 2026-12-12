@@ -32,10 +32,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AppNavigationTab
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import com.airship.designsystem.FloatingBottomBar
 import com.airship.designsystem.SegmentedToggle
 import com.airship.designsystem.TransferModeOption
-import com.airship.designsystem.localizedString
+import com.skdvcsm.airship.R
 
 private object SendScreenMetrics {
     val HorizontalPadding = 16.dp
@@ -61,14 +63,14 @@ private fun rememberSendAttachmentActions(
 ): SendAttachmentActions {
     val launchPhotoPicker = rememberDocumentPickerAction(
         mimeFilter = SendDocumentDefaults.PhotoMimeFilter,
-        fallbackName = SendDocumentDefaults.FallbackPhotoName,
+        fallbackNameRes = SendDocumentDefaults.FallbackPhotoNameRes,
         fallbackMimeType = SendDocumentDefaults.FallbackPhotoMimeType
     ) { metadata, documentUri ->
         viewModel.addPhoto(metadata.displayName, metadata.byteSize, metadata.mimeType, documentUri.toString())
     }
     val launchFilePicker = rememberDocumentPickerAction(
         mimeFilter = SendDocumentDefaults.DocumentMimeFilter,
-        fallbackName = SendDocumentDefaults.FallbackFileName,
+        fallbackNameRes = SendDocumentDefaults.FallbackFileNameRes,
         fallbackMimeType = SendDocumentDefaults.FallbackFileMimeType
     ) { metadata, documentUri ->
         viewModel.addFile(metadata.displayName, metadata.byteSize, metadata.mimeType, documentUri.toString())
@@ -116,7 +118,7 @@ private fun SendScreenContent(
         ) {
             SegmentedToggle(selectedOption = uiState.selectedMode, onOptionSelected = onModeSelected)
             Text(
-                text = localizedString("Create your package"),
+                text = stringResource(R.string.airship_create_your_package),
                 color = AirShipColors.TextPrimary,
                 fontSize = SendScreenMetrics.HeaderFontSize,
                 fontWeight = FontWeight.Bold
@@ -158,6 +160,7 @@ fun SendScreen(
     onTabSelected: (AppNavigationTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     var isTextSheetVisible by remember { mutableStateOf(false) }
     var isPeerSelectorVisible by remember { mutableStateOf(false) }
@@ -230,7 +233,10 @@ fun SendScreen(
         SendTextAttachmentSheet(
             onDismiss = { isTextSheetVisible = false },
             onSubmitText = { submittedText ->
-                viewModel.addTextSnippet(submittedText)
+                viewModel.addTextSnippet(
+                    snippet = submittedText,
+                    defaultItemName = context.getString(R.string.airship_pasted_text)
+                )
                 isTextSheetVisible = false
             }
         )

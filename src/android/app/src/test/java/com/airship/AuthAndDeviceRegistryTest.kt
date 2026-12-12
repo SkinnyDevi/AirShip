@@ -2,6 +2,8 @@ package com.airship
 
 import com.airship.corebridge.MockCoreBridge
 import com.airship.corebridge.PeerBridgeModel
+import com.airship.designsystem.UiText
+import com.skdvcsm.airship.R
 import com.airship.features.auth.AccountDeviceRegistryCoordinator
 import com.airship.features.auth.AuthError
 import com.airship.features.auth.AuthMode
@@ -169,7 +171,7 @@ class AuthAndDeviceRegistryTest {
 
         settingsViewModel.sendPasswordResetEmail()
         assertEquals(
-            "Password reset email sent to cris@airship.app",
+            UiText.Resource(R.string.airship_password_reset_email_sent_to_str_2, "cris@airship.app"),
             settingsViewModel.uiState.value.feedbackMessage
         )
     }
@@ -212,12 +214,12 @@ class AuthAndDeviceRegistryTest {
         )
         assertEquals(AuthResult.Failure(AuthError.EmailDomainNotFound), DnsMxResponseParser.parse(nxDomainPacket))
 
-        assertEquals(AuthError.AccountNotFound, mapFirebaseAuthErrorCode("ERROR_USER_NOT_FOUND", "fallback"))
-        assertEquals(AuthError.InvalidEmailFormat, mapFirebaseAuthErrorCode("ERROR_INVALID_EMAIL", "fallback"))
-        assertEquals(AuthError.EmailAlreadyInUse, mapFirebaseAuthErrorCode("ERROR_EMAIL_ALREADY_IN_USE", "fallback"))
-        assertEquals(AuthError.RequiresRecentLogin, mapFirebaseAuthErrorCode("ERROR_REQUIRES_RECENT_LOGIN", "fallback"))
-        assertEquals(AuthError.TooManyRequests, mapFirebaseAuthErrorCode("ERROR_TOO_MANY_REQUESTS", "fallback"))
-        assertEquals(AuthError.NetworkUnavailable, mapFirebaseAuthErrorCode("ERROR_NETWORK_REQUEST_FAILED", "fallback"))
+        assertEquals(AuthError.AccountNotFound, mapFirebaseAuthErrorCode("ERROR_USER_NOT_FOUND", UiText.Plain("fallback")))
+        assertEquals(AuthError.InvalidEmailFormat, mapFirebaseAuthErrorCode("ERROR_INVALID_EMAIL", UiText.Plain("fallback")))
+        assertEquals(AuthError.EmailAlreadyInUse, mapFirebaseAuthErrorCode("ERROR_EMAIL_ALREADY_IN_USE", UiText.Plain("fallback")))
+        assertEquals(AuthError.RequiresRecentLogin, mapFirebaseAuthErrorCode("ERROR_REQUIRES_RECENT_LOGIN", UiText.Plain("fallback")))
+        assertEquals(AuthError.TooManyRequests, mapFirebaseAuthErrorCode("ERROR_TOO_MANY_REQUESTS", UiText.Plain("fallback")))
+        assertEquals(AuthError.NetworkUnavailable, mapFirebaseAuthErrorCode("ERROR_NETWORK_REQUEST_FAILED", UiText.Plain("fallback")))
     }
 
     @Test
@@ -240,12 +242,12 @@ class AuthAndDeviceRegistryTest {
         authViewModel.submit()
 
         assertFalse(authService.currentSession.isAuthenticated)
-        assertEquals(AuthError.EmailDomainNotFound.message, authViewModel.uiState.value.errorMessage)
+        assertEquals(AuthError.EmailDomainNotFound.uiText, authViewModel.uiState.value.errorMessage)
 
         val forgotViewModel = authViewModel.makeForgotPasswordViewModel()
         forgotViewModel.sendResetEmail()
         assertFalse(forgotViewModel.uiState.value.didSendResetEmail)
-        assertEquals(AuthError.EmailDomainNotFound.message, forgotViewModel.uiState.value.errorMessage)
+        assertEquals(AuthError.EmailDomainNotFound.uiText, forgotViewModel.uiState.value.errorMessage)
 
         val signInMissingAccount = authService.signIn("missing@example.com", "StrongPass1!")
         assertEquals(AuthResult.Failure(AuthError.AccountNotFound), signInMissingAccount)
@@ -365,7 +367,7 @@ class AuthAndDeviceRegistryTest {
         viewModel.submitNewUser()
 
         assertTrue(viewModel.uiState.value.peers.isEmpty())
-        assertEquals("network offline", viewModel.uiState.value.errorMessage)
+        assertEquals(UiText.Plain("network offline"), viewModel.uiState.value.errorMessage)
     }
 
     @Test
@@ -475,7 +477,7 @@ class AuthAndDeviceRegistryTest {
         assertEquals(1, (mockBridge.listPeers() as BridgeResult.Success).value.size)
 
         settingsViewModel.changePassword("StrongPass1!", "NewStrong2!", "NewStrong2!")
-        assertEquals("Password updated", settingsViewModel.uiState.value.feedbackMessage)
+        assertEquals(UiText.Resource(R.string.airship_password_updated), settingsViewModel.uiState.value.feedbackMessage)
 
         settingsViewModel.signOut()
         assertFalse(mockBridge.isAuthenticatedSession)
@@ -675,7 +677,7 @@ class AuthAndDeviceRegistryTest {
         assertFalse(deviceBBridge.isAuthenticatedSession)
         assertTrue((deviceBBridge.listPeers() as BridgeResult.Success).value.none { it.isTrusted })
         assertEquals(
-            "Your account was deleted on another device.",
+            UiText.Resource(R.string.airship_your_account_was_deleted_on_another_device),
             deviceBSettings.uiState.value.feedbackMessage
         )
 

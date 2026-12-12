@@ -6,9 +6,10 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
-import com.airship.designsystem.AirShipLocalization
+import com.skdvcsm.airship.R
 
 internal object SendDocumentDefaults {
     val PhotoMimeFilter = arrayOf("image/*", "video/*")
@@ -25,9 +26,9 @@ internal object SendDocumentDefaults {
         "application/json",
         "application/octet-stream"
     )
-    const val FallbackPhotoName = "Selected Photo"
+    @StringRes val FallbackPhotoNameRes = R.string.airship_selected_photo
     const val FallbackPhotoMimeType = "image/jpeg"
-    const val FallbackFileName = "Selected File"
+    @StringRes val FallbackFileNameRes = R.string.airship_selected_file
     const val FallbackFileMimeType = "application/octet-stream"
 }
 
@@ -57,15 +58,14 @@ internal fun resolveDocumentMetadata(
 ): SelectedDocumentMetadata {
     val projection = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
     val resolvedMimeType = contentResolver.getType(documentUri) ?: fallbackMimeType
-    val resolvedFallbackName = AirShipLocalization.string(fallbackName)
     val cursor = contentResolver.query(documentUri, projection, null, null, null)
-        ?: return SelectedDocumentMetadata(resolvedFallbackName, 0L, resolvedMimeType)
+        ?: return SelectedDocumentMetadata(fallbackName, 0L, resolvedMimeType)
 
     return cursor.use { activeCursor ->
         if (!activeCursor.moveToFirst()) {
-            return@use SelectedDocumentMetadata(resolvedFallbackName, 0L, resolvedMimeType)
+            return@use SelectedDocumentMetadata(fallbackName, 0L, resolvedMimeType)
         }
-        val displayName = activeCursor.readStringOrNull(OpenableColumns.DISPLAY_NAME) ?: resolvedFallbackName
+        val displayName = activeCursor.readStringOrNull(OpenableColumns.DISPLAY_NAME) ?: fallbackName
         val byteSize = activeCursor.readLongOrZero(OpenableColumns.SIZE)
         SelectedDocumentMetadata(displayName, byteSize, resolvedMimeType)
     }
@@ -74,14 +74,16 @@ internal fun resolveDocumentMetadata(
 @Composable
 internal fun rememberDocumentPickerAction(
     mimeFilter: Array<String>,
-    fallbackName: String,
+    @StringRes fallbackNameRes: Int,
     fallbackMimeType: String,
     onDocumentSelected: (SelectedDocumentMetadata, Uri) -> Unit
 ): () -> Unit {
-    val contentResolver = LocalContext.current.contentResolver
+    val context = LocalContext.current
+    val contentResolver = context.contentResolver
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { selectedUris ->
+        val fallbackName = context.getString(fallbackNameRes)
         selectedUris.forEach { documentUri ->
             val metadata = resolveDocumentMetadata(
                 contentResolver = contentResolver,

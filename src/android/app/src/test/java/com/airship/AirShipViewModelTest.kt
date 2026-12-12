@@ -13,7 +13,8 @@ import com.airship.corebridge.PeerBridgeModel
 import com.airship.corebridge.TransferCancellationConstants
 import com.airship.corebridge.TransferProgressPhase
 import com.airship.corebridge.computeRecoveryDelayMillis
-import com.airship.designsystem.AirShipLocalization
+import com.airship.designsystem.UiText
+import com.skdvcsm.airship.R
 import com.airship.designsystem.AirShipSnackbarTone
 import com.airship.designsystem.AirShipSnackbarVisuals
 import com.airship.designsystem.AppNavigationTab
@@ -230,10 +231,10 @@ class AirShipViewModelTest {
         assertEquals("512 B", formatStagedByteSize(512L))
         assertEquals("2 KB", formatStagedByteSize(2048L))
         assertEquals("2.5 MB", formatStagedByteSize(2_621_440L))
-        assertEquals("Send 1 Item", formatSendActionTitle(1))
-        assertEquals("Send 3 Items", formatSendActionTitle(3))
-        assertEquals("Ready to send 1 item", formatReadyToSendSummary(1))
-        assertEquals("Ready to send 4 items", formatReadyToSendSummary(4))
+        assertEquals(UiText.Resource(R.string.airship_send_1_item), formatSendActionTitle(1))
+        assertEquals(UiText.Resource(R.string.airship_send_num_items, 3), formatSendActionTitle(3))
+        assertEquals(UiText.Resource(R.string.airship_ready_to_send_1_item), formatReadyToSendSummary(1))
+        assertEquals(UiText.Resource(R.string.airship_ready_to_send_num_items, 4), formatReadyToSendSummary(4))
     }
 
     @Test
@@ -255,18 +256,13 @@ class AirShipViewModelTest {
 
     @Test
     fun testRadarPeerDisplayLabelShowsLoadingOnUnresolvedAlias() {
-        AirShipLocalization.setLocaleForTesting(Locale.ENGLISH)
-        try {
-            val resolved = PeerBridgeModel("USER_1", "Alice iPhone", "0".repeat(64), true)
-            val blankAlias = PeerBridgeModel("USER_2", "   ", "0".repeat(64), false)
-            val rawIdAlias = PeerBridgeModel("USER_3", "user_3", "0".repeat(64), false)
+        val resolved = PeerBridgeModel("USER_1", "Alice iPhone", "0".repeat(64), true)
+        val blankAlias = PeerBridgeModel("USER_2", "   ", "0".repeat(64), false)
+        val rawIdAlias = PeerBridgeModel("USER_3", "user_3", "0".repeat(64), false)
 
-            assertEquals("Alice iPhone", radarPeerDisplayLabel(resolved))
-            assertEquals("Loading...", radarPeerDisplayLabel(blankAlias))
-            assertEquals("Loading...", radarPeerDisplayLabel(rawIdAlias))
-        } finally {
-            AirShipLocalization.setLocaleForTesting(null)
-        }
+        assertEquals(UiText.Plain("Alice iPhone"), radarPeerDisplayLabel(resolved))
+        assertEquals(UiText.Resource(R.string.airship_loading), radarPeerDisplayLabel(blankAlias))
+        assertEquals(UiText.Resource(R.string.airship_loading), radarPeerDisplayLabel(rawIdAlias))
     }
 
     @Test
