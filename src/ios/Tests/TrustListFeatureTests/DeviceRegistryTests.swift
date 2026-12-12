@@ -190,7 +190,10 @@ final class DeviceRegistryTests: XCTestCase {
 		)
 		try await registry.registerOrUpdateCurrentDevice(otherDevice)
 		await coordinator.syncCurrentDeviceIfSignedIn()
-		try await Task.sleep(for: .milliseconds(40))
+		try await waitUntilCondition {
+			selector.nearbyPeers.map { $0.isOwnAccountDevice } == [true, false]
+				&& receiveViewModel.nearbyPeers.map { $0.isOwnAccountDevice } == [true, false]
+		}
 
 		XCTAssertEqual(
 			coordinator.currentOwnDeviceIds(),
@@ -212,9 +215,24 @@ final class DeviceRegistryTests: XCTestCase {
 		XCTAssertEqual(directorySelf?.displayAlias, "FelixCloud")
 
 		await coordinator.unregisterCurrentDeviceAndClear()
-		try await Task.sleep(for: .milliseconds(30))
+		try await waitUntilCondition {
+			selector.nearbyPeers.map { $0.isOwnAccountDevice } == [false, false]
+		}
 		XCTAssertTrue(coordinator.currentOwnDeviceIds().isEmpty)
 		XCTAssertEqual(selector.nearbyPeers.map { $0.isOwnAccountDevice }, [false, false])
+	}
+
+	private func waitUntilCondition(
+		timeout: Duration = .seconds(1),
+		condition: () -> Bool
+	) async throws {
+		let deadline = ContinuousClock.now + timeout
+		while ContinuousClock.now < deadline {
+			if condition() {
+				return
+			}
+			try await Task.sleep(for: .milliseconds(10))
+		}
 	}
 
 	func testTrustListManualAddUsesPeerDirectoryMetadataWhenAvailable() async throws {
