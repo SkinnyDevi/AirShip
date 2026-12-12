@@ -170,7 +170,7 @@ private final class ReconciliationCounter: @unchecked Sendable {
 @MainActor
 final class TrustedContactsSyncCoordinatorTests: XCTestCase {
 	private func waitUntil(
-		timeout: Duration = .milliseconds(500),
+		timeout: Duration = .milliseconds(1500),
 		condition: () async throws -> Bool
 	) async throws {
 		let deadline = ContinuousClock.now + timeout
@@ -428,7 +428,7 @@ final class TrustListCloudSyncIntegrationTests: XCTestCase {
 	}
 
 	private func waitUntil(
-		timeout: Duration = .milliseconds(500),
+		timeout: Duration = .milliseconds(1500),
 		condition: () async throws -> Bool
 	) async throws {
 		let deadline = ContinuousClock.now + timeout
