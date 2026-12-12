@@ -20,7 +20,7 @@ public struct AirShipApp: App {
 	public init() {
 		FirebaseAppCheckConfigurator.configureAppCheckAndFirebase()
 
-		let bridge = RustAirShipCoreBridge()
+		let bridge = RustAirShipCoreFacade()
 		self.networkTransportPort = bridge
 		let authAdapter = FirebaseAuthAdapter()
 		let emailDomainValidator = DnsEmailDomainValidator()

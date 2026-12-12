@@ -4,6 +4,7 @@ import Network
 import XCTest
 
 @testable import AirShipKit
+@testable import AirShipLegacyNative
 
 // -----------------------------------------------------------------------------
 // 1. Loopback Test Harness Helpers

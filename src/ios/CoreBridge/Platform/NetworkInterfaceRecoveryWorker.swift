@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import Synchronization
 
 public enum NetworkErrorCodeConstants {
 	public static let dnsDefunctConnection: Int32 = -65569
@@ -80,22 +81,23 @@ public enum NetworkPathEvent: Equatable, Sendable {
 	case interfacesChanged
 }
 
-internal final class SessionTokenGate: @unchecked Sendable {
-	private let lock = NSLock()
-	private var currentToken: UUID?
+package final class SessionTokenGate: Sendable {
+	private let currentToken = Mutex<UUID?>(nil)
 
-	func activateNewSession() -> UUID {
+	package init() {}
+
+	package func activateNewSession() -> UUID {
 		let nextToken = UUID()
-		lock.withLock { currentToken = nextToken }
+		currentToken.withLock { $0 = nextToken }
 		return nextToken
 	}
 
-	func invalidate() {
-		lock.withLock { currentToken = nil }
+	package func invalidate() {
+		currentToken.withLock { $0 = nil }
 	}
 
-	func isCurrent(_ candidateToken: UUID) -> Bool {
-		return lock.withLock { currentToken == candidateToken }
+	package func isCurrent(_ candidateToken: UUID) -> Bool {
+		currentToken.withLock { $0 == candidateToken }
 	}
 }
 

@@ -41,6 +41,7 @@ let package = Package(
 				"GoogleService-Info.plist",
 				"Frameworks",
 				"CoreBridge/Generated",
+				"CoreBridge/Native",
 				"Firebase",
 			],
 			sources: [
@@ -54,9 +55,14 @@ let package = Package(
 				.process("Resources")
 			]
 		),
+		.target(
+			name: "AirShipLegacyNative",
+			dependencies: ["AirShipKit"],
+			path: "CoreBridge/Native"
+		),
 		.testTarget(
 			name: "AirShipKitTests",
-			dependencies: ["AirShipKit"],
+			dependencies: ["AirShipKit", "AirShipLegacyNative"],
 			path: "Tests"
 		),
 	]

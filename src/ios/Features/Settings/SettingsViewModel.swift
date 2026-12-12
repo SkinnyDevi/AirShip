@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import SwiftUI
+import Synchronization
 
 public enum SettingsAccountDisplayDefaults {
 	public static var guestModeSubtitle: String {
@@ -35,20 +36,19 @@ private func resolvedFallbackNetworkState(from statusDescription: String) -> Net
 	}
 }
 
-private final class InterfaceStateSnapshotBox: @unchecked Sendable {
-	private let lock = NSLock()
-	private var currentState: NetworkInterfaceState
+private final class NetworkInterfaceStateSnapshot: Sendable {
+	private let storage: Mutex<NetworkInterfaceState>
 
 	init(initialState: NetworkInterfaceState) {
-		self.currentState = initialState
+		self.storage = Mutex(initialState)
 	}
 
-	func readState() -> NetworkInterfaceState {
-		lock.withLock { currentState }
+	func read() -> NetworkInterfaceState {
+		storage.withLock { $0 }
 	}
 
-	func writeState(_ updatedState: NetworkInterfaceState) {
-		lock.withLock { currentState = updatedState }
+	func write(_ updatedState: NetworkInterfaceState) {
+		storage.withLock { $0 = updatedState }
 	}
 }
 
@@ -102,7 +102,7 @@ public final class SettingsViewModel: ObservableObject {
 
 	private let identityPort: any LocalIdentityPort
 	private let authSessionProvider: any AuthSessionProviding
-	private let interfaceStateBox: InterfaceStateSnapshotBox
+	private let interfaceStateSnapshot: NetworkInterfaceStateSnapshot
 	private let onIdentityChanged: @MainActor () -> Void
 	private let onDeviceSyncNeeded: @MainActor () -> Void
 
@@ -127,12 +127,14 @@ public final class SettingsViewModel: ObservableObject {
 		let initialAlias = initialIdentity.displayAlias
 		let initialStatus = networkTransportPort.currentNetworkStatusDescription()
 		let initialState = resolvedFallbackNetworkState(from: initialStatus)
-		let stateBox = InterfaceStateSnapshotBox(initialState: initialState)
+		let stateSnapshot = NetworkInterfaceStateSnapshot(initialState: initialState)
 		let relay = SettingsCoordinatorRelay()
 		let resolvedOpener = settingsOpener ?? ApplicationSystemSettingsOpener()
 		let resolvedInspector =
 			permissionInspector
-			?? SystemPermissionInspector(localNetworkStatusProvider: { stateBox.readState() })
+			?? SystemPermissionInspector(localNetworkStatusProvider: {
+				stateSnapshot.read()
+			})
 		let resolvedAccountStore =
 			accountStore
 			?? LocalUserAccountStore(defaultUsernameProvider: {
@@ -144,7 +146,7 @@ public final class SettingsViewModel: ObservableObject {
 
 		self.identityPort = identityPort
 		self.authSessionProvider = authSessionProvider
-		self.interfaceStateBox = stateBox
+		self.interfaceStateSnapshot = stateSnapshot
 		self.onIdentityChanged = onIdentityChanged
 		self.onDeviceSyncNeeded = onDeviceSyncNeeded
 		relay.onBeforeSignOut = onBeforeSignOut
@@ -349,7 +351,7 @@ public final class SettingsViewModel: ObservableObject {
 	private func syncMirroredNetworkSummary() {
 		networkInterfaceState = localNetworkDiscoveryViewModel.networkInterfaceState
 		networkStatusDescription = localNetworkDiscoveryViewModel.networkStatusDescription
-		interfaceStateBox.writeState(networkInterfaceState)
+		interfaceStateSnapshot.write(networkInterfaceState)
 		permissionsViewModel.updateLocalNetworkState(networkInterfaceState)
 	}
 
@@ -364,7 +366,7 @@ public final class SettingsViewModel: ObservableObject {
 	private func applyNetworkState(_ updatedState: NetworkInterfaceState) {
 		networkInterfaceState = updatedState
 		networkStatusDescription = updatedState.statusDescription
-		interfaceStateBox.writeState(updatedState)
+		interfaceStateSnapshot.write(updatedState)
 		permissionsViewModel.updateLocalNetworkState(updatedState)
 	}
 }

@@ -5,6 +5,21 @@ import Foundation
 	import UIKit
 #endif
 
+internal func runBlockingFfi<T: Sendable>(
+	on queue: DispatchQueue,
+	operation: @escaping @Sendable () throws -> T
+) async throws -> T {
+	try await withCheckedThrowingContinuation { continuation in
+		queue.async {
+			do {
+				continuation.resume(returning: try operation())
+			} catch {
+				continuation.resume(throwing: error)
+			}
+		}
+	}
+}
+
 public protocol RustCoreControlling: Sendable {
 	func getLocalIdentity() throws -> LocalDeviceIdentity
 	func updateLocalAlias(_ updatedAlias: String) throws -> LocalDeviceIdentity

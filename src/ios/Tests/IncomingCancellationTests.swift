@@ -2,6 +2,7 @@ import Foundation
 import XCTest
 
 @testable import AirShipKit
+@testable import AirShipLegacyNative
 
 // -----------------------------------------------------------------------------
 // 1. In-Memory Framed Channel & Close Event Test Doubles
