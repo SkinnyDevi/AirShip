@@ -123,23 +123,6 @@ final class DomainPortsContractTests: XCTestCase {
 	}
 
 	@MainActor
-	func testHomeViewModelUsesOnlyLocalIdentityPort() async throws {
-		let identityPort = FakeLocalIdentityPort(
-			userNameId: "USER_HOME_ONLY",
-			fingerprintHex: String(repeating: "c", count: 64)
-		)
-		let viewModel = HomeViewModel(identityPort: identityPort)
-
-		XCTAssertEqual(viewModel.userNameId, "USER_HOME_ONLY")
-		XCTAssertEqual(viewModel.fingerprint, String(repeating: "c", count: 64))
-
-		try await identityPort.resetIdentity()
-		try await Task.sleep(for: .milliseconds(30))
-		XCTAssertNotEqual(viewModel.userNameId, "USER_HOME_ONLY")
-		XCTAssertEqual(viewModel.fingerprint, String(repeating: "f", count: 64))
-	}
-
-	@MainActor
 	func testSendAndPeerSelectorViewModelsUseNarrowPorts() async {
 		let peer = Peer(
 			id: "USER_NEARBY_1",

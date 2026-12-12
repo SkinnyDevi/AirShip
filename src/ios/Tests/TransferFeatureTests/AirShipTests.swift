@@ -739,21 +739,6 @@ final class AirShipViewModelTests: XCTestCase {
 	}
 
 	// -------------------------------------------------------------------------
-	// Home ViewModel: Default Receive Mode & Send/Receive Mode Switching
-	// -------------------------------------------------------------------------
-
-	func testHomeViewModelModeSwitchDefaultsToReceive() {
-		let viewModel = HomeViewModel(identityPort: makeMockBridge())
-		XCTAssertEqual(viewModel.selectedMode, .receive)
-
-		viewModel.selectedMode = .send
-		XCTAssertEqual(viewModel.selectedMode, .send)
-
-		viewModel.selectedMode = .receive
-		XCTAssertEqual(viewModel.selectedMode, .receive)
-	}
-
-	// -------------------------------------------------------------------------
 	// Segmented Toggle: Horizontal Scrub Option Resolution
 	// -------------------------------------------------------------------------
 

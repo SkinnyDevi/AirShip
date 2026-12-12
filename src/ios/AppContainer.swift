@@ -14,7 +14,6 @@ public final class AppContainer: ObservableObject {
 	public let accountSessionCoordinator: AccountSessionValidationCoordinator
 	public let deviceRegistryCoordinator: AccountDeviceRegistryCoordinator
 	public let trustedContactsCoordinator: TrustedContactsSyncCoordinator
-	public let homeViewModel: HomeViewModel
 	public let sendViewModel: SendViewModel
 	public let receiveViewModel: ReceiveViewModel
 	public let trustListViewModel: TrustListViewModel
@@ -64,7 +63,6 @@ public final class AppContainer: ObservableObject {
 		self.accountSessionCoordinator = sessionValidationCoordinator
 		self.deviceRegistryCoordinator = deviceCoordinator
 		self.trustedContactsCoordinator = contactsCoordinator
-		self.homeViewModel = HomeViewModel(identityPort: coreFacade)
 		self.sendViewModel = SendViewModel(
 			peerDirectoryPort: coreFacade,
 			packageSenderPort: coreFacade,

@@ -35,7 +35,6 @@ final class ReactiveIdentityPropagationTests: XCTestCase {
 		let receiverPort = FakePackageReceiverPort()
 		let networkPort = FakeNetworkTransportPort()
 
-		let homeViewModel = HomeViewModel(identityPort: identityPort)
 		let receiveViewModel = ReceiveViewModel(
 			identityPort: identityPort,
 			peerDirectoryPort: peerPort,
@@ -55,13 +54,10 @@ final class ReactiveIdentityPropagationTests: XCTestCase {
 		try await identityPort.resetIdentity()
 		let resetIdentity = identityPort.currentIdentity()
 		await waitUntilCondition {
-			homeViewModel.userNameId == resetIdentity.userNameId
-				&& receiveViewModel.localUserNameId == resetIdentity.userNameId
+			receiveViewModel.localUserNameId == resetIdentity.userNameId
 				&& trustListViewModel.localUserNameId == resetIdentity.userNameId
 		}
 
-		XCTAssertEqual(homeViewModel.userNameId, resetIdentity.userNameId)
-		XCTAssertEqual(homeViewModel.fingerprint, resetIdentity.fingerprintHex)
 		XCTAssertEqual(receiveViewModel.localUserNameId, resetIdentity.userNameId)
 		XCTAssertEqual(trustListViewModel.localUserNameId, resetIdentity.userNameId)
 	}

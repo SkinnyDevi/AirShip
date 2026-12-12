@@ -24,7 +24,6 @@ public struct AirShipApp: App {
 	@Environment(\.scenePhase) private var scenePhase
 
 	private let container: AppContainer
-	@StateObject private var homeViewModel: HomeViewModel
 	@StateObject private var sendViewModel: SendViewModel
 	@StateObject private var receiveViewModel: ReceiveViewModel
 	@StateObject private var trustListViewModel: TrustListViewModel
@@ -32,11 +31,11 @@ public struct AirShipApp: App {
 	@StateObject private var authSheetCoordinator: AuthSheetCoordinator
 
 	@State private var activeTab: NavigationTab = .transfer
+	@State private var selectedMode: ModeSwitchOption = .receive
 
 	public init() {
 		let appContainer = AppContainer()
 		self.container = appContainer
-		_homeViewModel = StateObject(wrappedValue: appContainer.homeViewModel)
 		_sendViewModel = StateObject(wrappedValue: appContainer.sendViewModel)
 		_receiveViewModel = StateObject(wrappedValue: appContainer.receiveViewModel)
 		_trustListViewModel = StateObject(wrappedValue: appContainer.trustListViewModel)
@@ -72,7 +71,7 @@ public struct AirShipApp: App {
 				.onChange(of: receiveViewModel.screenState) { _, updatedState in
 					if case .packageReceived = updatedState {
 						activeTab = .transfer
-						homeViewModel.selectedMode = .receive
+						selectedMode = .receive
 					}
 				}
 		}
@@ -122,19 +121,19 @@ public struct AirShipApp: App {
 				AirShipTheme.primaryDarkBackground.ignoresSafeArea()
 
 				VStack(spacing: 20) {
-					SegmentedToggleView(selectedOption: $homeViewModel.selectedMode)
+					SegmentedToggleView(selectedOption: $selectedMode)
 						.padding(.horizontal)
 
-					if homeViewModel.selectedMode == .send {
+					if selectedMode == .send {
 						SendView(
 							viewModel: sendViewModel,
-							selectedMode: $homeViewModel.selectedMode,
+							selectedMode: $selectedMode,
 							showsModeSwitcher: false
 						)
 					} else {
 						ReceiveView(
 							viewModel: receiveViewModel,
-							selectedMode: $homeViewModel.selectedMode,
+							selectedMode: $selectedMode,
 							showsModeSwitcher: false
 						)
 					}
