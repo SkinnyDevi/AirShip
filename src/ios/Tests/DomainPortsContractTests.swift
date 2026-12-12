@@ -128,7 +128,7 @@ final class DomainPortsContractTests: XCTestCase {
 		XCTAssertEqual(viewModel.fingerprint, String(repeating: "c", count: 64))
 
 		try await identityPort.resetIdentity()
-		viewModel.refreshIdentity()
+		try await Task.sleep(for: .milliseconds(30))
 		XCTAssertNotEqual(viewModel.userNameId, "USER_HOME_ONLY")
 		XCTAssertEqual(viewModel.fingerprint, String(repeating: "f", count: 64))
 	}

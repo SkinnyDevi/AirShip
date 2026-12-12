@@ -176,10 +176,10 @@ final class AutoDownloadAndTrustRevocationTests: XCTestCase {
 		}
 		let userSettings = UserSettingsViewModel(
 			accountStore: accountStore,
-			identitySynchronizer: CoreBridgeIdentitySynchronizer(identityPort: bridge),
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
 			authSessionProvider: authService,
-			authService: authService,
-			trustRevoker: CoreBridgeTrustRevoker(peerDirectoryPort: bridge)
+			authService: authService
 		)
 		let receiveViewModel = ReceiveViewModel(
 			identityPort: bridge,
@@ -227,10 +227,10 @@ final class AutoDownloadAndTrustRevocationTests: XCTestCase {
 		}
 		let userSettings = UserSettingsViewModel(
 			accountStore: accountStore,
-			identitySynchronizer: CoreBridgeIdentitySynchronizer(identityPort: bridge),
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
 			authSessionProvider: authService,
-			authService: authService,
-			trustRevoker: CoreBridgeTrustRevoker(peerDirectoryPort: bridge)
+			authService: authService
 		)
 
 		await userSettings.deleteAccount(reauthenticationPassword: "secret123")

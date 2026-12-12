@@ -182,7 +182,7 @@ final class TrustListAuthGateTests: XCTestCase {
 		XCTAssertTrue(viewModel.didCopySocialId)
 
 		try await bridge.resetLocalIdentity()
-		viewModel.refreshIdentity()
+		try await Task.sleep(for: .milliseconds(30))
 		XCTAssertEqual(viewModel.localUserNameId, "USER_RESET")
 
 		authProvider.updateSession(.signedOut)
@@ -296,7 +296,7 @@ final class TrustListAuthGateTests: XCTestCase {
 		viewModel.requestAddUserConfirmation()
 		XCTAssertEqual(
 			viewModel.pendingConfirmation,
-				.addUser(identifier: "USER_NEW_1")
+			.addUser(identifier: "USER_NEW_1")
 		)
 		XCTAssertEqual(viewModel.pendingConfirmation?.isDestructive, false)
 

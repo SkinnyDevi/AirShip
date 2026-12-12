@@ -50,6 +50,15 @@ public enum UserSettingsDisplayCopy {
 	}
 }
 
+private final class NoOpPeerDirectoryPort: PeerDirectoryPort {
+	var peersStream: AsyncStream<[Peer]> { AsyncStream { $0.finish() } }
+	func listPeers() async throws -> [Peer] { [] }
+	func addPeer(_ peer: Peer) async throws {}
+	func removePeer(id: String) async throws -> Bool { false }
+	func setPeerTrust(id: String, isTrusted: Bool) async throws {}
+	func revokeCloudTrustSession() async throws {}
+}
+
 @MainActor
 public final class UserSettingsViewModel: ObservableObject {
 	@Published public private(set) var profile: UserAccountProfile
@@ -116,57 +125,74 @@ public final class UserSettingsViewModel: ObservableObject {
 			: UserSettingsDisplayCopy.guestModeFootnote
 	}
 
-	private let accountStore: any UserAccountStoring
-	private let identitySynchronizer: any LocalIdentitySynchronizing
+	private let identityPort: any LocalIdentityPort
 	private let authSessionProvider: any AuthSessionProviding
 	private let authService: (any AuthAuthenticating)?
 	private let passwordResetService: (any PasswordResetSending)?
 	private let emailDomainValidator: any EmailDomainValidating
-	private let trustRevoker: (any CloudTrustRevoking)?
-	private let onProfileChanged: @MainActor (UserAccountProfile) -> Void
-	private let onDeviceNameChanged: @MainActor (String) -> Void
-	private let onIdentityChanged: @MainActor () -> Void
-	private let onBeforeSignOut: @MainActor () async -> Void
-	private let onBeforeAccountDeletion: @MainActor () async throws -> Void
+	private let updateUserProfileUseCase: UpdateUserProfileUseCase
+	private let signOutUseCase: SignOutUseCase?
+	private let deleteAccountUseCase: DeleteAccountUseCase
 
 	public init(
 		accountStore: any UserAccountStoring,
-		identitySynchronizer: any LocalIdentitySynchronizing,
+		identityPort: any LocalIdentityPort,
+		peerDirectoryPort: (any PeerDirectoryPort)? = nil,
 		authSessionProvider: any AuthSessionProviding = InMemoryAuthSessionProvider(
 			initialSession: .signedOut),
 		authService: (any AuthAuthenticating)? = nil,
 		passwordResetService: (any PasswordResetSending)? = nil,
 		emailDomainValidator: any EmailDomainValidating = AllowAllEmailDomainValidator(),
-		trustRevoker: (any CloudTrustRevoking)? = nil,
-		onProfileChanged: @escaping @MainActor (UserAccountProfile) -> Void = { _ in },
-		onDeviceNameChanged: @escaping @MainActor (String) -> Void = { _ in },
-		onIdentityChanged: @escaping @MainActor () -> Void = {},
-		onBeforeSignOut: @escaping @MainActor () async -> Void = {},
-		onBeforeAccountDeletion: @escaping @MainActor () async throws -> Void = {}
+		deviceSessionManager: (any AccountDeviceSessionManaging)? = nil,
+		trustedContactsManager: (any TrustedContactsAccountManaging)? = nil,
+		updateUserProfileUseCase: UpdateUserProfileUseCase? = nil,
+		signOutUseCase: SignOutUseCase? = nil,
+		deleteAccountUseCase: DeleteAccountUseCase? = nil
 	) {
+		let resolvedPeerDirectoryPort = peerDirectoryPort ?? NoOpPeerDirectoryPort()
+		let initialIdentity = identityPort.currentIdentity()
 		let initialProfile = UserAccountProfile(
-			username: identitySynchronizer.currentDeviceAlias(),
+			username: initialIdentity.displayAlias,
 			email: "",
-			avatarEmoji: identitySynchronizer.currentAvatarEmoji()
+			avatarEmoji: initialIdentity.avatarEmoji
 		)
-		let initialDeviceName = identitySynchronizer.currentDeviceName()
-		self.accountStore = accountStore
-		self.identitySynchronizer = identitySynchronizer
 		let resolvedAuthService = authService ?? (authSessionProvider as? any AuthAuthenticating)
+		self.identityPort = identityPort
 		self.authSessionProvider = authSessionProvider
 		self.authService = resolvedAuthService
 		self.passwordResetService = passwordResetService ?? resolvedAuthService
 		self.emailDomainValidator = emailDomainValidator
-		self.trustRevoker = trustRevoker
-		self.onProfileChanged = onProfileChanged
-		self.onDeviceNameChanged = onDeviceNameChanged
-		self.onIdentityChanged = onIdentityChanged
-		self.onBeforeSignOut = onBeforeSignOut
-		self.onBeforeAccountDeletion = onBeforeAccountDeletion
+		self.updateUserProfileUseCase =
+			updateUserProfileUseCase
+			?? UpdateUserProfileUseCase(
+				accountStore: accountStore,
+				identityPort: identityPort,
+				deviceSessionManager: deviceSessionManager
+			)
+		self.signOutUseCase =
+			signOutUseCase
+			?? resolvedAuthService.map {
+				SignOutUseCase(
+					peerDirectoryPort: resolvedPeerDirectoryPort,
+					authService: $0,
+					deviceSessionManager: deviceSessionManager,
+					trustedContactsManager: trustedContactsManager
+				)
+			}
+		self.deleteAccountUseCase =
+			deleteAccountUseCase
+			?? DeleteAccountUseCase(
+				identityPort: identityPort,
+				peerDirectoryPort: resolvedPeerDirectoryPort,
+				accountStore: accountStore,
+				authService: resolvedAuthService,
+				deviceSessionManager: deviceSessionManager,
+				trustedContactsManager: trustedContactsManager
+			)
 		self.profile = initialProfile
 		self.usernameDraft = initialProfile.username
-		self.deviceName = initialDeviceName
-		self.deviceNameDraft = initialDeviceName
+		self.deviceName = initialIdentity.deviceName
+		self.deviceNameDraft = initialIdentity.deviceName
 		self.authSessionState = authSessionProvider.currentSession()
 	}
 
@@ -178,10 +204,7 @@ public final class UserSettingsViewModel: ObservableObject {
 
 	public func loadProfile() async {
 		do {
-			let loadedProfile = try await accountStore.fetchCurrentProfile()
-			if loadedProfile.avatarEmoji != identitySynchronizer.currentAvatarEmoji() {
-				try? await identitySynchronizer.syncAvatarEmoji(loadedProfile.avatarEmoji)
-			}
+			let loadedProfile = try await updateUserProfileUseCase.loadAndSyncProfile()
 			applyProfile(loadedProfile)
 			errorMessage = nil
 		} catch {
@@ -195,12 +218,9 @@ public final class UserSettingsViewModel: ObservableObject {
 		defer { isSaving = false }
 
 		do {
-			let validatedUsername = try validateAccountUsername(usernameDraft).get()
-			let updatedProfile = try await accountStore.updateUsername(validatedUsername)
-			try await identitySynchronizer.syncDeviceAlias(updatedProfile.username)
+			let updatedProfile = try await updateUserProfileUseCase.updateUsername(usernameDraft)
 			let successMessage = isAuthenticated ? "Username updated" : "Device alias updated"
 			applySuccess(profile: updatedProfile, message: successMessage)
-			onIdentityChanged()
 		} catch {
 			recordFailure(error)
 		}
@@ -212,9 +232,7 @@ public final class UserSettingsViewModel: ObservableObject {
 		defer { isSaving = false }
 
 		do {
-			let validatedEmoji = try validateAvatarEmoji(emoji).get()
-			let updatedProfile = try await accountStore.updateAvatarEmoji(validatedEmoji)
-			try await identitySynchronizer.syncAvatarEmoji(updatedProfile.avatarEmoji)
+			let updatedProfile = try await updateUserProfileUseCase.updateAvatarEmoji(emoji)
 			applySuccess(profile: updatedProfile, message: "Profile emoji updated")
 		} catch {
 			recordFailure(error)
@@ -227,14 +245,11 @@ public final class UserSettingsViewModel: ObservableObject {
 		defer { isSaving = false }
 
 		do {
-			let validatedName = try validateDeviceName(deviceNameDraft).get()
-			try await identitySynchronizer.syncDeviceName(validatedName)
-			deviceName = identitySynchronizer.currentDeviceName()
-			deviceNameDraft = deviceName
+			let updatedName = try await updateUserProfileUseCase.updateDeviceName(deviceNameDraft)
+			deviceName = updatedName
+			deviceNameDraft = updatedName
 			statusMessage = UserSettingsDisplayCopy.deviceNameUpdatedMessage
 			errorMessage = nil
-			onDeviceNameChanged(deviceName)
-			onIdentityChanged()
 		} catch {
 			recordFailure(error)
 		}
@@ -276,14 +291,12 @@ public final class UserSettingsViewModel: ObservableObject {
 	}
 
 	public func signOut() async {
-		guard requireAuthenticatedSession(), !isSaving, let authService else { return }
+		guard requireAuthenticatedSession(), !isSaving, let signOutUseCase else { return }
 		isSaving = true
 		defer { isSaving = false }
 
 		do {
-			try await trustRevoker?.revokeCloudTrustSession()
-			await onBeforeSignOut()
-			try await authService.signOut()
+			try await signOutUseCase.execute()
 			clearPasswordChangeDrafts()
 			didChangePassword = false
 			deleteReauthPasswordDraft = ""
@@ -308,14 +321,14 @@ public final class UserSettingsViewModel: ObservableObject {
 		defer { isSaving = false }
 
 		do {
-			if let authService {
-				try await performCloudAccountDeletion(
-					authService: authService,
-					password: reauthenticationPassword
-				)
-			} else {
-				try await performLocalAccountDeletion()
-			}
+			let resetProfile = try await deleteAccountUseCase.execute(
+				reauthenticationPassword: reauthenticationPassword
+			)
+			let message =
+				authService != nil
+				? UserSettingsDisplayCopy.cloudAccountDeletedMessage
+				: "Local account deleted"
+			finalizeDeletedProfile(resetProfile, message: message)
 		} catch {
 			didDeleteAccount = false
 			recordFailure(error)
@@ -352,44 +365,18 @@ public final class UserSettingsViewModel: ObservableObject {
 		statusMessage = UserSettingsDisplayCopy.passwordUpdatedMessage
 	}
 
+	private func finalizeDeletedProfile(_ resetProfile: UserAccountProfile, message: String) {
+		deviceName = identityPort.currentIdentity().deviceName
+		deviceNameDraft = deviceName
+		deleteReauthPasswordDraft = ""
+		didDeleteAccount = true
+		applySuccess(profile: resetProfile, message: message)
+	}
+
 	private func clearPasswordChangeDrafts() {
 		currentPasswordDraft = ""
 		newPasswordDraft = ""
 		confirmNewPasswordDraft = ""
-	}
-
-	private func performCloudAccountDeletion(
-		authService: any AuthAuthenticating,
-		password: String
-	) async throws {
-		let validPassword = try AuthValidation.validateAuthPassword(
-			password,
-			enforceMinimumLength: false
-		).get()
-
-		try await authService.reauthenticate(password: validPassword)
-		try await trustRevoker?.revokeCloudTrustSession()
-		try await onBeforeAccountDeletion()
-		try await accountStore.deleteAccount()
-		try await authService.deleteAuthenticatedUser()
-		try await finalizeDeletedIdentity(message: UserSettingsDisplayCopy.cloudAccountDeletedMessage)
-		deleteReauthPasswordDraft = ""
-	}
-
-	private func performLocalAccountDeletion() async throws {
-		try await accountStore.deleteAccount()
-		try await finalizeDeletedIdentity(message: "Local account deleted")
-	}
-
-	private func finalizeDeletedIdentity(message: String) async throws {
-		try await identitySynchronizer.resetDeviceIdentity()
-		let resetProfile = try await accountStore.fetchCurrentProfile()
-		deviceName = identitySynchronizer.currentDeviceName()
-		deviceNameDraft = deviceName
-
-		didDeleteAccount = true
-		applySuccess(profile: resetProfile, message: message)
-		onIdentityChanged()
 	}
 
 	private func requireAuthenticatedSession() -> Bool {
@@ -406,7 +393,6 @@ public final class UserSettingsViewModel: ObservableObject {
 	private func applyProfile(_ updatedProfile: UserAccountProfile) {
 		profile = updatedProfile
 		usernameDraft = updatedProfile.username
-		onProfileChanged(updatedProfile)
 	}
 
 	private func applySuccess(profile updatedProfile: UserAccountProfile, message: String) {

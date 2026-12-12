@@ -54,22 +54,6 @@ private func mapOfferItems(_ offer: IncomingPackageOffer) -> [ReceivedPackageIte
 	}
 }
 
-private func isPeerMatchingOffer(_ peer: PeerBridgeModel, offer: IncomingPackageOffer) -> Bool {
-	guard peer.isTrusted else { return false }
-	let offerFingerprint = offer.senderFingerprintHex.trimmingCharacters(in: .whitespacesAndNewlines)
-	let peerFingerprint = peer.fingerprintHex.trimmingCharacters(in: .whitespacesAndNewlines)
-	if !offerFingerprint.isEmpty, !peerFingerprint.isEmpty {
-		return offerFingerprint.caseInsensitiveCompare(peerFingerprint) == .orderedSame
-	}
-
-	guard offerFingerprint.isEmpty else { return false }
-	return peer.id == offer.senderIdentifier
-}
-
-private func isTrustedSender(for offer: IncomingPackageOffer, in peers: [PeerBridgeModel]) -> Bool {
-	peers.contains { isPeerMatchingOffer($0, offer: offer) }
-}
-
 private func nonEmptyTrimmedString(_ rawValue: String?) -> String? {
 	guard let rawValue else { return nil }
 	let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -107,10 +91,12 @@ public final class ReceiveViewModel: ObservableObject {
 	private let authSessionProvider: any AuthSessionProviding
 	private let accountReader: (any UserAccountReading)?
 	private let ownDeviceProvider: (any OwnAccountDeviceProviding)?
+	private let evaluateIncomingPackageUseCase: EvaluateIncomingPackageUseCase
 	private let hapticFeedbackPlayer: any HapticFeedbackPlaying
 	private var ownDeviceIds: Set<String>
 	private var wasAuthenticatedInSession: Bool
 	private var activePackageId: String?
+	private var identityObservationTask: Task<Void, Never>?
 
 	public init(
 		identityPort: any LocalIdentityPort,
@@ -121,6 +107,7 @@ public final class ReceiveViewModel: ObservableObject {
 			initialSession: .signedOut),
 		accountReader: (any UserAccountReading)? = nil,
 		ownDeviceProvider: (any OwnAccountDeviceProviding)? = nil,
+		evaluateIncomingPackageUseCase: EvaluateIncomingPackageUseCase? = nil,
 		hapticFeedbackPlayer: any HapticFeedbackPlaying = SystemHapticFeedbackPlayer()
 	) {
 		self.identityPort = identityPort
@@ -130,6 +117,13 @@ public final class ReceiveViewModel: ObservableObject {
 		self.authSessionProvider = authSessionProvider
 		self.accountReader = accountReader
 		self.ownDeviceProvider = ownDeviceProvider
+		self.evaluateIncomingPackageUseCase =
+			evaluateIncomingPackageUseCase
+			?? EvaluateIncomingPackageUseCase(
+				authSessionProvider: authSessionProvider,
+				peerDirectoryPort: peerDirectoryPort,
+				ownAccountDeviceProvider: ownDeviceProvider
+			)
 		self.hapticFeedbackPlayer = hapticFeedbackPlayer
 		self.ownDeviceIds = ownDeviceProvider?.currentOwnDeviceIds() ?? []
 		let initialAuthenticated = authSessionProvider.currentSession().isAuthenticated
@@ -138,6 +132,11 @@ public final class ReceiveViewModel: ObservableObject {
 		let initialIdentity = identityPort.currentIdentity()
 		self.localDisplayAlias = initialIdentity.displayAlias
 		self.localUserNameId = initialIdentity.userNameId
+		startObservingIdentity()
+	}
+
+	deinit {
+		identityObservationTask?.cancel()
 	}
 
 	public func startObservingAuthSession() async {
@@ -146,8 +145,17 @@ public final class ReceiveViewModel: ObservableObject {
 		}
 	}
 
-	public func refreshIdentity() {
-		let identity = identityPort.currentIdentity()
+	private func startObservingIdentity() {
+		let stream = identityPort.identityStream
+		identityObservationTask = Task { [weak self] in
+			for await updatedIdentity in stream {
+				guard !Task.isCancelled else { break }
+				self?.applyLocalIdentity(updatedIdentity)
+			}
+		}
+	}
+
+	private func applyLocalIdentity(_ identity: LocalDeviceIdentity) {
 		localDisplayAlias = identity.displayAlias
 		localUserNameId = identity.userNameId
 	}
@@ -377,9 +385,12 @@ public final class ReceiveViewModel: ObservableObject {
 	}
 
 	private func autoDownloadIfEligible(for offer: IncomingPackageOffer) async {
-		guard isAuthenticated && authSessionProvider.currentSession().isAuthenticated else { return }
-		let peers = (try? await peerDirectoryPort.listPeers()) ?? nearbyPeers
-		guard isTrustedSender(for: offer, in: peers) else { return }
+		guard isAuthenticated else { return }
+		let decision = await evaluateIncomingPackageUseCase.evaluate(
+			offer: offer,
+			fallbackPeers: nearbyPeers
+		)
+		guard decision == .autoDownload else { return }
 		await performDownloadAllItems()
 	}
 

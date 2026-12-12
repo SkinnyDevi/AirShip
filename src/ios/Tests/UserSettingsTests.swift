@@ -396,8 +396,11 @@ final class LocalUserAccountStoreTests: XCTestCase {
 final class UserSettingsViewModelTests: XCTestCase {
 	private func makeSystemUnderTest(
 		store: InMemoryUserAccountStore = InMemoryUserAccountStore(),
-		synchronizer: FakeLocalIdentitySynchronizer = FakeLocalIdentitySynchronizer(),
-		recorder: CallbackInvocationRecorder = CallbackInvocationRecorder(),
+		identityPort: FakeLocalIdentityPort = FakeLocalIdentityPort(
+			displayAlias: UserSettingsTestFixtures.defaultUsername,
+			avatarEmoji: UserAccountDefaults.defaultAvatarEmoji,
+			deviceName: "iPhone"
+		),
 		authSessionProvider: InMemoryAuthSessionProvider = InMemoryAuthSessionProvider(
 			initialSession: .signedIn(
 				AuthenticatedAccount(uid: "test-uid", email: UserSettingsTestFixtures.initialEmail)
@@ -406,24 +409,14 @@ final class UserSettingsViewModelTests: XCTestCase {
 	) -> (
 		viewModel: UserSettingsViewModel,
 		store: InMemoryUserAccountStore,
-		synchronizer: FakeLocalIdentitySynchronizer,
-		recorder: CallbackInvocationRecorder
+		identityPort: FakeLocalIdentityPort
 	) {
 		let viewModel = UserSettingsViewModel(
 			accountStore: store,
-			identitySynchronizer: synchronizer,
-			authSessionProvider: authSessionProvider,
-			onProfileChanged: { updatedProfile in
-				recorder.recordProfile(updatedProfile)
-			},
-			onDeviceNameChanged: { updatedDeviceName in
-				recorder.recordDeviceName(updatedDeviceName)
-			},
-			onIdentityChanged: {
-				recorder.recordIdentityChange()
-			}
+			identityPort: identityPort,
+			authSessionProvider: authSessionProvider
 		)
-		return (viewModel, store, synchronizer, recorder)
+		return (viewModel, store, identityPort)
 	}
 
 	func testLoadProfilePopulatesProfileAndDrafts() async {
@@ -435,10 +428,9 @@ final class UserSettingsViewModelTests: XCTestCase {
 		XCTAssertEqual(context.viewModel.profile.avatarEmoji, UserSettingsTestFixtures.initialEmoji)
 		XCTAssertEqual(context.viewModel.usernameDraft, UserSettingsTestFixtures.initialUsername)
 		XCTAssertEqual(context.viewModel.activeAccountEmail, UserSettingsTestFixtures.initialEmail)
-		XCTAssertEqual(context.recorder.recordedProfiles.last, context.viewModel.profile)
 	}
 
-	func testSaveUsernameUpdatesProfileSyncsAliasAndNotifiesCallbacks() async {
+	func testSaveUsernameUpdatesProfileAndSyncsIdentityPort() async {
 		let context = makeSystemUnderTest()
 		await context.viewModel.loadProfile()
 
@@ -448,12 +440,11 @@ final class UserSettingsViewModelTests: XCTestCase {
 		XCTAssertEqual(context.viewModel.profile.username, UserSettingsTestFixtures.updatedUsername)
 		XCTAssertEqual(context.viewModel.usernameDraft, UserSettingsTestFixtures.updatedUsername)
 		XCTAssertEqual(
-			context.synchronizer.recordedSyncedAliases(), [UserSettingsTestFixtures.updatedUsername])
+			context.identityPort.currentIdentity().displayAlias,
+			UserSettingsTestFixtures.updatedUsername
+		)
 		XCTAssertNotNil(context.viewModel.statusMessage)
 		XCTAssertNil(context.viewModel.errorMessage)
-		XCTAssertEqual(context.recorder.identityChangeCount, 1)
-		XCTAssertEqual(
-			context.recorder.recordedProfiles.last?.username, UserSettingsTestFixtures.updatedUsername)
 	}
 
 	func testSaveUsernameInvalidInputReportsValidationErrorWithoutPersisting() async {
@@ -464,7 +455,10 @@ final class UserSettingsViewModelTests: XCTestCase {
 		await context.viewModel.saveUsername()
 
 		XCTAssertEqual(context.viewModel.profile.username, UserSettingsTestFixtures.initialUsername)
-		XCTAssertTrue(context.synchronizer.recordedSyncedAliases().isEmpty)
+		XCTAssertEqual(
+			context.identityPort.currentIdentity().displayAlias,
+			UserSettingsTestFixtures.defaultUsername
+		)
 		XCTAssertEqual(
 			context.viewModel.errorMessage,
 			UserAccountValidationError.usernameTooShort(
@@ -472,7 +466,6 @@ final class UserSettingsViewModelTests: XCTestCase {
 			).errorDescription
 		)
 		XCTAssertNil(context.viewModel.statusMessage)
-		XCTAssertEqual(context.recorder.identityChangeCount, 0)
 	}
 
 	func testSelectAvatarEmojiUpdatesProfileAndRejectsInvalidInput() async {
@@ -482,9 +475,9 @@ final class UserSettingsViewModelTests: XCTestCase {
 		await context.viewModel.selectAvatarEmoji(UserSettingsTestFixtures.updatedEmoji)
 		XCTAssertEqual(context.viewModel.profile.avatarEmoji, UserSettingsTestFixtures.updatedEmoji)
 		XCTAssertEqual(
-			context.recorder.recordedProfiles.last?.avatarEmoji, UserSettingsTestFixtures.updatedEmoji)
-		XCTAssertEqual(
-			context.synchronizer.recordedSyncedEmojis().last, UserSettingsTestFixtures.updatedEmoji)
+			context.identityPort.currentIdentity().avatarEmoji,
+			UserSettingsTestFixtures.updatedEmoji
+		)
 		XCTAssertNil(context.viewModel.errorMessage)
 
 		await context.viewModel.selectAvatarEmoji("not-an-emoji")
@@ -498,17 +491,17 @@ final class UserSettingsViewModelTests: XCTestCase {
 	func testDeleteAccountClearsProfileResetsIdentityAndSetsDeletedState() async {
 		let context = makeSystemUnderTest()
 		await context.viewModel.loadProfile()
+		let initialUserNameId = context.identityPort.currentIdentity().userNameId
 
 		await context.viewModel.deleteAccount()
 
 		XCTAssertEqual(context.store.recordedDeleteCallCount(), 1)
-		XCTAssertEqual(context.synchronizer.recordedResetCallCount(), 1)
+		XCTAssertNotEqual(context.identityPort.currentIdentity().userNameId, initialUserNameId)
 		XCTAssertEqual(context.viewModel.profile.username, UserSettingsTestFixtures.defaultUsername)
 		XCTAssertEqual(context.viewModel.profile.email, "")
 		XCTAssertEqual(context.viewModel.profile.avatarEmoji, UserAccountDefaults.defaultAvatarEmoji)
 		XCTAssertTrue(context.viewModel.didDeleteAccount)
 		XCTAssertNotNil(context.viewModel.statusMessage)
-		XCTAssertEqual(context.recorder.identityChangeCount, 1)
 	}
 
 	func testStoreFailureSurfacesErrorAndPreservesState() async {
@@ -576,9 +569,7 @@ final class UserSettingsViewModelTests: XCTestCase {
 		)
 		XCTAssertEqual(context.viewModel.deviceName, "Felix's iPhone 16")
 		XCTAssertEqual(context.viewModel.deviceNameDraft, "Felix's iPhone 16")
-		XCTAssertEqual(context.synchronizer.recordedSyncedDeviceNames(), ["Felix's iPhone 16"])
-		XCTAssertEqual(context.recorder.recordedDeviceNames, ["Felix's iPhone 16"])
-		XCTAssertEqual(context.recorder.identityChangeCount, 1)
+		XCTAssertEqual(context.identityPort.currentIdentity().deviceName, "Felix's iPhone 16")
 
 		// Updating account username must not overwrite the physical deviceName.
 		context.viewModel.usernameDraft = UserSettingsTestFixtures.updatedUsername
@@ -597,13 +588,11 @@ final class SettingsViewModelProfileSyncTests: XCTestCase {
 	func testSettingsViewModelLoadsAndSynchronizesChildProfileUpdates() async {
 		let bridge = MockCoreBridge()
 		let store = InMemoryUserAccountStore()
-		let recorder = CallbackInvocationRecorder()
 		let settingsViewModel = SettingsViewModel(
 			identityPort: bridge,
 			networkTransportPort: bridge,
 			peerDirectoryPort: bridge,
-			accountStore: store,
-			onIdentityChanged: { recorder.recordIdentityChange() }
+			accountStore: store
 		)
 
 		await settingsViewModel.loadUserProfile()
@@ -619,13 +608,11 @@ final class SettingsViewModelProfileSyncTests: XCTestCase {
 		XCTAssertEqual(settingsViewModel.avatarEmoji, UserSettingsTestFixtures.updatedEmoji)
 		XCTAssertEqual(bridge.getLocalDisplayAlias(), UserSettingsTestFixtures.updatedUsername)
 		XCTAssertEqual(bridge.getLocalAvatarEmoji(), UserSettingsTestFixtures.updatedEmoji)
-		XCTAssertEqual(recorder.identityChangeCount, 1)
 	}
 
 	func testSettingsViewModelSynchronizesAccountDeletion() async {
 		let bridge = MockCoreBridge()
 		let store = InMemoryUserAccountStore()
-		let recorder = CallbackInvocationRecorder()
 		let authProvider = InMemoryAuthSessionProvider(
 			initialSession: .signedIn(
 				AuthenticatedAccount(uid: "test-uid", email: UserSettingsTestFixtures.initialEmail)
@@ -636,8 +623,7 @@ final class SettingsViewModelProfileSyncTests: XCTestCase {
 			networkTransportPort: bridge,
 			peerDirectoryPort: bridge,
 			accountStore: store,
-			authSessionProvider: authProvider,
-			onIdentityChanged: { recorder.recordIdentityChange() }
+			authSessionProvider: authProvider
 		)
 
 		await settingsViewModel.loadUserProfile()
@@ -645,7 +631,6 @@ final class SettingsViewModelProfileSyncTests: XCTestCase {
 
 		XCTAssertEqual(settingsViewModel.displayUsername, UserSettingsTestFixtures.defaultUsername)
 		XCTAssertEqual(settingsViewModel.avatarEmoji, UserAccountDefaults.defaultAvatarEmoji)
-		XCTAssertEqual(recorder.identityChangeCount, 1)
 	}
 }
 

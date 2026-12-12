@@ -14,6 +14,7 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 	private var peerContinuations: [UUID: AsyncStream<[PeerBridgeModel]>.Continuation] = [:]
 	private var statusContinuations: [UUID: AsyncStream<NetworkInterfaceState>.Continuation] = [:]
 	private var incomingContinuations: [UUID: AsyncStream<IncomingPackageEvent>.Continuation] = [:]
+	private var identityContinuations: [UUID: AsyncStream<LocalDeviceIdentity>.Continuation] = [:]
 	private var configuredSendError: Error?
 	private var configuredSendDelay: Duration?
 	private var configuredDownloadError: Error?
@@ -71,12 +72,25 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 		lock.withLock { networkInterfaceState.statusDescription }
 	}
 
+	public var identityStream: AsyncStream<LocalDeviceIdentity> {
+		let subscriptionId = UUID()
+		let snapshot = currentIdentity()
+		return AsyncStream { continuation in
+			self.registerIdentityContinuation(id: subscriptionId, continuation: continuation)
+			continuation.yield(snapshot)
+			continuation.onTermination = { [weak self] _ in
+				self?.removeIdentityContinuation(id: subscriptionId)
+			}
+		}
+	}
+
 	public func updateLocalAlias(_ updatedAlias: String) async throws {
 		let trimmed = updatedAlias.trimmingCharacters(in: .whitespacesAndNewlines)
 		guard !trimmed.isEmpty else { return }
 		lock.withLock {
 			localDisplayAlias = trimmed
 		}
+		broadcastIdentitySnapshot()
 	}
 
 	public func updateLocalAvatarEmoji(_ updatedEmoji: String) async throws {
@@ -85,6 +99,7 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 		lock.withLock {
 			localAvatarEmoji = trimmed
 		}
+		broadcastIdentitySnapshot()
 	}
 
 	public func updateLocalDeviceName(_ updatedDeviceName: String) async throws {
@@ -93,6 +108,7 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 		lock.withLock {
 			localDeviceName = trimmed
 		}
+		broadcastIdentitySnapshot()
 	}
 
 	public func resetLocalIdentity() async throws {
@@ -101,6 +117,24 @@ public final class MockCoreBridge: AirShipCoreBridgeProtocol, @unchecked Sendabl
 			localUserNameId = "USER_RESET"
 			localAvatarEmoji = TransferProtocolConstants.defaultAvatarEmoji
 		}
+		broadcastIdentitySnapshot()
+	}
+
+	private func registerIdentityContinuation(
+		id: UUID,
+		continuation: AsyncStream<LocalDeviceIdentity>.Continuation
+	) {
+		lock.withLock { identityContinuations[id] = continuation }
+	}
+
+	private func removeIdentityContinuation(id: UUID) {
+		_ = lock.withLock { identityContinuations.removeValue(forKey: id) }
+	}
+
+	private func broadcastIdentitySnapshot() {
+		let snapshot = currentIdentity()
+		let observers = lock.withLock { Array(identityContinuations.values) }
+		observers.forEach { $0.yield(snapshot) }
 	}
 
 	public func startBroadcasting() async throws {}

@@ -37,6 +37,7 @@ let package = Package(
 				"InfoPlist.xcstrings",
 				"README.md",
 				"AirShipApp.swift",
+				"AppContainer.swift",
 				"AirShip.xcodeproj",
 				"GoogleService-Info.plist",
 				"Frameworks",

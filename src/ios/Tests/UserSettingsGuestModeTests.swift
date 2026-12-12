@@ -28,10 +28,10 @@ final class UserSettingsGuestModeTests: XCTestCase {
 		let store = LocalUserAccountStore(suiteName: makeIsolatedSuiteName()) {
 			bridge.getLocalDisplayAlias()
 		}
-		let synchronizer = CoreBridgeIdentitySynchronizer(identityPort: bridge)
 		let viewModel = UserSettingsViewModel(
 			accountStore: store,
-			identitySynchronizer: synchronizer,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
 			authSessionProvider: authProvider
 		)
 		return (viewModel, bridge)
@@ -43,8 +43,10 @@ final class UserSettingsGuestModeTests: XCTestCase {
 
 		XCTAssertFalse(context.viewModel.isAuthenticated)
 		XCTAssertFalse(context.viewModel.showsCloudAccountControls)
-		XCTAssertEqual(context.viewModel.aliasSectionTitle, UserSettingsDisplayCopy.guestAliasSectionTitle)
-		XCTAssertEqual(context.viewModel.aliasSaveButtonTitle, UserSettingsDisplayCopy.guestAliasSaveButtonTitle)
+		XCTAssertEqual(
+			context.viewModel.aliasSectionTitle, UserSettingsDisplayCopy.guestAliasSectionTitle)
+		XCTAssertEqual(
+			context.viewModel.aliasSaveButtonTitle, UserSettingsDisplayCopy.guestAliasSaveButtonTitle)
 		XCTAssertEqual(context.viewModel.accountModeFootnote, UserSettingsDisplayCopy.guestModeFootnote)
 
 		await context.viewModel.loadProfile()
@@ -71,7 +73,8 @@ final class UserSettingsGuestModeTests: XCTestCase {
 
 		XCTAssertFalse(context.viewModel.didDeleteAccount)
 		XCTAssertNil(context.viewModel.statusMessage)
-		XCTAssertEqual(context.viewModel.errorMessage, AuthError.authenticationRequired.errorDescription)
+		XCTAssertEqual(
+			context.viewModel.errorMessage, AuthError.authenticationRequired.errorDescription)
 		XCTAssertEqual(context.bridge.getLocalUserNameId(), initialUserNameId)
 	}
 
@@ -83,7 +86,8 @@ final class UserSettingsGuestModeTests: XCTestCase {
 
 		try await Task.sleep(for: .milliseconds(30))
 		XCTAssertFalse(context.viewModel.showsCloudAccountControls)
-		XCTAssertEqual(context.viewModel.aliasSectionTitle, UserSettingsDisplayCopy.guestAliasSectionTitle)
+		XCTAssertEqual(
+			context.viewModel.aliasSectionTitle, UserSettingsDisplayCopy.guestAliasSectionTitle)
 
 		let signedInAccount = AuthenticatedAccount(uid: "uid-1", email: "alice@example.com")
 		authProvider.updateSession(.signedIn(signedInAccount))
@@ -91,14 +95,17 @@ final class UserSettingsGuestModeTests: XCTestCase {
 
 		XCTAssertTrue(context.viewModel.isAuthenticated)
 		XCTAssertTrue(context.viewModel.showsCloudAccountControls)
-		XCTAssertEqual(context.viewModel.aliasSectionTitle, UserSettingsDisplayCopy.signedInAliasSectionTitle)
-		XCTAssertEqual(context.viewModel.aliasSaveButtonTitle, UserSettingsDisplayCopy.signedInAliasSaveButtonTitle)
+		XCTAssertEqual(
+			context.viewModel.aliasSectionTitle, UserSettingsDisplayCopy.signedInAliasSectionTitle)
+		XCTAssertEqual(
+			context.viewModel.aliasSaveButtonTitle, UserSettingsDisplayCopy.signedInAliasSaveButtonTitle)
 
 		authProvider.updateSession(.signedOut)
 		try await Task.sleep(for: .milliseconds(30))
 
 		XCTAssertFalse(context.viewModel.isAuthenticated)
 		XCTAssertFalse(context.viewModel.showsCloudAccountControls)
-		XCTAssertEqual(context.viewModel.aliasSectionTitle, UserSettingsDisplayCopy.guestAliasSectionTitle)
+		XCTAssertEqual(
+			context.viewModel.aliasSectionTitle, UserSettingsDisplayCopy.guestAliasSectionTitle)
 	}
 }

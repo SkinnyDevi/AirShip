@@ -58,7 +58,7 @@ private func normalizedRemoteContactsById(
 	return result
 }
 
-public actor TrustedContactsSyncCoordinator: TrustedContactsCoordinating {
+public actor TrustedContactsSyncCoordinator: TrustedContactsAccountManaging {
 	private let identityPort: any LocalIdentityPort
 	private let peerDirectoryPort: any PeerDirectoryPort
 	private let authSessionProvider: any AuthSessionProviding
@@ -130,6 +130,11 @@ public actor TrustedContactsSyncCoordinator: TrustedContactsCoordinating {
 	}
 
 	public func revokeLocalSavedPeers() async {
+		cancelRemoteListener()
+		await clearLocalSavedPeers()
+	}
+
+	private func clearLocalSavedPeers() async {
 		let currentPeers = (try? await peerDirectoryPort.listPeers()) ?? []
 		var didChange = false
 		for peer in currentPeers where peer.isSaved || peer.isTrusted {
@@ -160,7 +165,7 @@ public actor TrustedContactsSyncCoordinator: TrustedContactsCoordinating {
 
 		cancelRemoteListener()
 		activeSyncedUid = uid
-		await revokeLocalSavedPeers()
+		await clearLocalSavedPeers()
 		guard activeSyncedUid == uid else { return }
 
 		remoteContactsTask = Task { [weak self, trustedContactsStore] in

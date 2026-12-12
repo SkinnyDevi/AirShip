@@ -8,6 +8,7 @@ public final class HomeViewModel: ObservableObject {
 	@Published public var selectedMode: ModeSwitchOption
 
 	private let identityPort: any LocalIdentityPort
+	private var identityObservationTask: Task<Void, Never>?
 
 	public init(identityPort: any LocalIdentityPort, initialMode: ModeSwitchOption = .receive) {
 		self.identityPort = identityPort
@@ -15,10 +16,24 @@ public final class HomeViewModel: ObservableObject {
 		self.userNameId = identity.userNameId
 		self.fingerprint = identity.fingerprintHex
 		self.selectedMode = initialMode
+		startObservingIdentity()
 	}
 
-	public func refreshIdentity() {
-		let identity = identityPort.currentIdentity()
+	deinit {
+		identityObservationTask?.cancel()
+	}
+
+	private func startObservingIdentity() {
+		let stream = identityPort.identityStream
+		identityObservationTask = Task { [weak self] in
+			for await updatedIdentity in stream {
+				guard !Task.isCancelled else { break }
+				self?.applyIdentity(updatedIdentity)
+			}
+		}
+	}
+
+	private func applyIdentity(_ identity: LocalDeviceIdentity) {
 		userNameId = identity.userNameId
 		fingerprint = identity.fingerprintHex
 	}

@@ -26,23 +26,26 @@ public final class LocalNetworkDiscoveryViewModel: ObservableObject {
 
 	private let networkController: any NetworkDiscoveryControlling
 	private let settingsOpener: any SystemSettingsOpening
-	private let onNetworkStateChanged: @MainActor (NetworkInterfaceState) -> Void
-	private let onIdentityReset: @MainActor () -> Void
+	private let deviceSessionManager: (any AccountDeviceSessionManaging)?
+	private var identityObservationTask: Task<Void, Never>?
 
 	public init(
 		networkController: any NetworkDiscoveryControlling,
 		settingsOpener: any SystemSettingsOpening,
-		onNetworkStateChanged: @escaping @MainActor (NetworkInterfaceState) -> Void = { _ in },
-		onIdentityReset: @escaping @MainActor () -> Void = {}
+		deviceSessionManager: (any AccountDeviceSessionManaging)? = nil
 	) {
 		let initialDescription = networkController.currentNetworkStatusDescription()
 		self.networkController = networkController
 		self.settingsOpener = settingsOpener
-		self.onNetworkStateChanged = onNetworkStateChanged
-		self.onIdentityReset = onIdentityReset
+		self.deviceSessionManager = deviceSessionManager
 		self.networkStatusDescription = initialDescription
 		self.networkInterfaceState = resolvedFallbackInterfaceState(from: initialDescription)
 		self.certificateFingerprint = networkController.currentCertificateFingerprint()
+		startObservingIdentity()
+	}
+
+	deinit {
+		identityObservationTask?.cancel()
 	}
 
 	public func startObservingNetworkStatus() async {
@@ -91,7 +94,7 @@ public final class LocalNetworkDiscoveryViewModel: ObservableObject {
 			try await networkController.resetLocalIdentity()
 			refreshFingerprint()
 			identityStatusMessage = AirShipLocalization.string("Identity regenerated")
-			onIdentityReset()
+			await deviceSessionManager?.syncCurrentDeviceIfSignedIn()
 		} catch {
 			identityStatusMessage = error.localizedDescription
 		}
@@ -110,9 +113,18 @@ public final class LocalNetworkDiscoveryViewModel: ObservableObject {
 		certificateFingerprint = networkController.currentCertificateFingerprint()
 	}
 
+	private func startObservingIdentity() {
+		let stream = networkController.observeIdentity()
+		identityObservationTask = Task { [weak self] in
+			for await updatedIdentity in stream {
+				guard !Task.isCancelled else { break }
+				self?.certificateFingerprint = updatedIdentity.fingerprintHex
+			}
+		}
+	}
+
 	private func applyNetworkState(_ updatedState: NetworkInterfaceState) {
 		networkInterfaceState = updatedState
 		networkStatusDescription = updatedState.statusDescription
-		onNetworkStateChanged(updatedState)
 	}
 }

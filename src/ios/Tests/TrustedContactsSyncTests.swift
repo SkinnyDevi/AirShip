@@ -699,18 +699,12 @@ final class TrustListCloudSyncIntegrationTests: XCTestCase {
 		let accountStore = makeIsolatedAccountStore { bridge.getLocalDisplayAlias() }
 		let settings = UserSettingsViewModel(
 			accountStore: accountStore,
-			identitySynchronizer: CoreBridgeIdentitySynchronizer(identityPort: bridge),
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
 			authSessionProvider: authService,
 			authService: authService,
-			trustRevoker: CoreBridgeTrustRevoker(peerDirectoryPort: bridge),
-			onBeforeSignOut: {
-				await deviceCoordinator.unregisterCurrentDeviceAndClear()
-				await contactsCoordinator.revokeLocalSavedPeers()
-			},
-			onBeforeAccountDeletion: {
-				try await contactsCoordinator.deleteAllContactsForAccount()
-				try await deviceCoordinator.deleteAllAccountDevicesAndClear()
-			}
+			deviceSessionManager: deviceCoordinator,
+			trustedContactsManager: contactsCoordinator
 		)
 
 		let trustList = TrustListViewModel(

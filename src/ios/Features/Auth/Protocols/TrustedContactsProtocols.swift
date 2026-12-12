@@ -11,3 +11,8 @@ public protocol TrustedContactsCoordinating: Sendable {
 	func syncUpsertContact(_ contact: TrustedContactRecord) async throws
 	func syncDeleteContact(peerIdentifier: String) async throws
 }
+
+public protocol TrustedContactsAccountManaging: TrustedContactsCoordinating {
+	func revokeLocalSavedPeers() async
+	func deleteAllContactsForAccount() async throws
+}

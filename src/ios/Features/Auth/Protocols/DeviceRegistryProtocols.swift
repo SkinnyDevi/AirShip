@@ -15,3 +15,9 @@ public protocol OwnAccountDeviceProviding: Sendable {
 	func currentOwnDeviceIds() -> Set<String>
 	func observeOwnDeviceIds() -> AsyncStream<Set<String>>
 }
+
+public protocol AccountDeviceSessionManaging: Sendable {
+	func syncCurrentDeviceIfSignedIn() async
+	func unregisterCurrentDeviceAndClear() async
+	func deleteAllAccountDevicesAndClear() async throws
+}

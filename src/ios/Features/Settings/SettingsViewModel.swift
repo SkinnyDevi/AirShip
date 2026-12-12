@@ -53,18 +53,6 @@ private final class NetworkInterfaceStateSnapshot: Sendable {
 }
 
 @MainActor
-private final class SettingsCoordinatorRelay {
-	var onProfileChanged: @MainActor (UserAccountProfile) -> Void = { _ in }
-	var onUserIdentityChanged: @MainActor () -> Void = {}
-	var onNetworkStateChanged: @MainActor (NetworkInterfaceState) -> Void = { _ in }
-	var onNetworkIdentityReset: @MainActor () -> Void = {}
-	var onAppearanceModeChanged: @MainActor (AppearanceMode) -> Void = { _ in }
-	var onDeviceRegistrationChanged: @MainActor () -> Void = {}
-	var onBeforeSignOut: @MainActor () async -> Void = {}
-	var onBeforeAccountDeletion: @MainActor () async throws -> Void = {}
-}
-
-@MainActor
 public final class SettingsViewModel: ObservableObject {
 	@Published public private(set) var displayUsername: String
 	@Published public private(set) var avatarEmoji: String
@@ -103,8 +91,8 @@ public final class SettingsViewModel: ObservableObject {
 	private let identityPort: any LocalIdentityPort
 	private let authSessionProvider: any AuthSessionProviding
 	private let interfaceStateSnapshot: NetworkInterfaceStateSnapshot
-	private let onIdentityChanged: @MainActor () -> Void
-	private let onDeviceSyncNeeded: @MainActor () -> Void
+	private var cancellables: Set<AnyCancellable> = []
+	private var identityObservationTask: Task<Void, Never>?
 
 	public init(
 		identityPort: any LocalIdentityPort,
@@ -118,17 +106,16 @@ public final class SettingsViewModel: ObservableObject {
 			initialSession: .signedOut),
 		authService: (any AuthAuthenticating)? = nil,
 		emailDomainValidator: any EmailDomainValidating = AllowAllEmailDomainValidator(),
-		onBeforeSignOut: @escaping @MainActor () async -> Void = {},
-		onBeforeAccountDeletion: @escaping @MainActor () async throws -> Void = {},
-		onDeviceSyncNeeded: @escaping @MainActor () -> Void = {},
-		onIdentityChanged: @escaping @MainActor () -> Void = {}
+		deviceSessionManager: (any AccountDeviceSessionManaging)? = nil,
+		trustedContactsManager: (any TrustedContactsAccountManaging)? = nil,
+		updateUserProfileUseCase: UpdateUserProfileUseCase? = nil,
+		signOutUseCase: SignOutUseCase? = nil,
+		deleteAccountUseCase: DeleteAccountUseCase? = nil
 	) {
 		let initialIdentity = identityPort.currentIdentity()
-		let initialAlias = initialIdentity.displayAlias
 		let initialStatus = networkTransportPort.currentNetworkStatusDescription()
 		let initialState = resolvedFallbackNetworkState(from: initialStatus)
 		let stateSnapshot = NetworkInterfaceStateSnapshot(initialState: initialState)
-		let relay = SettingsCoordinatorRelay()
 		let resolvedOpener = settingsOpener ?? ApplicationSystemSettingsOpener()
 		let resolvedInspector =
 			permissionInspector
@@ -141,48 +128,54 @@ public final class SettingsViewModel: ObservableObject {
 				identityPort.currentIdentity().displayAlias
 			})
 		let resolvedAppearanceStore = appearanceStore ?? LocalAppearancePreferencesStore()
-		let appearanceChild = Self.buildAppearanceViewModel(
-			store: resolvedAppearanceStore, relay: relay)
+		let appearanceChild = AppearanceSettingsViewModel(preferencesStore: resolvedAppearanceStore)
 
 		self.identityPort = identityPort
 		self.authSessionProvider = authSessionProvider
 		self.interfaceStateSnapshot = stateSnapshot
-		self.onIdentityChanged = onIdentityChanged
-		self.onDeviceSyncNeeded = onDeviceSyncNeeded
-		relay.onBeforeSignOut = onBeforeSignOut
-		relay.onBeforeAccountDeletion = onBeforeAccountDeletion
 		self.authSessionState = authSessionProvider.currentSession()
-		self.displayUsername = initialAlias
+		self.displayUsername = initialIdentity.displayAlias
 		self.avatarEmoji = initialIdentity.avatarEmoji
 		self.selectedAppearanceMode = appearanceChild.selectedMode
-		self.deviceAlias = initialAlias
+		self.deviceAlias = initialIdentity.displayAlias
 		self.downloadDestinationPath = "Files / AirShip / Received"
 		self.networkStatusDescription = initialStatus
 		self.networkInterfaceState = initialState
 		self.certificateFingerprint = initialIdentity.fingerprintHex
-		self.userSettingsViewModel = Self.buildUserSettingsViewModel(
-			store: resolvedAccountStore,
+		self.userSettingsViewModel = UserSettingsViewModel(
+			accountStore: resolvedAccountStore,
 			identityPort: identityPort,
 			peerDirectoryPort: peerDirectoryPort,
 			authSessionProvider: authSessionProvider,
 			authService: authService,
 			emailDomainValidator: emailDomainValidator,
-			relay: relay
+			deviceSessionManager: deviceSessionManager,
+			trustedContactsManager: trustedContactsManager,
+			updateUserProfileUseCase: updateUserProfileUseCase,
+			signOutUseCase: signOutUseCase,
+			deleteAccountUseCase: deleteAccountUseCase
 		)
 		self.permissionsViewModel = PermissionsViewModel(
 			inspector: resolvedInspector,
 			settingsOpener: resolvedOpener,
 			downloadDestinationPath: "Files / AirShip / Received"
 		)
-		self.localNetworkDiscoveryViewModel = Self.buildNetworkDiscoveryViewModel(
-			networkTransportPort: networkTransportPort,
-			identityPort: identityPort,
+		self.localNetworkDiscoveryViewModel = LocalNetworkDiscoveryViewModel(
+			networkController: CoreBridgeNetworkAdapter(
+				networkTransportPort: networkTransportPort,
+				identityPort: identityPort
+			),
 			settingsOpener: resolvedOpener,
-			relay: relay
+			deviceSessionManager: deviceSessionManager
 		)
 		self.appearanceViewModel = appearanceChild
 
-		bindRelay(relay)
+		bindChildViewModels()
+		startObservingIdentity()
+	}
+
+	deinit {
+		identityObservationTask?.cancel()
 	}
 
 	public func loadUserProfile() async {
@@ -248,104 +241,53 @@ public final class SettingsViewModel: ObservableObject {
 			deviceAlias = identityPort.currentIdentity().displayAlias
 			displayUsername = deviceAlias
 			statusBannerMessage = "Alias updated"
-			onIdentityChanged()
 		} catch {
 			statusBannerMessage = error.localizedDescription
 		}
 	}
 
-	private static func buildUserSettingsViewModel(
-		store: any UserAccountStoring,
-		identityPort: any LocalIdentityPort,
-		peerDirectoryPort: any PeerDirectoryPort,
-		authSessionProvider: any AuthSessionProviding,
-		authService: (any AuthAuthenticating)?,
-		emailDomainValidator: any EmailDomainValidating,
-		relay: SettingsCoordinatorRelay
-	) -> UserSettingsViewModel {
-		UserSettingsViewModel(
-			accountStore: store,
-			identitySynchronizer: CoreBridgeIdentitySynchronizer(identityPort: identityPort),
-			authSessionProvider: authSessionProvider,
-			authService: authService,
-			emailDomainValidator: emailDomainValidator,
-			trustRevoker: CoreBridgeTrustRevoker(peerDirectoryPort: peerDirectoryPort),
-			onProfileChanged: { updatedProfile in relay.onProfileChanged(updatedProfile) },
-			onIdentityChanged: { relay.onUserIdentityChanged() },
-			onBeforeSignOut: { await relay.onBeforeSignOut() },
-			onBeforeAccountDeletion: { try await relay.onBeforeAccountDeletion() }
-		)
+	private func bindChildViewModels() {
+		userSettingsViewModel.$profile
+			.dropFirst()
+			.sink { [weak self] updatedProfile in
+				self?.applySyncedProfile(updatedProfile)
+			}
+			.store(in: &cancellables)
+
+		appearanceViewModel.$selectedMode
+			.dropFirst()
+			.sink { [weak self] updatedMode in
+				self?.selectedAppearanceMode = updatedMode
+			}
+			.store(in: &cancellables)
+
+		localNetworkDiscoveryViewModel.$networkInterfaceState
+			.dropFirst()
+			.sink { [weak self] updatedState in
+				self?.applyNetworkState(updatedState)
+			}
+			.store(in: &cancellables)
 	}
 
-	private static func buildNetworkDiscoveryViewModel(
-		networkTransportPort: any NetworkTransportPort,
-		identityPort: any LocalIdentityPort,
-		settingsOpener: any SystemSettingsOpening,
-		relay: SettingsCoordinatorRelay
-	) -> LocalNetworkDiscoveryViewModel {
-		LocalNetworkDiscoveryViewModel(
-			networkController: CoreBridgeNetworkAdapter(
-				networkTransportPort: networkTransportPort,
-				identityPort: identityPort
-			),
-			settingsOpener: settingsOpener,
-			onNetworkStateChanged: { state in relay.onNetworkStateChanged(state) },
-			onIdentityReset: { relay.onNetworkIdentityReset() }
-		)
+	private func startObservingIdentity() {
+		let stream = identityPort.identityStream
+		identityObservationTask = Task { [weak self] in
+			for await updatedIdentity in stream {
+				guard !Task.isCancelled else { break }
+				self?.applyLocalIdentity(updatedIdentity)
+			}
+		}
 	}
 
-	private static func buildAppearanceViewModel(
-		store: any AppearancePreferencesStoring,
-		relay: SettingsCoordinatorRelay
-	) -> AppearanceSettingsViewModel {
-		AppearanceSettingsViewModel(
-			preferencesStore: store,
-			onModeChanged: { updatedMode in relay.onAppearanceModeChanged(updatedMode) }
-		)
-	}
-
-	private func bindRelay(_ relay: SettingsCoordinatorRelay) {
-		relay.onProfileChanged = { [weak self] updatedProfile in
-			self?.applySyncedProfile(updatedProfile)
-		}
-		relay.onUserIdentityChanged = { [weak self] in
-			self?.handleChildIdentityChanged()
-		}
-		relay.onNetworkStateChanged = { [weak self] updatedState in
-			self?.applyNetworkState(updatedState)
-		}
-		relay.onNetworkIdentityReset = { [weak self] in
-			self?.handleNetworkIdentityReset()
-		}
-		relay.onAppearanceModeChanged = { [weak self] updatedMode in
-			self?.selectedAppearanceMode = updatedMode
-		}
+	private func applyLocalIdentity(_ identity: LocalDeviceIdentity) {
+		certificateFingerprint = identity.fingerprintHex
+		deviceAlias = identity.displayAlias
 	}
 
 	private func applySyncedProfile(_ updatedProfile: UserAccountProfile) {
 		displayUsername = updatedProfile.username
 		avatarEmoji = updatedProfile.avatarEmoji
 		deviceAlias = updatedProfile.username
-		onDeviceSyncNeeded()
-	}
-
-	private func handleChildIdentityChanged() {
-		localNetworkDiscoveryViewModel.refreshFingerprint()
-		refreshIdentitySummary()
-		onDeviceSyncNeeded()
-		onIdentityChanged()
-	}
-
-	private func handleNetworkIdentityReset() {
-		refreshIdentitySummary()
-		onDeviceSyncNeeded()
-		onIdentityChanged()
-	}
-
-	private func refreshIdentitySummary() {
-		let identity = identityPort.currentIdentity()
-		certificateFingerprint = identity.fingerprintHex
-		deviceAlias = identity.displayAlias
 	}
 
 	private func syncMirroredNetworkSummary() {

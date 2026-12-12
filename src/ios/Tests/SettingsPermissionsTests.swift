@@ -452,24 +452,20 @@ final class PermissionsViewModelTests: XCTestCase {
 final class LocalNetworkDiscoveryViewModelTests: XCTestCase {
 	private func makeSystemUnderTest(
 		controller: FakeNetworkDiscoveryController = FakeNetworkDiscoveryController(),
-		settingsOpener: SpySystemSettingsOpener = SpySystemSettingsOpener(),
-		recorder: NetworkCallbackRecorder = NetworkCallbackRecorder()
+		settingsOpener: SpySystemSettingsOpener = SpySystemSettingsOpener()
 	) -> (
 		viewModel: LocalNetworkDiscoveryViewModel,
 		controller: FakeNetworkDiscoveryController,
-		settingsOpener: SpySystemSettingsOpener,
-		recorder: NetworkCallbackRecorder
+		settingsOpener: SpySystemSettingsOpener
 	) {
 		let viewModel = LocalNetworkDiscoveryViewModel(
 			networkController: controller,
-			settingsOpener: settingsOpener,
-			onNetworkStateChanged: { state in recorder.recordState(state) },
-			onIdentityReset: { recorder.recordIdentityReset() }
+			settingsOpener: settingsOpener
 		)
-		return (viewModel, controller, settingsOpener, recorder)
+		return (viewModel, controller, settingsOpener)
 	}
 
-	func testObservesLiveNetworkStatusUpdatesAndNotifiesCallback() async throws {
+	func testObservesLiveNetworkStatusUpdates() async throws {
 		let context = makeSystemUnderTest()
 		let observerTask = Task { await context.viewModel.startObservingNetworkStatus() }
 		defer { observerTask.cancel() }
@@ -486,7 +482,7 @@ final class LocalNetworkDiscoveryViewModelTests: XCTestCase {
 
 		context.controller.emitNetworkState(.active)
 		try await Task.sleep(for: .milliseconds(30))
-		XCTAssertEqual(context.recorder.observedStates.last, .active)
+		XCTAssertEqual(context.viewModel.networkInterfaceState, .active)
 	}
 
 	func testPerformReconnectSuccessAndFailureUpdatesActionMessage() async {
@@ -507,7 +503,7 @@ final class LocalNetworkDiscoveryViewModelTests: XCTestCase {
 		XCTAssertFalse(context.viewModel.isReconnectingInterface)
 	}
 
-	func testPerformResetCertificateIdentityRefreshesFingerprintAndNotifiesCallback() async {
+	func testPerformResetCertificateIdentityRefreshesFingerprint() async {
 		let context = makeSystemUnderTest()
 		await context.viewModel.performResetCertificateIdentity()
 
@@ -517,12 +513,10 @@ final class LocalNetworkDiscoveryViewModelTests: XCTestCase {
 			PermissionsTestFixtures.regeneratedFingerprint
 		)
 		XCTAssertEqual(context.viewModel.identityStatusMessage, "Identity regenerated")
-		XCTAssertEqual(context.recorder.identityResetCount, 1)
 
 		context.controller.setResetError(CoreBridgeError.initializationFailed("Keychain locked"))
 		await context.viewModel.performResetCertificateIdentity()
 
-		XCTAssertEqual(context.recorder.identityResetCount, 1)
 		XCTAssertEqual(
 			context.viewModel.identityStatusMessage,
 			CoreBridgeError.initializationFailed("Keychain locked").errorDescription

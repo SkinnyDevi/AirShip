@@ -376,7 +376,6 @@ final class DeviceRegistryTests: XCTestCase {
 		let initialDevices = try await registry.fetchAccountDevices()
 		XCTAssertEqual(initialDevices.count, 1)
 
-		var syncTriggerCount = 0
 		let settingsViewModel = SettingsViewModel(
 			identityPort: bridge,
 			networkTransportPort: bridge,
@@ -384,21 +383,14 @@ final class DeviceRegistryTests: XCTestCase {
 			accountStore: accountStore,
 			authSessionProvider: authService,
 			authService: authService,
-			onBeforeSignOut: {
-				await coordinator.unregisterCurrentDeviceAndClear()
-			},
-			onBeforeAccountDeletion: {
-				try await coordinator.deleteAllAccountDevicesAndClear()
-			},
-			onDeviceSyncNeeded: {
-				syncTriggerCount += 1
-			}
+			deviceSessionManager: coordinator
 		)
 
 		await settingsViewModel.loadUserProfile()
 		settingsViewModel.userSettingsViewModel.deviceNameDraft = "Felix's Phone"
 		await settingsViewModel.userSettingsViewModel.saveDeviceName()
-		XCTAssertGreaterThanOrEqual(syncTriggerCount, 1)
+		let syncedDevices = try await registry.fetchAccountDevices()
+		XCTAssertEqual(syncedDevices.first?.deviceName, "Felix's Phone")
 
 		await settingsViewModel.userSettingsViewModel.signOut()
 		XCTAssertFalse(authService.currentSession().isAuthenticated)

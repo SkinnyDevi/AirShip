@@ -24,7 +24,9 @@ public func annotatingOwnAccountDevices(
 	}
 }
 
-public final class AccountDeviceRegistryCoordinator: OwnAccountDeviceProviding, @unchecked Sendable
+public final class AccountDeviceRegistryCoordinator: OwnAccountDeviceProviding,
+	AccountDeviceSessionManaging,
+	@unchecked Sendable
 {
 	private let identityPort: any LocalIdentityPort
 	private let authSessionProvider: any AuthSessionProviding

@@ -24,6 +24,10 @@ public final class CoreBridgeNetworkAdapter: NetworkDiscoveryControlling {
 		networkTransportPort.networkStateStream
 	}
 
+	public func observeIdentity() -> AsyncStream<LocalDeviceIdentity> {
+		identityPort.identityStream
+	}
+
 	public func restartNetworkInterface() async throws {
 		try await networkTransportPort.restart()
 	}
