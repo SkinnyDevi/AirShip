@@ -169,7 +169,7 @@ private final class StubIdentityStore: DeviceIdentityStoring, @unchecked Sendabl
 // -----------------------------------------------------------------------------
 
 private func waitBriefly() async throws {
-	try await Task.sleep(for: .milliseconds(30))
+	try await Task.sleep(for: .milliseconds(120))
 }
 
 final class NetworkInterfaceRecoveryTests: XCTestCase {

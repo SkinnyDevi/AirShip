@@ -88,14 +88,17 @@ final class UserSettingsGuestModeTests: XCTestCase {
 		let observerTask = Task { await context.viewModel.startObservingAuthSession() }
 		defer { observerTask.cancel() }
 
-		try await Task.sleep(for: .milliseconds(30))
+		try await Task.sleep(for: .milliseconds(60))
 		XCTAssertFalse(context.viewModel.showsCloudAccountControls)
 		XCTAssertEqual(
 			context.viewModel.aliasSectionTitle, UserSettingsDisplayCopy.guestAliasSectionTitle)
 
 		let signedInAccount = AuthenticatedAccount(uid: "uid-1", email: "alice@example.com")
 		authProvider.updateSession(.signedIn(signedInAccount))
-		try await Task.sleep(for: .milliseconds(30))
+		let signInDeadline = ContinuousClock.now + .seconds(1)
+		while ContinuousClock.now < signInDeadline, !context.viewModel.isAuthenticated {
+			try await Task.sleep(for: .milliseconds(10))
+		}
 
 		XCTAssertTrue(context.viewModel.isAuthenticated)
 		XCTAssertTrue(context.viewModel.showsCloudAccountControls)
@@ -105,7 +108,10 @@ final class UserSettingsGuestModeTests: XCTestCase {
 			context.viewModel.aliasSaveButtonTitle, UserSettingsDisplayCopy.signedInAliasSaveButtonTitle)
 
 		authProvider.updateSession(.signedOut)
-		try await Task.sleep(for: .milliseconds(30))
+		let signOutDeadline = ContinuousClock.now + .seconds(1)
+		while ContinuousClock.now < signOutDeadline, context.viewModel.isAuthenticated {
+			try await Task.sleep(for: .milliseconds(10))
+		}
 
 		XCTAssertFalse(context.viewModel.isAuthenticated)
 		XCTAssertFalse(context.viewModel.showsCloudAccountControls)

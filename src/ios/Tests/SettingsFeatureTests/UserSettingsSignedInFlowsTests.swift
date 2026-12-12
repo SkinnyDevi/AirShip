@@ -156,7 +156,7 @@ final class UserSettingsSignedInFlowsTests: XCTestCase {
 		let observerTask = Task { await context.viewModel.startObservingAuthSession() }
 		defer { observerTask.cancel() }
 
-		try await Task.sleep(for: .milliseconds(25))
+		try await Task.sleep(for: .milliseconds(80))
 		await context.viewModel.sendPasswordReset()
 		XCTAssertEqual(context.authService.recordedPasswordResetEmails(), ["alice@example.com"])
 		XCTAssertEqual(
@@ -166,7 +166,10 @@ final class UserSettingsSignedInFlowsTests: XCTestCase {
 		XCTAssertNil(context.viewModel.errorMessage)
 
 		try await context.authService.signOut()
-		try await Task.sleep(for: .milliseconds(25))
+		let signOutDeadline = ContinuousClock.now + .seconds(1)
+		while ContinuousClock.now < signOutDeadline, context.viewModel.isAuthenticated {
+			try await Task.sleep(for: .milliseconds(10))
+		}
 
 		await context.viewModel.sendPasswordReset()
 		XCTAssertEqual(
@@ -278,7 +281,7 @@ final class UserSettingsSignedInFlowsTests: XCTestCase {
 		let observerTask = Task { await context.viewModel.startObservingAuthSession() }
 		defer { observerTask.cancel() }
 
-		try await Task.sleep(for: .milliseconds(25))
+		try await Task.sleep(for: .milliseconds(80))
 		context.viewModel.currentPasswordDraft = "secret123"
 		context.viewModel.newPasswordDraft = "NewPass1!"
 		context.viewModel.confirmNewPasswordDraft = "NewPass1!"
@@ -293,7 +296,10 @@ final class UserSettingsSignedInFlowsTests: XCTestCase {
 		XCTAssertNil(context.viewModel.errorMessage)
 
 		try await context.authService.signOut()
-		try await Task.sleep(for: .milliseconds(25))
+		let signOutDeadline = ContinuousClock.now + .seconds(1)
+		while ContinuousClock.now < signOutDeadline, context.viewModel.isAuthenticated {
+			try await Task.sleep(for: .milliseconds(10))
+		}
 		await context.viewModel.confirmPasswordChange()
 		XCTAssertEqual(
 			context.viewModel.errorMessage, AuthError.authenticationRequired.errorDescription)

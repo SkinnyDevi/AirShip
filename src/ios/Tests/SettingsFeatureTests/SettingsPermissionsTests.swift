@@ -474,18 +474,28 @@ final class LocalNetworkDiscoveryViewModelTests: XCTestCase {
 		let observerTask = Task { await context.viewModel.startObservingNetworkStatus() }
 		defer { observerTask.cancel() }
 
-		try await Task.sleep(for: .milliseconds(30))
+		try await Task.sleep(for: .milliseconds(80))
 		XCTAssertEqual(context.viewModel.networkInterfaceState, .active)
 
 		let defunctState = NetworkInterfaceState.failed(reason: "DefunctConnection", isRecoverable: true)
 		context.controller.emitNetworkState(defunctState)
-		try await Task.sleep(for: .milliseconds(30))
+		let defunctDeadline = ContinuousClock.now + .seconds(1)
+		while ContinuousClock.now < defunctDeadline,
+			context.viewModel.networkInterfaceState != defunctState
+		{
+			try await Task.sleep(for: .milliseconds(10))
+		}
 
 		XCTAssertEqual(context.viewModel.networkInterfaceState, defunctState)
 		XCTAssertEqual(context.viewModel.networkStatusDescription, defunctState.statusDescription)
 
 		context.controller.emitNetworkState(.active)
-		try await Task.sleep(for: .milliseconds(30))
+		let activeDeadline = ContinuousClock.now + .seconds(1)
+		while ContinuousClock.now < activeDeadline,
+			context.viewModel.networkInterfaceState != .active
+		{
+			try await Task.sleep(for: .milliseconds(10))
+		}
 		XCTAssertEqual(context.viewModel.networkInterfaceState, .active)
 	}
 

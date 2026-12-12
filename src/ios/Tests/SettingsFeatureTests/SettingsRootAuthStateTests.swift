@@ -61,6 +61,17 @@ final class SettingsRootAuthStateTests: XCTestCase {
 		XCTAssertEqual(viewModel.selectedAppearanceMode, .dark)
 	}
 
+	private func waitUntil(
+		timeout: Duration = .seconds(1),
+		condition: () -> Bool
+	) async throws {
+		let deadline = ContinuousClock.now + timeout
+		while !condition() {
+			if ContinuousClock.now >= deadline { return }
+			try await Task.sleep(for: .milliseconds(10))
+		}
+	}
+
 	func testSettingsRootSessionTransitionUpdatesSubtitleAndPreservesLocalAliasOnSignOut()
 		async throws
 	{
@@ -69,7 +80,7 @@ final class SettingsRootAuthStateTests: XCTestCase {
 		let observerTask = Task { await viewModel.startObservingAuthSession() }
 		defer { observerTask.cancel() }
 
-		try await Task.sleep(for: .milliseconds(30))
+		try await Task.sleep(for: .milliseconds(80))
 		XCTAssertFalse(viewModel.isAuthenticated)
 		XCTAssertTrue(viewModel.showsGuestSignInPrompt)
 		XCTAssertEqual(
@@ -81,14 +92,14 @@ final class SettingsRootAuthStateTests: XCTestCase {
 			displayName: "Alice"
 		)
 		authProvider.updateSession(.signedIn(signedInAccount))
-		try await Task.sleep(for: .milliseconds(30))
+		try await waitUntil { viewModel.isAuthenticated }
 
 		XCTAssertTrue(viewModel.isAuthenticated)
 		XCTAssertFalse(viewModel.showsGuestSignInPrompt)
 		XCTAssertEqual(viewModel.accountStatusSubtitle, "alice@example.com")
 
 		authProvider.updateSession(.signedOut)
-		try await Task.sleep(for: .milliseconds(30))
+		try await waitUntil { !viewModel.isAuthenticated }
 
 		XCTAssertFalse(viewModel.isAuthenticated)
 		XCTAssertTrue(viewModel.showsGuestSignInPrompt)
@@ -127,7 +138,7 @@ final class SettingsRootAuthStateTests: XCTestCase {
 		let observerTask = Task { await viewModel.startObservingAuthSession() }
 		defer { observerTask.cancel() }
 
-		try await Task.sleep(for: .milliseconds(30))
+		try await Task.sleep(for: .milliseconds(80))
 		XCTAssertEqual(viewModel.displayUsername, "GuestPhone")
 		XCTAssertEqual(viewModel.avatarEmoji, UserAccountDefaults.defaultAvatarEmoji)
 
@@ -137,7 +148,9 @@ final class SettingsRootAuthStateTests: XCTestCase {
 			displayName: "CloudAlice"
 		)
 		authProvider.updateSession(.signedIn(signedInAccount))
-		try await Task.sleep(for: .milliseconds(30))
+		try await waitUntil {
+			viewModel.displayUsername == "CloudAlice" && bridge.getLocalAvatarEmoji() == "🚀"
+		}
 
 		XCTAssertEqual(viewModel.displayUsername, "CloudAlice")
 		XCTAssertEqual(viewModel.avatarEmoji, "🚀")

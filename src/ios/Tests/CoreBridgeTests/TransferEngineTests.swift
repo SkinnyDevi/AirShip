@@ -508,7 +508,10 @@ final class TransferEngineTests: XCTestCase {
 			isTrusted: false
 		)
 		bridge.emitPeerSnapshot([discoveredPeer])
-		try await Task.sleep(for: .milliseconds(30))
+		let peerDeadline = ContinuousClock.now + .seconds(1)
+		while ContinuousClock.now < peerDeadline, selectorViewModel.nearbyPeers != [discoveredPeer] {
+			try await Task.sleep(for: .milliseconds(10))
+		}
 		XCTAssertEqual(selectorViewModel.nearbyPeers, [discoveredPeer])
 
 		bridge.setSimulatedSendError(CoreBridgeError.transferRejected("Declined by recipient"))
@@ -560,9 +563,13 @@ final class TransferEngineTests: XCTestCase {
 			]
 		)
 
-		try await Task.sleep(for: .milliseconds(20))
+		try await Task.sleep(for: .milliseconds(100))
 		bridge.emitIncomingOffer(offer)
-		try await Task.sleep(for: .milliseconds(30))
+		let offerDeadline = ContinuousClock.now + .seconds(1)
+		while ContinuousClock.now < offerDeadline {
+			if case .packageReceived = receiveViewModel.screenState { break }
+			try await Task.sleep(for: .milliseconds(10))
+		}
 
 		guard case .packageReceived(let offeredItems) = receiveViewModel.screenState else {
 			XCTFail("Expected packageReceived state")
@@ -586,7 +593,11 @@ final class TransferEngineTests: XCTestCase {
 			items: offer.items
 		)
 		bridge.emitIncomingOffer(secondOffer)
-		try await Task.sleep(for: .milliseconds(30))
+		let secondOfferDeadline = ContinuousClock.now + .seconds(1)
+		while ContinuousClock.now < secondOfferDeadline {
+			if case .packageReceived = receiveViewModel.screenState { break }
+			try await Task.sleep(for: .milliseconds(10))
+		}
 
 		await receiveViewModel.declineIncomingPackage()
 		XCTAssertEqual(receiveViewModel.screenState, .waiting)

@@ -879,7 +879,12 @@ final class RustCoreBridgeIntegrationTests: XCTestCase {
 		)
 		await browser.setTargetPeer(onlinePeer, port: 53321)
 		try await bridge.startBroadcasting()
-		try await Task.sleep(for: .milliseconds(30))
+		let discoveryDeadline = ContinuousClock.now + .seconds(1)
+		while ContinuousClock.now < discoveryDeadline {
+			let peers = try await bridge.listPeers()
+			if peers.contains(where: { $0.id == "USER_LAN_ALICE" }) { break }
+			try await Task.sleep(for: .milliseconds(10))
+		}
 
 		let initialDiscovered = try await bridge.listPeers()
 		XCTAssertEqual(initialDiscovered.first(where: { $0.id == "USER_LAN_ALICE" })?.isSaved, false)

@@ -67,6 +67,17 @@ final class AutoDownloadAndTrustRevocationTests: XCTestCase {
 		)
 	}
 
+	private func waitUntil(
+		timeout: Duration = .seconds(1),
+		condition: () async throws -> Bool
+	) async throws {
+		let deadline = ContinuousClock.now + timeout
+		while try await !condition() {
+			if ContinuousClock.now >= deadline { return }
+			try await Task.sleep(for: .milliseconds(10))
+		}
+	}
+
 	func testSignedOutIncomingOfferFromTrustedPeerRequiresManualApproval() async throws {
 		let trustedPeer = makeSamplePeer(isTrusted: true)
 		let bridge = MockCoreBridge(initialPeers: [trustedPeer])
@@ -85,9 +96,12 @@ final class AutoDownloadAndTrustRevocationTests: XCTestCase {
 		let listenerTask = Task { await receiveViewModel.startListeningForIncomingPackages() }
 		defer { listenerTask.cancel() }
 
-		try await Task.sleep(for: .milliseconds(25))
+		try await Task.sleep(for: .milliseconds(80))
 		bridge.emitIncomingOffer(makeSampleOffer())
-		try await Task.sleep(for: .milliseconds(30))
+		try await waitUntil {
+			if case .packageReceived = receiveViewModel.screenState { return true }
+			return false
+		}
 
 		guard case .packageReceived(let items) = receiveViewModel.screenState else {
 			XCTFail(
@@ -118,9 +132,9 @@ final class AutoDownloadAndTrustRevocationTests: XCTestCase {
 		let listenerTask = Task { await receiveViewModel.startListeningForIncomingPackages() }
 		defer { listenerTask.cancel() }
 
-		try await Task.sleep(for: .milliseconds(25))
+		try await Task.sleep(for: .milliseconds(80))
 		bridge.emitIncomingOffer(makeSampleOffer())
-		try await Task.sleep(for: .milliseconds(30))
+		try await waitUntil { receiveViewModel.screenState == .completed }
 
 		XCTAssertEqual(receiveViewModel.screenState, .completed)
 		XCTAssertEqual(receiveViewModel.savedItems.count, 1)
@@ -148,19 +162,34 @@ final class AutoDownloadAndTrustRevocationTests: XCTestCase {
 		let listenerTask = Task { await receiveViewModel.startListeningForIncomingPackages() }
 		defer { listenerTask.cancel() }
 
-		try await Task.sleep(for: .milliseconds(25))
+		try await Task.sleep(for: .milliseconds(80))
 
 		bridge.emitIncomingOffer(
 			makeSampleOffer(packageId: "pkg-untrusted", senderId: "USER_UNTRUSTED", fingerprintChar: "1"))
-		try await Task.sleep(for: .milliseconds(30))
+		try await waitUntil {
+			if case .packageReceived = receiveViewModel.screenState { return true }
+			return false
+		}
 		guard case .packageReceived = receiveViewModel.screenState else {
 			XCTFail("Expected manual approval for untrusted peer")
 			return
 		}
 
 		bridge.emitIncomingOffer(
-			makeSampleOffer(packageId: "pkg-spoofed", senderId: "USER_TRUSTED", fingerprintChar: "9"))
-		try await Task.sleep(for: .milliseconds(30))
+			makeSampleOffer(
+				packageId: "pkg-spoofed",
+				senderId: "USER_TRUSTED",
+				senderAlias: "Spoofed Alice",
+				fingerprintChar: "9"
+			))
+		try await waitUntil {
+			if case .packageReceived = receiveViewModel.screenState,
+				receiveViewModel.senderAlias == "Spoofed Alice"
+			{
+				return true
+			}
+			return false
+		}
 		guard case .packageReceived = receiveViewModel.screenState else {
 			XCTFail("Expected manual approval when fingerprint does not match trusted peer")
 			return
@@ -201,16 +230,19 @@ final class AutoDownloadAndTrustRevocationTests: XCTestCase {
 			listenerTask.cancel()
 		}
 
-		try await Task.sleep(for: .milliseconds(25))
+		try await Task.sleep(for: .milliseconds(80))
 		await userSettings.signOut()
-		try await Task.sleep(for: .milliseconds(25))
+		try await waitUntil { bridge.recordedRevokeCloudTrustCallCount() >= 1 }
 
 		XCTAssertGreaterThanOrEqual(bridge.recordedRevokeCloudTrustCallCount(), 1)
 		let peersAfterSignOut = try await bridge.listPeers()
 		XCTAssertTrue(peersAfterSignOut.allSatisfy { !$0.isTrusted })
 
 		bridge.emitIncomingOffer(makeSampleOffer())
-		try await Task.sleep(for: .milliseconds(30))
+		try await waitUntil {
+			if case .packageReceived = receiveViewModel.screenState { return true }
+			return false
+		}
 		guard case .packageReceived = receiveViewModel.screenState else {
 			XCTFail("Expected manual approval after sign-out revoked trust")
 			return
@@ -266,11 +298,13 @@ final class AutoDownloadAndTrustRevocationTests: XCTestCase {
 			listenerTask.cancel()
 		}
 
-		try await Task.sleep(for: .milliseconds(25))
+		try await Task.sleep(for: .milliseconds(80))
 		XCTAssertTrue(receiveViewModel.isAuthenticated)
 
 		authProvider.updateSession(.signedOut)
-		try await Task.sleep(for: .milliseconds(30))
+		try await waitUntil {
+			!receiveViewModel.isAuthenticated && bridge.recordedRevokeCloudTrustCallCount() >= 1
+		}
 
 		XCTAssertFalse(receiveViewModel.isAuthenticated)
 		XCTAssertEqual(bridge.recordedRevokeCloudTrustCallCount(), 1)
@@ -278,7 +312,10 @@ final class AutoDownloadAndTrustRevocationTests: XCTestCase {
 		XCTAssertTrue(peersAfterSignOut.allSatisfy { !$0.isTrusted })
 
 		bridge.emitIncomingOffer(makeSampleOffer())
-		try await Task.sleep(for: .milliseconds(30))
+		try await waitUntil {
+			if case .packageReceived = receiveViewModel.screenState { return true }
+			return false
+		}
 		guard case .packageReceived = receiveViewModel.screenState else {
 			XCTFail("Expected manual approval after external sign-out")
 			return

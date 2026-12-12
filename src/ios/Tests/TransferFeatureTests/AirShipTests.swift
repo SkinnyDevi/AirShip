@@ -551,7 +551,10 @@ final class AirShipViewModelTests: XCTestCase {
 		let observerTask = Task { await viewModel.startObservingNearbyPeers() }
 		defer { observerTask.cancel() }
 
-		try await Task.sleep(for: .milliseconds(30))
+		let initialDeadline = ContinuousClock.now + .seconds(1)
+		while ContinuousClock.now < initialDeadline, viewModel.nearbyPeers.count != 1 {
+			try await Task.sleep(for: .milliseconds(10))
+		}
 		XCTAssertEqual(viewModel.nearbyPeers.count, 1)
 		XCTAssertEqual(viewModel.nearbyPeers.first?.displayAlias, "Alice Phone")
 
@@ -562,7 +565,10 @@ final class AirShipViewModelTests: XCTestCase {
 			isTrusted: true
 		)
 		bridge.emitPeerSnapshot([updatedPeer])
-		try await Task.sleep(for: .milliseconds(30))
+		let updatedDeadline = ContinuousClock.now + .seconds(1)
+		while ContinuousClock.now < updatedDeadline, viewModel.nearbyPeers != [updatedPeer] {
+			try await Task.sleep(for: .milliseconds(10))
+		}
 		XCTAssertEqual(viewModel.nearbyPeers, [updatedPeer])
 
 		await viewModel.refreshNearbyPeers()

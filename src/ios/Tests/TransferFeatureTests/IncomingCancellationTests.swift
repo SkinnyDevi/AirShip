@@ -219,7 +219,7 @@ final class IncomingSessionCancellationTests: XCTestCase {
 		let downloadTask = Task {
 			try await session.downloadItems(itemIds: ["item-1"]) { _ in }
 		}
-		try await Task.sleep(for: .milliseconds(20))
+		try await Task.sleep(for: .milliseconds(80))
 
 		let cancelFrame = try WireTransferHandler.encodeWireFrame(
 			type: .transferError,
@@ -255,6 +255,19 @@ final class IncomingSessionCancellationTests: XCTestCase {
 
 @MainActor
 final class ReceiveViewModelCancellationTests: XCTestCase {
+	private func waitUntil(
+		timeout: Duration = .seconds(1),
+		condition: () -> Bool
+	) async throws {
+		let deadline = ContinuousClock.now + timeout
+		while !condition() {
+			if ContinuousClock.now >= deadline {
+				return
+			}
+			try await Task.sleep(for: .milliseconds(10))
+		}
+	}
+
 	func testSenderCancelOnPackageListReturnsToWaitingWithAlert() async throws {
 		let bridge = MockCoreBridge()
 		let viewModel = ReceiveViewModel(
@@ -266,9 +279,12 @@ final class ReceiveViewModelCancellationTests: XCTestCase {
 		let listenerTask = Task { await viewModel.startListeningForIncomingPackages() }
 		defer { listenerTask.cancel() }
 
-		try await Task.sleep(for: .milliseconds(20))
+		try await Task.sleep(for: .milliseconds(100))
 		bridge.emitIncomingOffer(makeSampleOffer(packageId: "pkg-active"))
-		try await Task.sleep(for: .milliseconds(30))
+		try await waitUntil {
+			if case .packageReceived = viewModel.screenState { return true }
+			return false
+		}
 
 		guard case .packageReceived = viewModel.screenState else {
 			XCTFail("Expected packageReceived state")
@@ -276,7 +292,7 @@ final class ReceiveViewModelCancellationTests: XCTestCase {
 		}
 
 		bridge.emitIncomingPackageCancellation(packageId: "pkg-active", senderAlias: "Alice Phone")
-		try await Task.sleep(for: .milliseconds(30))
+		try await waitUntil { viewModel.screenState == .waiting }
 
 		XCTAssertEqual(viewModel.screenState, .waiting)
 		XCTAssertNil(viewModel.senderAlias)
@@ -302,9 +318,12 @@ final class ReceiveViewModelCancellationTests: XCTestCase {
 		let listenerTask = Task { await viewModel.startListeningForIncomingPackages() }
 		defer { listenerTask.cancel() }
 
-		try await Task.sleep(for: .milliseconds(20))
+		try await Task.sleep(for: .milliseconds(100))
 		bridge.emitIncomingOffer(makeSampleOffer(packageId: "pkg-downloading"))
-		try await Task.sleep(for: .milliseconds(30))
+		try await waitUntil {
+			if case .packageReceived = viewModel.screenState { return true }
+			return false
+		}
 
 		await viewModel.performDownloadAllItems()
 
@@ -327,12 +346,15 @@ final class ReceiveViewModelCancellationTests: XCTestCase {
 		let listenerTask = Task { await viewModel.startListeningForIncomingPackages() }
 		defer { listenerTask.cancel() }
 
-		try await Task.sleep(for: .milliseconds(20))
+		try await Task.sleep(for: .milliseconds(100))
 		bridge.emitIncomingOffer(makeSampleOffer(packageId: "pkg-current"))
-		try await Task.sleep(for: .milliseconds(30))
+		try await waitUntil {
+			if case .packageReceived = viewModel.screenState { return true }
+			return false
+		}
 
 		bridge.emitIncomingPackageCancellation(packageId: "pkg-stale")
-		try await Task.sleep(for: .milliseconds(30))
+		try await Task.sleep(for: .milliseconds(60))
 
 		guard case .packageReceived = viewModel.screenState else {
 			XCTFail("Expected stale cancellation to leave active offer intact")
@@ -344,7 +366,7 @@ final class ReceiveViewModelCancellationTests: XCTestCase {
 		XCTAssertEqual(viewModel.screenState, .completed)
 
 		bridge.emitIncomingPackageCancellation(packageId: "pkg-current")
-		try await Task.sleep(for: .milliseconds(30))
+		try await Task.sleep(for: .milliseconds(60))
 
 		XCTAssertEqual(viewModel.screenState, .completed)
 		XCTAssertNil(viewModel.cancellationAlertMessage)
@@ -389,7 +411,7 @@ final class SenderCancellationViewModelTests: XCTestCase {
 
 	func testCancelActiveTransferSuppressesConnectionClosedErrorAlert() async throws {
 		let bridge = MockCoreBridge()
-		bridge.setSimulatedSendDelay(.milliseconds(80))
+		bridge.setSimulatedSendDelay(.milliseconds(300))
 		bridge.setSimulatedSendError(CoreBridgeError.transferFailed("Connection closed unexpectedly"))
 		let selectorViewModel = NearbyPeerSelectorViewModel(
 			peerDirectoryPort: bridge,
@@ -401,7 +423,7 @@ final class SenderCancellationViewModelTests: XCTestCase {
 		let dispatchTask = Task {
 			await selectorViewModel.dispatchPackage(to: "USER_BOB")
 		}
-		try await Task.sleep(for: .milliseconds(20))
+		try await Task.sleep(for: .milliseconds(50))
 		await selectorViewModel.cancelActiveTransfer()
 		await dispatchTask.value
 

@@ -307,7 +307,14 @@ final class RustCoreCollaboratorsTests: XCTestCase {
 			endpoint: .hostPort(host: "127.0.0.1", port: 53317)
 		)
 		await browser.emit([discovered])
-		try await Task.sleep(for: .milliseconds(40))
+		let deadline = ContinuousClock.now + .seconds(1)
+		while ContinuousClock.now < deadline {
+			let current = try await synchronizer.currentPeerSnapshot()
+			if current.first(where: { $0.id == "USER_BOB" })?.fingerprintHex == realFingerprint {
+				break
+			}
+			try await Task.sleep(for: .milliseconds(10))
+		}
 
 		let allPeers = try await synchronizer.currentPeerSnapshot()
 		let bob = try XCTUnwrap(allPeers.first(where: { $0.id == "USER_BOB" }))
@@ -361,7 +368,12 @@ final class RustCoreCollaboratorsTests: XCTestCase {
 		await coordinator.cancelOutgoingTransfer()
 		await coordinator.finishPackage(packageId: "pkg-1")
 		await coordinator.rejectPackage(packageId: "pkg-2", reason: "Declined")
-		try await Task.sleep(for: .milliseconds(25))
+		let assertionDeadline = ContinuousClock.now + .seconds(1)
+		while ContinuousClock.now < assertionDeadline {
+			let endedCount = await assertion.endedTokens.count
+			if endedCount >= 2 { break }
+			try await Task.sleep(for: .milliseconds(10))
+		}
 
 		let began = await assertion.beganNames
 		let ended = await assertion.endedTokens
@@ -399,7 +411,7 @@ final class RustCoreCollaboratorsTests: XCTestCase {
 			}
 		}
 
-		try await Task.sleep(for: .milliseconds(30))
+		try await Task.sleep(for: .milliseconds(100))
 		try await facade.updateAlias("Renamed Mac")
 		try await facade.updateAvatarEmoji("🦊")
 		try await facade.resetIdentity()

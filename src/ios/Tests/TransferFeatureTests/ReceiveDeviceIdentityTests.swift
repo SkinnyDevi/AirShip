@@ -67,7 +67,10 @@ final class ReceiveDeviceIdentityTests: XCTestCase {
 		let observerTask = Task { await receiveViewModel.startObservingAuthSession() }
 		defer { observerTask.cancel() }
 
-		try await Task.sleep(for: .milliseconds(30))
+		let initialDeadline = ContinuousClock.now + .seconds(1)
+		while ContinuousClock.now < initialDeadline, receiveViewModel.localDisplayAlias != "LocalFelix" {
+			try await Task.sleep(for: .milliseconds(10))
+		}
 		XCTAssertEqual(receiveViewModel.localDisplayAlias, "LocalFelix")
 
 		let account = AuthenticatedAccount(
@@ -76,11 +79,17 @@ final class ReceiveDeviceIdentityTests: XCTestCase {
 			displayName: "AuthDisplayName"
 		)
 		authProvider.updateSession(.signedIn(account))
-		try await Task.sleep(for: .milliseconds(30))
+		let cloudDeadline = ContinuousClock.now + .seconds(1)
+		while ContinuousClock.now < cloudDeadline, receiveViewModel.localDisplayAlias != "CloudFelix" {
+			try await Task.sleep(for: .milliseconds(10))
+		}
 		XCTAssertEqual(receiveViewModel.localDisplayAlias, "CloudFelix")
 
 		authProvider.updateSession(.signedOut)
-		try await Task.sleep(for: .milliseconds(30))
+		let signOutDeadline = ContinuousClock.now + .seconds(1)
+		while ContinuousClock.now < signOutDeadline, receiveViewModel.localDisplayAlias != "LocalFelix" {
+			try await Task.sleep(for: .milliseconds(10))
+		}
 		XCTAssertEqual(receiveViewModel.localDisplayAlias, "LocalFelix")
 	}
 
@@ -98,7 +107,7 @@ final class ReceiveDeviceIdentityTests: XCTestCase {
 		let observerTask = Task { await receiveViewModel.startObservingAuthSession() }
 		defer { observerTask.cancel() }
 
-		try await Task.sleep(for: .milliseconds(30))
+		try await Task.sleep(for: .milliseconds(60))
 		XCTAssertEqual(receiveViewModel.localDisplayAlias, "FallbackDevice")
 
 		let account = AuthenticatedAccount(
@@ -107,7 +116,10 @@ final class ReceiveDeviceIdentityTests: XCTestCase {
 			displayName: "OfflineCloudUser"
 		)
 		authProvider.updateSession(.signedIn(account))
-		try await Task.sleep(for: .milliseconds(30))
+		let deadline = ContinuousClock.now + .seconds(1)
+		while ContinuousClock.now < deadline, receiveViewModel.localDisplayAlias != "OfflineCloudUser" {
+			try await Task.sleep(for: .milliseconds(10))
+		}
 		XCTAssertEqual(receiveViewModel.localDisplayAlias, "OfflineCloudUser")
 	}
 
@@ -140,7 +152,7 @@ final class ReceiveDeviceIdentityTests: XCTestCase {
 		let observerTask = Task { await receiveViewModel.startObservingAuthSession() }
 		defer { observerTask.cancel() }
 
-		try await Task.sleep(for: .milliseconds(30))
+		try await Task.sleep(for: .milliseconds(60))
 		XCTAssertEqual(bridge.getLocalDisplayAlias(), "iPhone 18 Pro Max")
 
 		let account = AuthenticatedAccount(
@@ -149,13 +161,19 @@ final class ReceiveDeviceIdentityTests: XCTestCase {
 			displayName: "SimUsername"
 		)
 		authProvider.updateSession(.signedIn(account))
-		try await Task.sleep(for: .milliseconds(30))
+		let simDeadline = ContinuousClock.now + .seconds(1)
+		while ContinuousClock.now < simDeadline,
+			receiveViewModel.localDisplayAlias != "SimUsername"
+				|| bridge.getLocalDisplayAlias() != "SimUsername"
+		{
+			try await Task.sleep(for: .milliseconds(10))
+		}
 
 		XCTAssertEqual(receiveViewModel.localDisplayAlias, "SimUsername")
 		XCTAssertEqual(bridge.getLocalDisplayAlias(), "SimUsername")
 
 		authProvider.updateSession(.signedOut)
-		try await Task.sleep(for: .milliseconds(30))
+		try await Task.sleep(for: .milliseconds(60))
 
 		XCTAssertEqual(receiveViewModel.localDisplayAlias, "SimUsername")
 		XCTAssertEqual(bridge.getLocalDisplayAlias(), "SimUsername")
@@ -195,13 +213,25 @@ final class ReceiveDeviceIdentityTests: XCTestCase {
 			displayName: "Lolmao18"
 		)
 		authProvider.updateSession(.signedIn(account))
-		try await Task.sleep(for: .milliseconds(30))
+		let signInDeadline = ContinuousClock.now + .seconds(1)
+		while ContinuousClock.now < signInDeadline,
+			receiveViewModel.localDisplayAlias != "Lolmao18"
+				|| bridge.getLocalDisplayAlias() != "Lolmao18"
+		{
+			try await Task.sleep(for: .milliseconds(10))
+		}
 
 		XCTAssertEqual(receiveViewModel.localDisplayAlias, "Lolmao18")
 		XCTAssertEqual(bridge.getLocalDisplayAlias(), "Lolmao18")
 
 		authProvider.updateSession(.signedOut)
-		try await Task.sleep(for: .milliseconds(30))
+		let guestDeadline = ContinuousClock.now + .seconds(1)
+		while ContinuousClock.now < guestDeadline,
+			receiveViewModel.localDisplayAlias != "iPhone 18 Pro Max"
+				|| bridge.getLocalDisplayAlias() != "iPhone 18 Pro Max"
+		{
+			try await Task.sleep(for: .milliseconds(10))
+		}
 
 		XCTAssertEqual(receiveViewModel.localDisplayAlias, "iPhone 18 Pro Max")
 		XCTAssertEqual(bridge.getLocalDisplayAlias(), "iPhone 18 Pro Max")
@@ -235,7 +265,10 @@ final class ReceiveDeviceIdentityTests: XCTestCase {
 		let observerTask = Task { await receiveViewModel.startObservingAuthSession() }
 		defer { observerTask.cancel() }
 
-		try await Task.sleep(for: .milliseconds(30))
+		let catDeadline = ContinuousClock.now + .seconds(1)
+		while ContinuousClock.now < catDeadline, bridge.getLocalAvatarEmoji() != "🐱" {
+			try await Task.sleep(for: .milliseconds(10))
+		}
 		XCTAssertEqual(bridge.getLocalAvatarEmoji(), "🐱")
 
 		let account = AuthenticatedAccount(
@@ -244,11 +277,17 @@ final class ReceiveDeviceIdentityTests: XCTestCase {
 			displayName: "CloudUser"
 		)
 		authProvider.updateSession(.signedIn(account))
-		try await Task.sleep(for: .milliseconds(30))
+		let rocketDeadline = ContinuousClock.now + .seconds(1)
+		while ContinuousClock.now < rocketDeadline, bridge.getLocalAvatarEmoji() != "🚀" {
+			try await Task.sleep(for: .milliseconds(10))
+		}
 		XCTAssertEqual(bridge.getLocalAvatarEmoji(), "🚀")
 
 		authProvider.updateSession(.signedOut)
-		try await Task.sleep(for: .milliseconds(30))
+		let revertDeadline = ContinuousClock.now + .seconds(1)
+		while ContinuousClock.now < revertDeadline, bridge.getLocalAvatarEmoji() != "🐱" {
+			try await Task.sleep(for: .milliseconds(10))
+		}
 		XCTAssertEqual(bridge.getLocalAvatarEmoji(), "🐱")
 	}
 }

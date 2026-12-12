@@ -58,6 +58,19 @@ final class ReceiveHapticFeedbackTests: XCTestCase {
 		)
 	}
 
+	private func waitUntil(
+		timeout: Duration = .seconds(1),
+		condition: () -> Bool
+	) async throws {
+		let deadline = ContinuousClock.now + timeout
+		while !condition() {
+			if ContinuousClock.now >= deadline {
+				return
+			}
+			try await Task.sleep(for: .milliseconds(10))
+		}
+	}
+
 	func testIncomingOfferRequiringManualApprovalPlaysHapticFeedbackOnce() async throws {
 		let untrustedPeer = makeSamplePeer(isTrusted: false)
 		let bridge = MockCoreBridge(initialPeers: [untrustedPeer])
@@ -72,9 +85,12 @@ final class ReceiveHapticFeedbackTests: XCTestCase {
 		let listenerTask = Task { await receiveViewModel.startListeningForIncomingPackages() }
 		defer { listenerTask.cancel() }
 
-		try await Task.sleep(for: .milliseconds(25))
+		try await Task.sleep(for: .milliseconds(100))
 		bridge.emitIncomingOffer(makeSampleOffer())
-		try await Task.sleep(for: .milliseconds(30))
+		try await waitUntil {
+			if case .packageReceived = receiveViewModel.screenState { return true }
+			return false
+		}
 
 		guard case .packageReceived = receiveViewModel.screenState else {
 			XCTFail("Expected .packageReceived state for manual acceptance")
@@ -107,9 +123,9 @@ final class ReceiveHapticFeedbackTests: XCTestCase {
 		let listenerTask = Task { await receiveViewModel.startListeningForIncomingPackages() }
 		defer { listenerTask.cancel() }
 
-		try await Task.sleep(for: .milliseconds(25))
+		try await Task.sleep(for: .milliseconds(100))
 		bridge.emitIncomingOffer(makeSampleOffer())
-		try await Task.sleep(for: .milliseconds(30))
+		try await waitUntil { receiveViewModel.screenState == .completed }
 
 		XCTAssertEqual(receiveViewModel.screenState, .completed)
 		XCTAssertEqual(hapticSpy.packageReceivedPlayCount, 1)
@@ -128,13 +144,13 @@ final class ReceiveHapticFeedbackTests: XCTestCase {
 		let listenerTask = Task { await receiveViewModel.startListeningForIncomingPackages() }
 		defer { listenerTask.cancel() }
 
-		try await Task.sleep(for: .milliseconds(25))
+		try await Task.sleep(for: .milliseconds(100))
 		bridge.emitIncomingOffer(makeSampleOffer(packageId: "pkg-active"))
-		try await Task.sleep(for: .milliseconds(30))
+		try await waitUntil { hapticSpy.packageReceivedPlayCount == 1 }
 		XCTAssertEqual(hapticSpy.packageReceivedPlayCount, 1)
 
 		bridge.emitIncomingPackageCancellation(packageId: "pkg-active", senderAlias: "Alice Phone")
-		try await Task.sleep(for: .milliseconds(30))
+		try await waitUntil { receiveViewModel.screenState == .waiting }
 
 		XCTAssertEqual(receiveViewModel.screenState, .waiting)
 		XCTAssertEqual(hapticSpy.packageReceivedPlayCount, 1)

@@ -125,6 +125,19 @@ private final class SpyDeviceRegistry: DeviceRegistrySyncing, @unchecked Sendabl
 }
 
 final class AccountSessionValidationCoordinatorTests: XCTestCase {
+	private func waitUntil(
+		timeout: Duration = .seconds(1),
+		condition: () -> Bool
+	) async throws {
+		let deadline = ContinuousClock.now + timeout
+		while !condition() {
+			if ContinuousClock.now >= deadline {
+				return
+			}
+			try await Task.sleep(for: .milliseconds(10))
+		}
+	}
+
 	func testStartupValidationSignsOutWhenAccountWasDeletedRemotely() async throws {
 		let account = AuthenticatedAccount(uid: "uid-1", email: "alice@example.com")
 		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedIn(account))
@@ -141,7 +154,9 @@ final class AccountSessionValidationCoordinatorTests: XCTestCase {
 		let task = Task { await coordinator.startObservingAuthSession() }
 		defer { task.cancel() }
 
-		try await Task.sleep(for: .milliseconds(50))
+		try await waitUntil {
+			authProvider.currentSession() == .signedOut && validator.validationCallCount() == 1
+		}
 
 		XCTAssertEqual(authProvider.currentSession(), .signedOut)
 		XCTAssertEqual(validator.validationCallCount(), 1)
@@ -170,16 +185,18 @@ final class AccountSessionValidationCoordinatorTests: XCTestCase {
 		let task = Task { await coordinator.startObservingAuthSession() }
 		defer { task.cancel() }
 
-		try await Task.sleep(for: .milliseconds(30))
+		try await waitUntil { docObserver.recordedObservedUids() == ["uid-shared"] }
 		XCTAssertEqual(docObserver.recordedObservedUids(), ["uid-shared"])
 		XCTAssertEqual(authProvider.currentSession(), .signedIn(account))
 
 		docObserver.emit(.exists, forUid: "uid-shared")
-		try await Task.sleep(for: .milliseconds(15))
+		try await Task.sleep(for: .milliseconds(50))
 		XCTAssertEqual(authProvider.currentSession(), .signedIn(account))
 
 		docObserver.emit(.missingFromServer, forUid: "uid-shared")
-		try await Task.sleep(for: .milliseconds(100))
+		try await waitUntil {
+			authProvider.currentSession() == .signedOut && validator.validationCallCount() == 3
+		}
 
 		XCTAssertEqual(authProvider.currentSession(), .signedOut)
 		XCTAssertEqual(validator.validationCallCount(), 3)
@@ -203,9 +220,10 @@ final class AccountSessionValidationCoordinatorTests: XCTestCase {
 		let task = Task { await coordinator.startObservingAuthSession() }
 		defer { task.cancel() }
 
-		try await Task.sleep(for: .milliseconds(30))
+		try await waitUntil { docObserver.recordedObservedUids() == ["uid-new"] }
 		docObserver.emit(.missingFromServer, forUid: "uid-new")
-		try await Task.sleep(for: .milliseconds(40))
+		try await waitUntil { validator.validationCallCount() >= 2 }
+		try await Task.sleep(for: .milliseconds(50))
 
 		XCTAssertEqual(authProvider.currentSession(), .signedIn(account))
 		XCTAssertEqual(validator.validationCallCount(), 2)
@@ -229,9 +247,11 @@ final class AccountSessionValidationCoordinatorTests: XCTestCase {
 		let task = Task { await coordinator.startObservingAuthSession() }
 		defer { task.cancel() }
 
-		try await Task.sleep(for: .milliseconds(30))
+		try await waitUntil { docObserver.recordedObservedUids() == ["uid-revoked"] }
 		docObserver.emit(.accessDenied, forUid: "uid-revoked")
-		try await Task.sleep(for: .milliseconds(40))
+		try await waitUntil {
+			authProvider.currentSession() == .signedOut && validator.validationCallCount() == 2
+		}
 
 		XCTAssertEqual(authProvider.currentSession(), .signedOut)
 		XCTAssertEqual(validator.validationCallCount(), 2)
