@@ -1,16 +1,22 @@
 package com.airship.corebridge
 
+import com.airship.designsystem.AirShipLocalization
+
 sealed class CoreBridgeError(override val message: String) : Exception(message) {
+    class EmptyPayload : CoreBridgeError(AirShipLocalization.string("Payload cannot be empty."))
     class InitializationFailed(reason: String) : CoreBridgeError(reason)
     class PeerNotFound(val peerIdentifier: String) :
-        CoreBridgeError("Peer '$peerIdentifier' is not reachable on Wi-Fi")
-    class TransferRejected(val reason: String) : CoreBridgeError("Transfer rejected: $reason")
-    class NetworkUnavailable(reason: String) : CoreBridgeError("Local network unavailable: $reason")
+        CoreBridgeError(AirShipLocalization.format("Peer '%s' is not reachable on Wi-Fi", peerIdentifier))
+    class TransferRejected(val reason: String) :
+        CoreBridgeError(AirShipLocalization.format("Transfer rejected: %s", reason))
+    class NetworkUnavailable(reason: String) :
+        CoreBridgeError(AirShipLocalization.format("Local network unavailable: %s", reason))
     class TransferFailed(reason: String) : CoreBridgeError(reason)
-    class TransferCancelled : CoreBridgeError("Transfer cancelled")
+    class TransferCancelled : CoreBridgeError(AirShipLocalization.string("Transfer cancelled"))
     class ChecksumMismatch(val itemName: String) :
-        CoreBridgeError("Integrity check failed for $itemName")
-    class InvalidPayload(reason: String) : CoreBridgeError("Invalid payload: $reason")
+        CoreBridgeError(AirShipLocalization.format("Integrity check failed for %s", itemName))
+    class InvalidPayload(reason: String) :
+        CoreBridgeError(AirShipLocalization.format("Invalid payload: %s", reason))
 }
 
 sealed class BridgeResult<out T> {

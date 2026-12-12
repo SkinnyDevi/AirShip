@@ -47,6 +47,8 @@ fun mapFfiException(error: Throwable): CoreBridgeError = when (error) {
         CoreBridgeError.TransferCancelled()
     is FfiAirShipException.ChecksumMismatch ->
         CoreBridgeError.ChecksumMismatch(error.itemName)
+    is FfiAirShipException.EmptyPayload ->
+        CoreBridgeError.EmptyPayload()
     is FfiAirShipException.InvalidPayload ->
         CoreBridgeError.InvalidPayload(error.detail)
     else ->

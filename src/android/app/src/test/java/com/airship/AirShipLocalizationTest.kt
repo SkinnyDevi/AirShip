@@ -1,7 +1,10 @@
 package com.airship
 
+import com.airship.corebridge.CoreBridgeError
 import com.airship.corebridge.PeerBridgeModel
+import com.airship.corebridge.rustcore.mapFfiException
 import com.airship.designsystem.AirShipLocalization
+import uniffi.airship_ffi.FfiAirShipException
 import com.airship.designsystem.AppNavigationTab
 import com.airship.designsystem.AppearanceMode
 import com.airship.designsystem.TransferModeOption
@@ -115,5 +118,18 @@ class AirShipLocalizationTest {
         assertEquals("Permitir", AppPermissionAction.RequestAccess.buttonLabel)
         assertFalse(AirShipLocalization.isSpanish(Locale.ENGLISH))
         assertTrue(AirShipLocalization.isSpanish(Locale.forLanguageTag("es-ES")))
+    }
+
+    @Test
+    fun testFfiEmptyPayloadMapsToLocalizedCoreBridgeError() {
+        AirShipLocalization.setLocaleForTesting(Locale.ENGLISH)
+        val englishMapped = mapFfiException(FfiAirShipException.EmptyPayload())
+        assertTrue(englishMapped is CoreBridgeError.EmptyPayload)
+        assertEquals("Payload cannot be empty.", englishMapped.message)
+
+        AirShipLocalization.setLocaleForTesting(Locale.forLanguageTag("es"))
+        val spanishMapped = mapFfiException(FfiAirShipException.EmptyPayload())
+        assertTrue(spanishMapped is CoreBridgeError.EmptyPayload)
+        assertEquals("El contenido no puede estar vacío.", spanishMapped.message)
     }
 }
