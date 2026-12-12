@@ -49,11 +49,11 @@ jobs:
 
       - name: Build Swift package
         working-directory: src/ios
-        run: swift build
+        run: swift build --build-system swiftbuild
 
       - name: Run Swift package tests
         working-directory: src/ios
-        run: swift test
+        run: swift test --build-system swiftbuild --no-parallel
 
       - name: Ensure placeholder GoogleService-Info.plist for CI build
         working-directory: src/ios
