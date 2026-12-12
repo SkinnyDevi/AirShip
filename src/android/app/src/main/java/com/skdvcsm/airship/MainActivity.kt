@@ -226,7 +226,8 @@ class MainActivity : ComponentActivity() {
         val receiveViewModel = ReceiveViewModel(
             coreBridge = coreBridge,
             incomingPackageAlert = transferVibrator,
-            transferConfirmationAlert = transferVibrator
+            transferConfirmationAlert = transferVibrator,
+            authSessionProvider = cloudServices.authService
         )
         val trustListViewModel = TrustListViewModel(
             coreBridge = coreBridge,

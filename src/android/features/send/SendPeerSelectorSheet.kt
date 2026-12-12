@@ -439,6 +439,7 @@ private fun SendingProgressView(
                 progress = { transferringFraction },
                 color = AirShipColors.AccentCyan,
                 trackColor = AirShipColors.SecondaryCardBackground,
+                drawStopIndicator = {},
                 modifier = Modifier.fillMaxWidth(0.75f)
             )
         } else {

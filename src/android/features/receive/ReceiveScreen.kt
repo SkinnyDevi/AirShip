@@ -495,6 +495,7 @@ private fun DownloadingState(
                 progress = { transferringFraction },
                 color = AirShipColors.AccentCyan,
                 trackColor = AirShipColors.SecondaryCardBackground,
+                drawStopIndicator = {},
                 modifier = Modifier.fillMaxWidth(0.75f)
             )
         } else {
@@ -563,6 +564,7 @@ private fun SavedItemRow(
 
 @Composable
 private fun CompletedState(
+    senderAlias: String?,
     savedItems: List<ReceivedItem>,
     copiedItemId: String?,
     onPreviewText: (ReceivedItem) -> Unit,
@@ -582,6 +584,13 @@ private fun CompletedState(
             modifier = Modifier.size(ReceiveScreenMetrics.CompletedIconSize)
         )
         Text(text = localizedString("All Items Saved!"), color = AirShipColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        if (!senderAlias.isNullOrBlank()) {
+            Text(
+                text = localizedFormat("From %s", senderAlias),
+                color = AirShipColors.AccentCyan,
+                fontSize = 14.sp
+            )
+        }
         Text(
             text = localizedString("Saved to Downloads › AirShip"),
             color = AirShipColors.TextSecondary,
@@ -756,6 +765,7 @@ fun ReceiveScreen(
                     modifier = Modifier.weight(1f)
                 )
                 is ReceiveScreenStatus.Completed -> CompletedState(
+                    senderAlias = uiState.senderAlias,
                     savedItems = uiState.savedItems,
                     copiedItemId = copiedItemId,
                     onPreviewText = { previewingTextItem = it },

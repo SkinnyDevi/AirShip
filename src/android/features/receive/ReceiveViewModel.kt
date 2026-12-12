@@ -15,6 +15,7 @@ import com.airship.corebridge.platform.NoOpIncomingPackageAlert
 import com.airship.corebridge.platform.NoOpTransferConfirmationAlert
 import com.airship.corebridge.platform.TransferConfirmationAlerting
 import com.airship.designsystem.TransferModeOption
+import com.airship.features.auth.AuthSessionProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,10 +55,32 @@ data class ReceiveUiState(
     val cancellationAlertMessage: String? = null
 )
 
+private fun isPeerMatchingOffer(
+    peer: PeerBridgeModel,
+    offer: IncomingPackageBridgeModel
+): Boolean {
+    if (!peer.isTrusted) return false
+    val offerFingerprint = offer.senderFingerprintHex.trim()
+    val peerFingerprint = peer.fingerprintHex.trim()
+    if (offerFingerprint.isNotEmpty() && peerFingerprint.isNotEmpty()) {
+        return offerFingerprint.equals(peerFingerprint, ignoreCase = true)
+    }
+    if (offerFingerprint.isNotEmpty()) return false
+    val offerSenderId = offer.senderIdentifier.trim()
+    if (offerSenderId.isEmpty()) return false
+    return peer.identifier.equals(offerSenderId, ignoreCase = true)
+}
+
+private fun isTrustedSender(
+    offer: IncomingPackageBridgeModel,
+    peers: List<PeerBridgeModel>
+): Boolean = peers.any { peer -> isPeerMatchingOffer(peer, offer) }
+
 class ReceiveViewModel(
     private val coreBridge: AirShipCoreBridge,
     private val incomingPackageAlert: IncomingPackageAlerting = NoOpIncomingPackageAlert,
-    private val transferConfirmationAlert: TransferConfirmationAlerting = NoOpTransferConfirmationAlert
+    private val transferConfirmationAlert: TransferConfirmationAlerting = NoOpTransferConfirmationAlert,
+    private val authSessionProvider: AuthSessionProvider? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -182,7 +205,7 @@ class ReceiveViewModel(
         _uiState.update { it.copy(cancellationAlertMessage = null) }
     }
 
-    private fun handleIncomingPackageEvent(event: IncomingPackageEvent) {
+    private suspend fun handleIncomingPackageEvent(event: IncomingPackageEvent) {
         when (event) {
             is IncomingPackageEvent.OfferReceived -> handleIncomingOffer(event.offer)
             is IncomingPackageEvent.CancelledBySender -> handleSenderCancellation(event.packageId)
@@ -205,7 +228,7 @@ class ReceiveViewModel(
         }
     }
 
-    private fun handleIncomingOffer(offer: IncomingPackageBridgeModel) {
+    private suspend fun handleIncomingOffer(offer: IncomingPackageBridgeModel) {
         val mappedItems = offer.items.map { item ->
             ReceivedItem(
                 identifier = item.identifier,
@@ -225,6 +248,18 @@ class ReceiveViewModel(
             )
         }
         incomingPackageAlert.notifyIncomingPackage()
+        autoDownloadIfEligible(offer)
+    }
+
+    private suspend fun autoDownloadIfEligible(offer: IncomingPackageBridgeModel) {
+        if (authSessionProvider?.currentSession?.isAuthenticated != true) return
+        val peers = when (val result = coreBridge.listPeers()) {
+            is BridgeResult.Success -> result.value
+            is BridgeResult.Failure -> _uiState.value.nearbyPeers
+        }
+        if (!isTrustedSender(offer, peers)) return
+        if (_uiState.value.activePackageId != offer.packageId) return
+        downloadAllItems()
     }
 
     private fun markItemDownloadedLocally(items: List<ReceivedItem>, identifier: String) {
