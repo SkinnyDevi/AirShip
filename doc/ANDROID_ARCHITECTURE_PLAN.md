@@ -62,43 +62,46 @@ src/android/
 ├── core/
 │   ├── bindings/                      # Generated uniffi.airship_ffi + jniLibs/libairship_ffi.so
 │   ├── domain/                        # Pure Kotlin/JVM module
-│   │   ├── model/                     # LocalDeviceIdentity, Peer, Manifest, AirShipDomainError, DomainResult<T>
-│   │   ├── port/                      # 5 Core Ports + Cloud Ports
+│   │   ├── model/                     # LocalDeviceIdentity, Peer, Manifest, AirShipDomainError, DomainResult<T>, AppLifecyclePhase, RemoteUserDocumentState
+│   │   ├── port/                      # Pure port interfaces only (1 interface per file, grouped by core/, auth/, deviceregistry/, trustedcontacts/, userprofile/)
+│   │   ├── adapter/                   # Pure in-memory/default port implementations (InMemoryAuthService, AllowAllEmailDomainValidator, etc.)
+│   │   ├── coordinator/               # AccountDeviceRegistryCoordinator, AccountSessionValidationCoordinator, TrustedContactsSyncCoordinator
 │   │   ├── usecase/                   # SignOutUseCase, DeleteAccountUseCase, UpdateUserProfileUseCase,
 │   │   │                              # ResolveAndAddPeerUseCase, EvaluateIncomingPackageUseCase
 │   │   └── repository/                # SessionAwareUserProfileRepository (Decorator)
 │   ├── designsystem/                  # AirShipTheme, AirShipIcon, BlimpLogo, FloatingBottomBar, PeerRadarView, SegmentedToggle
 │   ├── bridge/
-│   │   ├── rustcore/                  # RustCoreControllerAdapter, RustCoreMapping, RustCoreCallbacks,
-│   │   │                              # PeerDirectorySynchronizer, TransferSessionCoordinator, RustAirShipCoreFacade
-│   │   └── platform/                  # NsdPortAdvertiser, NsdPeerBrowser, ForegroundTransferGuard (+ TransferForegroundService),
-│   │                                  # NetworkInterfaceRecoveryWorker, AndroidWifiConnectivityMonitor,
-│   │                                  # MulticastLockController, AndroidDeviceModelResolver,
-│   │                                  # ContentUriStreamAdapter, MediaStoreStorageExporter
+│   │   ├── port/                      # Composite AirShipCoreBridge (transition/integration contract)
+│   │   ├── adapter/                   # MockAirShipCoreBridge (test double)
+│   │   ├── rustcore/                  # port/ (RustCoreControlling) + adapter/ (RustCoreControllerAdapter, FallbackUnavailableRustCore, RustAirShipCoreFacade) + RustCoreMapping, RustCoreCallbacks, PeerDirectorySynchronizer, TransferSessionCoordinator, NetworkTransportCoordinator
+│   │   └── platform/                  # model/ + port/ + adapter/ (NsdPortAdvertiser, NsdPeerBrowser, ForegroundTransferGuard (+ TransferForegroundService), AndroidWifiConnectivityMonitor, MulticastLockController, MediaStoreStorageExporter) + NetworkInterfaceRecoveryWorker, AndroidDeviceModelResolver, ContentUriStreamAdapter
 │   └── firebase/                      # FirebaseAppBootstrap, FirebaseAuthAdapter, FirestoreUserAccountStore,
 │                                      # FirestoreDeviceRegistry, FirestoreTrustedContactsStore
 ├── feature/
-│   ├── transfer/                      # Home + Send + Receive
-│   │   ├── model/                     # TransferModeOption, StagedItem, ReceivedItem, SendUiState, ReceiveUiState, Intents
-│   │   ├── port/                      # AttachmentStagingPort, HapticFeedbackPort
-│   │   ├── viewmodel/                 # HomeViewModel, SendViewModel, ReceiveViewModel (pure Kotlin + StateFlow)
-│   │   └── ui/                        # Home/Send/Receive Compose screens + Document/Camera/Photo picker adapters
+│   ├── transfer/                      # Send + Receive (Tab 1 lands directly on Receive with Send/Receive toggle)
+│   │   ├── model/                     # TransferModeOption, StagedItem, ReceivedItem, ReceiveScreenState, PeerSelectionDisplayMode, SendUiState, ReceiveUiState, Intents
+│   │   ├── port/                      # Pure protocols: AttachmentStagingPort, ClipboardReading, CameraAccessAuthorizing, HapticFeedbackPort
+│   │   ├── adapter/                   # Concrete OS adapters for staging, clipboard, camera & haptics
+│   │   ├── viewmodel/                 # SendViewModel, ReceiveViewModel, NearbyPeerSelectorViewModel (pure Kotlin + StateFlow)
+│   │   └── ui/                        # Send/Receive Compose screens + Document/Camera/Photo picker adapters
 │   ├── trustlist/
 │   │   ├── model/                     # TrustListUiState, TrustListFilter, TrustListConfirmationAction
-│   │   ├── port/                      # ClipboardPort
+│   │   ├── port/                      # ClipboardWriting
+│   │   ├── adapter/                   # SystemClipboardWriter
 │   │   ├── viewmodel/                 # TrustListViewModel
 │   │   └── ui/                        # TrustListScreen, SignInGate, FilterBar, PeerRow
 │   ├── auth/
 │   │   ├── model/                     # AuthModels, AuthValidation, AuthUiState
-│   │   ├── port/                      # EmailDomainValidatorPort
+│   │   ├── adapter/                   # DnsEmailDomainValidator (implements Domain EmailDomainValidating)
 │   │   ├── viewmodel/                 # AuthViewModel
 │   │   └── ui/                        # AuthFlowSheet
 │   └── settings/
-│       ├── model/                     # SettingsUiState, UserAccountProfile, AppPermissionModels, AppearanceMode
-│       ├── port/                      # PermissionInspectorPort, AppearancePreferencesPort
+│       ├── model/                     # SettingsUiState, UserAccountProfile, AppPermissionModels, AppearanceMode, StorageKeys, DisplayCopy
+│       ├── port/                      # Pure protocols grouped by appearance/, networkdiscovery/, permissions/, useraccount/
+│       ├── adapter/                   # SharedPreferences/Android/CoreBridge adapters
 │       ├── viewmodel/                 # SettingsRootViewModel, UserSettingsViewModel, PermissionsViewModel,
 │       │                              # LocalNetworkDiscoveryViewModel, AppearanceSettingsViewModel
-│       └── ui/                        # SettingsScreen, SettingsSubScreens, SharedPreferences/Android adapters
+│       └── ui/                        # SettingsScreen, SettingsSubScreens, UI components
 └── app/
     └── src/main/java/com/skdvcsm/airship/
         ├── AirShipApplication.kt      # Owns process-scoped AppContainer
@@ -134,7 +137,7 @@ Every phase and task below must follow the **TDD workflow (`Red → Implementati
   2. Move `RustAirShipCoreFacade`, cloud services, coordinators, and Use Cases from `MainActivity.onCreate()` into `AppContainer`.
   3. Implement `AppLifecycleCoordinator` implementing `DefaultLifecycleObserver` attached to `ProcessLifecycleOwner.get().lifecycle` (`onStart` -> `NetworkTransportPort.start()` / `handleAppForegrounded()`, `onStop` -> `NetworkTransportPort.stop()`). Remove `wasStoppedInBackground` from `MainActivity`.
   4. Provide ViewModels to `MainActivity` via `AirShipViewModelFactory(appContainer)` (`ViewModelProvider.Factory`) so active transfers and UI state survive rotation and dark/light theme changes.
-  5. Hoist `selectedMode: TransferModeOption` to a single parent owner (`HomeViewModel` / `TransferShell`) and pass `selectedMode` + `onSelectMode` down to `SendScreen` and `ReceiveScreen`, deleting `TransferModeSyncEffects`.
+  5. Hoist `selectedMode: TransferModeOption` (defaulting to `Receive`) to a single parent owner (`TransferShell` / host navigation state) and pass `selectedMode` + `onSelectMode` down to `SendScreen` and `ReceiveScreen`, deleting `TransferModeSyncEffects` (mirroring iOS, which removed `HomeView` / `HomeViewModel` and lands directly on `Receive`).
 - **Done Criteria**: Rotating the device or switching system theme keeps the listening port, peer list, and staged/received UI state intact; `MainActivity.kt` contains zero adapter instantiations.
 
 ### Phase 3 — Pure Use Cases & Cloud Profile Parity (`:core:firebase`)
@@ -149,11 +152,11 @@ Every phase and task below must follow the **TDD workflow (`Red → Implementati
      - `ResolveAndAddPeerUseCase`
      - `EvaluateIncomingPackageUseCase`
   4. Update `ReceiveViewModel` to use `EvaluateIncomingPackageUseCase`, `LocalIdentityPort.identityStream`, and a `HapticFeedbackPort` (Android `HapticFeedbackConstants` / `Vibrator` adapter).
-  5. Delete `onLocalIdentityChanged` callback chains from `SettingsViewModel` and `MainActivity`—`HomeViewModel`, `ReceiveViewModel`, and `TrustListViewModel` now react automatically via `LocalIdentityPort.identityStream`.
+  5. Delete `onLocalIdentityChanged` callback chains from `SettingsViewModel` and `MainActivity`—`ReceiveViewModel` and `TrustListViewModel` now react automatically via `LocalIdentityPort.identityStream`.
 - **Done Criteria**: Signing in, updating profile/emoji, signing out, and deleting accounts behave identically to iOS and are covered by pure JVM Use Case tests.
 
 ### Phase 4 — Feature Standardization & `SettingsViewModel` Decomposition
-- **Objective**: Enforce the symmetric 4-folder layout (`model/`, `port/`, `viewmodel/`, `ui/`) and decompose `SettingsViewModel`.
+- **Objective**: Enforce the symmetric 5-folder Hexagonal layout (`model/`, `port/`, `adapter/`, `viewmodel/`, `ui/`) and decompose `SettingsViewModel`.
 - **Steps**:
   1. Split `SettingsViewModel` (383 lines) into focused sub-ViewModels matching iOS:
      - `UserSettingsViewModel` (profile, alias, emoji, sign-out via `SignOutUseCase`, deletion via `DeleteAccountUseCase`)
@@ -161,7 +164,7 @@ Every phase and task below must follow the **TDD workflow (`Red → Implementati
      - `LocalNetworkDiscoveryViewModel` (`NetworkTransportPort`, `LocalIdentityPort`)
      - `AppearanceSettingsViewModel` (`AppearancePreferencesPort`)
      - Keep `SettingsDestination` navigation state in Compose (`ui/`), not inside ViewModels.
-  2. Refactor `transfer` (`Home`, `Send`, `Receive`), `trustlist`, `auth`, and `settings` into `model/`, `port/`, `viewmodel/`, `ui/`.
+  2. Refactor `transfer` (`Send`, `Receive`), `trustlist`, `auth`, and `settings` into `model/`, `port/` (pure interfaces only), `adapter/` (concrete OS/bridge implementations), `viewmodel/`, and `ui/`.
   3. Ensure **zero** `android.content.Context`, `Uri`, `Compose`, or `Firebase` imports inside any `viewmodel/` file. Convert `Uri` metadata in UI-layer picker adapters (`SendDocumentPicker`, `SendCameraCapture`) into pure domain `StagedAttachmentInput` models before calling `SendViewModel`.
 - **Done Criteria**: Every ViewModel is unit-testable on the JVM with zero Robolectric/Android framework mocks.
 

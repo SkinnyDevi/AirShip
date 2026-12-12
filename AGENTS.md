@@ -79,48 +79,73 @@ Both platforms mirror the exact same module boundaries and internal folder struc
 | **Design System** | `AirShipDesignSystem` | `:core:designsystem` |
 | **Core Bridge (Rust + OS)** | `AirShipCoreBridge` | `:core:bridge` |
 | **Cloud / Firebase Adapters** | `AirShipCloudFirebase` | `:core:firebase` |
-| **Transfer Feature (Home, Send, Receive)** | `FeatureTransfer` | `:feature:transfer` |
+| **Transfer Feature (Send, Receive)** | `FeatureTransfer` | `:feature:transfer` |
 | **Trust List Feature** | `FeatureTrustList` | `:feature:trustlist` |
 | **Auth Feature** | `FeatureAuth` | `:feature:auth` |
 | **Settings Feature** | `FeatureSettings` | `:feature:settings` |
 | **Composition Root & App Shell** | `AirShipApp` (`AirShipApp.swift` + `AppContainer` + `AppLifecycleCoordinator`) | `:app` (`AirShipApplication` + `MainActivity` + `AppContainer` + `AppLifecycleCoordinator`) |
 
+#### Symmetric `CoreDomain` (`AirShipDomain` / `:core:domain`) Internal Layout
+
+`AirShipDomain` (`:core:domain`) separates pure models, ports, in-memory/default adapters, coordinators, and use cases:
+
+```text
+domain/ (or Domain/)
+├── model/             # Pure entities, typed errors, constants, UseCase/Lifecycle result models
+├── port/              # Pure port protocols/interfaces only (1 protocol per file, grouped by subdomain)
+│   ├── core/          # LocalIdentityPort, NetworkTransportPort, PeerDirectoryPort, PackageSenderPort, PackageReceiverPort
+│   ├── auth/          # AuthSessionProviding, AuthSessionValidating, AccountDocumentExistenceObserving, PasswordResetSending, EmailDomainValidating, AuthAuthenticating
+│   ├── deviceregistry/# DeviceRegistrySyncing, PeerDirectoryLookingUp, OwnAccountDeviceProviding, AccountDeviceSessionManaging
+│   ├── trustedcontacts/# TrustedContactsSyncing, TrustedContactsCoordinating, TrustedContactsAccountManaging
+│   └── userprofile/   # UserAccountReading, UserAccountWriting, UserProfilePort
+├── adapter/           # Pure domain in-memory/default port implementations (InMemoryAuthService, InMemoryAuthSessionProvider, InMemoryDeviceRegistry, InMemoryTrustedContactsStore, AllowAllEmailDomainValidator)
+├── coordinator/       # Stateful cross-port coordinators (AccountDeviceRegistryCoordinator, AccountSessionValidationCoordinator, TrustedContactsSyncCoordinator)
+├── usecase/           # Pure application interactors (SignOutUseCase, DeleteAccountUseCase, UpdateUserProfileUseCase, ResolveAndAddPeerUseCase, EvaluateIncomingPackageUseCase)
+├── repository/        # SessionAwareUserProfileRepository (Decorator)
+├── lifecycle/         # AppLifecycleCoordinator
+└── localization/      # AirShipLocalization + String Catalog
+```
+
 #### Symmetric `CoreBridge` Internal Layout
 
-Both `AirShipCoreBridge` (iOS) and `:core:bridge` (Android) are structured identically:
+Both `AirShipCoreBridge` (iOS) and `:core:bridge` (Android) enforce Hexagonal `model/` + `port/` + `adapter/` separation:
 
 ```text
 corebridge/ (or CoreBridge/)
 ├── generated/         # Gitignored UniFFI output (airship_ffi.swift / airship_ffi.kt) — never hand-edit
+├── port/              # Composite AirShipCoreBridgeProtocol (legacy/integration contract)
+├── adapter/           # MockAirShipCoreBridge (test double)
 ├── rustcore/          # Thin Rust FFI composition implementing the 5 Core Ports
-│   ├── RustCoreControllerAdapter      # Dedicated background queue / Dispatchers.IO FFI wrapper
+│   ├── port/          # RustCoreControlling protocol
+│   ├── adapter/       # RustCoreControllerAdapter, FallbackUnavailableRustCore, RustAirShipCoreFacade
 │   ├── RustCoreMapping                # Pure FFI <-> Domain model & error mappers
 │   ├── RustCoreCallbacks              # Progress & incoming package event callback bridges
 │   ├── PeerDirectorySynchronizer      # Reconciles local/cloud peers with mDNS/NSD discovery
 │   ├── TransferSessionCoordinator     # Coordinates send/receive flows + OS background assertions
-│   └── RustAirShipCoreFacade          # Thin facade implementing the 5 Domain Core Ports
+│   └── NetworkTransportCoordinator    # Coordinates listener port, advertiser & recovery worker
 └── platform/          # OS-only adapters implementing Domain/Bridge platform contracts
-    ├── discovery/     # BonjourPortAdvertiser, BonjourPeerBrowser, BonjourEndpointResolver / NsdPortAdvertiser, NsdPeerBrowser
-    ├── lifecycle/     # BackgroundTransferAssertion / ForegroundTransferGuard (+ TransferForegroundService)
-    ├── network/       # NetworkInterfaceRecoveryWorker + Reachability / AndroidWifiConnectivityMonitor + MulticastLockController
-    └── system/        # AppleDeviceModelResolver / AndroidDeviceModelResolver, ContentUriStreamAdapter, MediaStoreStorageExporter
+    ├── model/         # BackgroundTaskToken, DiscoveredPeerRecord, ResolvedPeerEndpoint, NetworkRecoveryPolicy, NetworkPathEvent
+    ├── port/          # BonjourPortAdvertising, PeerBrowserProtocol, PeerEndpointResolving, BackgroundTaskAsserting, NetworkPathMonitoring, RecoveryDelayScheduling
+    ├── adapter/       # BonjourPortAdvertiser, BonjourPeerBrowser, BonjourEndpointResolver, BackgroundTransferAssertion, LiveNetworkPathMonitor, LiveRecoveryDelayScheduler / Android Nsd*, MulticastLock, ForegroundTransferGuard, MediaStoreStorageExporter
+    └── ...            # NetworkInterfaceRecoveryWorker, AppleDeviceModelResolver / AndroidDeviceModelResolver, TcpTransportParameters
 ```
 
-* **Legacy `Native/` Quarantine**: Legacy Swift-only (`CoreBridge/Native`) and Kotlin-only (`corebridge/native`) transport/codec implementations must remain decoupled and excluded from production targets (`AirShipApp` / `:app`), kept only if needed for archival reference or isolated tests until removed.
+* **Legacy `Native/` Quarantine**: Legacy Swift-only (`CoreBridge/Native`, structured with `Model/`, `Port/`, `Adapter/`, `TransferWireCodec/`) and Kotlin-only (`corebridge/native`) transport/codec implementations must remain decoupled and excluded from production targets (`AirShipApp` / `:app`), kept only if needed for archival reference or isolated tests until removed.
 
 #### Symmetric Feature Module Internal Layout
 
-Every feature module (`transfer`, `trustlist`, `auth`, `settings`) uses the exact same 4-folder layout on both iOS and Android:
+Every feature module (`transfer`, `trustlist`, `auth`, `settings`) uses the exact same 5-folder Hexagonal layout on both iOS and Android:
 
 ```text
 feature/<name>/
-├── model/             # Immutable UiState, UiIntent/Action sealed types, screen-local value objects
-├── port/              # Feature-local OS ports (ClipboardPort, HapticFeedbackPort, PermissionInspectorPort, AttachmentStagingPort)
-├── viewmodel/         # Pure UDF ViewModels (depend only on Domain ports & Use Cases; zero SwiftUI/Compose imports)
-└── ui/                # SwiftUI Views / Compose Screens + thin OS picker/camera/permission adapters
+├── model/             # Immutable UiState, screen-local value objects, display/storage constants
+├── port/              # Feature-local pure port protocols only (1 protocol per file, grouped by subdomain when needed)
+├── adapter/           # Concrete OS / CoreBridge implementations of feature ports (Clipboard, Haptics, Staging, Camera, Permissions, Appearance/Account stores, DNS validator)
+├── viewmodel/         # Pure UDF ViewModels (depend only on Domain/Feature ports & Use Cases; zero SwiftUI/Compose imports)
+└── ui/                # SwiftUI Views / Compose Screens + thin OS picker/camera UI adapters
 ```
 
-* **`feature/transfer` (`FeatureTransfer` / `:feature:transfer`)**: Houses `Home` (identity display & Send/Receive mode shell), `Send` (multi-source staging for Photos, Camera, Files, Text + peer selector), and `Receive` (listening state, incoming manifest queue, selective & batch download controls).
+* **`feature/transfer` (`FeatureTransfer` / `:feature:transfer`)**: Houses `Send` (multi-source staging for Photos, Camera, Files, Text + radar/list peer selector) and `Receive` (listening radar state, incoming manifest queue, selective & batch download controls, and completion summary with `"Sender: <alias>"`). Tab 1 lands directly on `Receive` with the top `Send` / `Receive` segmented toggle.
 * **`feature/trustlist` (`FeatureTrustList` / `:feature:trustlist`)**: Houses auth-gated Trust List management, peer search/filtering, inline `+` `USER_NAME_ID` drawer, heart trust toggles, and peer deletion.
 * **`feature/auth` (`FeatureAuth` / `:feature:auth`)**: Houses sign-in / sign-up / password-reset flows, validation rules, and modal auth sheet presentation.
 * **`feature/settings` (`FeatureSettings` / `:feature:settings`)**: Houses modular sub-ViewModels and screens for `UserSettings` (profile, alias, emoji, sign-out, account deletion), `Permissions`, `LocalNetworkDiscovery` (diagnostics & interface restart), and `Appearance` preferences.
@@ -147,19 +172,20 @@ AirShip operates entirely offline over local area networks (Wi-Fi LAN, Hotspot, 
 
 Both **src/ios** and **src/android** must implement a unified layout driven by state machines in **src/core**:
 
-* **Global Bottom Navigation Bar**: A persistent floating pill at the bottom of all screens containing three tabs: Transfer/Home (Blimp icon), Trust List/Users (People icon), and Settings (Gear icon).
+* **Global Bottom Navigation Bar**: A persistent floating pill at the bottom of all screens containing three tabs: Transfer (Blimp icon), Trust List/Users (People icon), and Settings (Gear icon).
 
-* **Identity Home Screen (Tab 1 Root)**: Displays the central AirShip blimp illustration, the user's current `USER_NAME_ID`, and a segmented pill button to enter `Send` or `Receive` mode.
+* **Transfer Tab Root (Receive Default + Send/Receive Switch)**: Opens directly on the **Receive Package** screen with a top segmented pill switch (`Send` / `Receive`, defaulting to `Receive`) and displays the local device identity badge.
 
 * **Send Package Screen**:
-* Features a top segmented switch (`Send` active, `Receive` inactive) and a "Create your package" header.
+* Features the top segmented switch (`Send` active, `Receive` inactive) and a "Create your package" header.
 * Provides four media attachment buttons: `Photos`, `Camera`, `Files`, and `Text`.
 * Displays "No files selected" inside the dark staging container when empty.
 * Lists staged items with type icons, filenames, sizes, and an `X` button to remove individual files before dispatch.
 
 * **Receive Package Screen**:
-* Displays a top segmented switch (`Receive` active) and a central blimp icon with "Waiting for your package..." while listening on the local socket.
+* Displays the top segmented switch (`Receive` active) and a central blimp radar (`PeerRadarView`) with nearby peer emoji avatars and "Waiting for your package..." while listening on the local socket.
 * Transitions to "Package Received!" upon manifest arrival, rendering each file or pasted text snippet with an individual download icon button and a bottom "Download All" button.
+* Transitions to "All Items Saved!" upon completion, displaying a blue `"Sender: <alias>"` label (`AirShipTheme.accentCyan`) beneath the title along with the saved items list.
 
 * **Trust List & User Management Screen (Tab 2)**:
 * Requires an authenticated Firebase session to add trusted peers or enable automatic downloads; unauthenticated users see a sign-in gate/prompt instead of trust-mutation controls.
@@ -196,7 +222,7 @@ Both **src/ios** and **src/android** must implement a unified layout driven by s
 Instead of injecting a monolithic 30+ method `AirShipCoreBridge` into every ViewModel, `AirShipDomain` (`:core:domain`) defines **5 narrow Core Ports**, plus **Cloud Ports** and **Feature-Local Ports**:
 
 1. **`LocalIdentityPort`**:
-   * Reactive stream: `identityStream` (`AsyncStream<LocalDeviceIdentity>` / `StateFlow<LocalDeviceIdentity>`) — automatically propagates alias, emoji, device name, and identity resets to `Home`, `Receive`, and `TrustList` without manual `refreshIdentity()` callback fan-out.
+   * Reactive stream: `identityStream` (`AsyncStream<LocalDeviceIdentity>` / `StateFlow<LocalDeviceIdentity>`) — automatically propagates alias, emoji, device name, and identity resets to `Receive`, `TrustList`, and `Settings` without manual `refreshIdentity()` callback fan-out.
    * Commands: `currentIdentity()`, `updateAlias(_:)`, `updateAvatarEmoji(_:)`, `updateDeviceName(_:)`, `resetIdentity()`.
 2. **`NetworkTransportPort`**:
    * Reactive stream: `networkStateStream` (`AsyncStream<NetworkInterfaceState>` / `StateFlow<NetworkInterfaceState>`).
@@ -210,14 +236,13 @@ Instead of injecting a monolithic 30+ method `AirShipCoreBridge` into every View
    * Reactive stream: `incomingPackageEvents` (`AsyncStream<IncomingPackageEvent>` / `Flow<IncomingPackageEvent>`).
    * Commands: `downloadItems(packageId:itemIds:onProgress:)`, `finishPackage(packageId:)`, `rejectPackage(packageId:reason:)`.
 
-* **Cloud Ports (`CoreDomain`)**: `AuthSessionPort`, `AuthServicePort`, `UserProfilePort`, `DeviceRegistryPort`, `TrustedContactsPort`, `PeerDirectoryLookupPort`, `OwnAccountDeviceProvider`.
-* **Feature-Local Ports (`feature/<name>/port`)**: `ClipboardPort`, `HapticFeedbackPort`, `PermissionInspectorPort`, `AttachmentStagingPort`, `AppearancePreferencesPort`.
+* **Cloud Ports (`CoreDomain`)**: `AuthSessionProviding`, `AuthSessionValidating`, `AccountDocumentExistenceObserving`, `PasswordResetSending`, `EmailDomainValidating`, `AuthAuthenticating`, `UserProfilePort` (`UserAccountReading` & `UserAccountWriting`), `DeviceRegistrySyncing`, `PeerDirectoryLookingUp`, `OwnAccountDeviceProviding`, `AccountDeviceSessionManaging`, `TrustedContactsSyncing`, `TrustedContactsCoordinating`, `TrustedContactsAccountManaging`.
+* **Feature-Local Ports & Adapters (`feature/<name>/port/` + `adapter/`)**: Pure protocols live in `port/` (e.g., `ClipboardWriting`, `ClipboardReading`, `HapticFeedbackPlaying`, `AttachmentStagingServiceProtocol`, `CameraAccessAuthorizing`, `PermissionStatusInspecting`, `SystemSettingsOpening`, `AppearancePreferencesReading`/`Writing`, `NetworkDiscoveryControlling`, `LocalIdentitySynchronizing`, `CloudTrustRevoking`), while concrete implementations live in `adapter/`.
 
 Each feature injects **only** the narrow ports and Use Cases it requires:
-* `HomeViewModel` → `LocalIdentityPort`
-* `SendViewModel` → `PeerDirectoryPort`, `PackageSenderPort`, `OwnAccountDeviceProvider`, `AttachmentStagingPort`
-* `ReceiveViewModel` → `LocalIdentityPort`, `PeerDirectoryPort`, `PackageReceiverPort`, `EvaluateIncomingPackageUseCase`, `HapticFeedbackPort`
-* `TrustListViewModel` → `LocalIdentityPort`, `PeerDirectoryPort`, `AuthSessionPort`, `ResolveAndAddPeerUseCase`, `TrustedContactsPort`
+* `SendViewModel` → `PeerDirectoryPort`, `PackageSenderPort`, `OwnAccountDeviceProviding`, `AttachmentStagingServiceProtocol`, `ClipboardReading`, `CameraAccessAuthorizing`
+* `ReceiveViewModel` → `LocalIdentityPort`, `PeerDirectoryPort`, `PackageReceiverPort`, `NetworkTransportPort`, `EvaluateIncomingPackageUseCase`, `HapticFeedbackPlaying`
+* `TrustListViewModel` → `LocalIdentityPort`, `PeerDirectoryPort`, `AuthSessionProviding`, `ResolveAndAddPeerUseCase`, `TrustedContactsCoordinating`, `ClipboardWriting`
 
 ### Process-Scoped Composition Root & Lifecycle
 
@@ -227,13 +252,13 @@ Each feature injects **only** the narrow ports and Use Cases it requires:
 * **`AppLifecycleCoordinator`**:
   * Observes `scenePhase` on iOS and `ProcessLifecycleOwner` on Android to drive `NetworkTransportPort.start()`, `stop()`, and `handleAppForegrounded()` uniformly without Activity-local boolean flags.
 * **Single Transfer Mode Owner**:
-  * Hoist the active transfer mode (`Send` vs. `Receive`) to a single parent state holder (`HomeViewModel` / `TransferShell`) and pass `selectedMode` + `onSelectMode` down to `Send` and `Receive` views (forbid bidirectional `LaunchedEffect` ping-pong synchronization).
+  * Hoist the active transfer mode (`Send` vs. `Receive`, defaulting to `Receive`) to a single parent owner (`AirShipApp` on iOS / `TransferShell` on Android) and pass `selectedMode` + `onSelectMode` down to `Send` and `Receive` views (forbid bidirectional `LaunchedEffect` ping-pong synchronization).
 
 ### Mandatory Design Patterns Catalog
 
 | Pattern | Application in AirShip |
 | --- | --- |
-| **Hexagonal Architecture (Ports & Adapters)** | Pure `CoreDomain` defines all business models, typed domain errors, and port interfaces; `:core:bridge`, `:core:firebase`, and OS platform adapters implement them at the outer boundary. |
+| **Hexagonal Architecture (Ports & Adapters)** | Every module strictly separates `model/`, pure `port/` interfaces (1 protocol per file), and concrete `adapter/` implementations: `CoreDomain` defines models, ports, in-memory adapters, coordinators, and Use Cases; `CoreBridge`, `CloudFirebase`, and feature `adapter/` packages implement those ports at the outer boundary. |
 | **Interface Segregation (ISP)** | `RustAirShipCoreFacade` implements all 5 Core Ports, while consumers depend only on the individual port(s) they use. |
 | **Facade + Collaborators** | `RustAirShipCoreFacade` stays thin (~150–250 lines) by delegating peer merging to `PeerDirectorySynchronizer`, transfers to `TransferSessionCoordinator`, and interface recovery to `NetworkInterfaceRecoveryWorker`. |
 | **Use Case / Interactor** | Cross-feature workflows live in pure `CoreDomain` Use Cases—eliminating closure/callback chains (`onBeforeSignOut`, `onBeforeAccountDeletion`, `onLocalIdentityChanged`) in `AirShipApp` / `MainActivity`:<br>• `SignOutUseCase`: Unregister device → revoke local cloud trust → sign out.<br>• `DeleteAccountUseCase`: Re-authenticate → delete cloud contacts → delete all account devices → revoke local trust → delete Auth user.<br>• `UpdateUserProfileUseCase`: Save via `UserProfilePort` → update `LocalIdentityPort` (notifying observers via `identityStream`) → sync `DeviceRegistryPort`.<br>• `ResolveAndAddPeerUseCase`: Validate `USER_NAME_ID` → query `PeerDirectoryLookupPort` → reconcile metadata → persist locally & sync to cloud.<br>• `EvaluateIncomingPackageUseCase`: Combine `AuthSessionPort`, `OwnAccountDeviceProvider`, and Rust's `evaluate_sender_trust` to decide auto-download vs. manual prompt. |
@@ -273,7 +298,7 @@ Keep every layer cleanly separated so business rules, UI, and external SDKs can 
 * **ViewModel & Domain Purity**: ViewModels must **never** import UI, media-picker, or cloud SDKs (`SwiftUI`, `PhotosUI`, `UIKit`, `Compose`, `ActivityResultContracts`, `FirebaseAuth`, `FirebaseFirestore`). Thin UI-layer adapters must convert OS picker/camera outputs (e.g., `PhotosPickerItem`, Android `Uri`) into pure domain `StagedAttachmentInput` models before calling ViewModel methods, and Views must map domain `AppearanceMode` to `ColorScheme` / Compose themes.
 * **Infrastructure Layer (Adapters & External Integrations)**: Implements domain ports for specific technologies—Firebase Auth/Firestore services, `UserDefaults`/Keychain/`SharedPreferences` stores, mDNS/Bonjour/NSD discovery, socket transport, and `CoreBridge` adapters. Translate third-party SDK types and errors into domain models and `AirShipDomainError` at the adapter boundary so SDK types never leak upward.
 * **Composition Root (`App` Entry Point)**: Centralize concrete dependency creation and wiring solely at the app boundary (`AppContainer` in `AirShipApp.swift` / `AirShipApplication`, and `src/core/ffi`).
-* **Feature-Internal Layering & Cross-Feature Isolation**: Structure every feature into dedicated sub-folders (`model/`, `port/`, `viewmodel/`, `ui/`) rather than mixing networking, persistence, and UI in one file. Features must never reach into another feature's internal state or services directly—coordinate cross-feature interactions via `CoreDomain` Use Cases and reactive streams wired at the composition root.
+* **Feature-Internal Layering & Cross-Feature Isolation**: Structure every feature into dedicated Hexagonal sub-folders (`model/`, `port/`, `adapter/`, `viewmodel/`, `ui/`)—keeping pure protocols in `port/`, concrete OS/bridge implementations in `adapter/`, and state models in `model/`—rather than mixing networking, persistence, and UI in one file. Features must never reach into another feature's internal state or services directly—coordinate cross-feature interactions via `CoreDomain` Use Cases and reactive streams wired at the composition root.
 * **SDK & Vendor Isolation**: Always wrap external SDKs (Firebase, UniFFI, system permission/media frameworks) behind project-owned interfaces so offline mode, unit tests (`swift test`, `cargo test`, `testDebugUnitTest`), and future backend swaps require changing only the adapter.
 
 **Function Granularity & Control Flow**
