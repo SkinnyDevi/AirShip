@@ -89,7 +89,7 @@ public final class RustAirShipCoreFacade: AirShipCoreBridgeProtocol, Sendable {
 		recoveryPolicy: NetworkRecoveryPolicy = .standard,
 		bindHost: String = "0.0.0.0"
 	) {
-		let initialIdentity = seedInitialIdentity(
+		let initialIdentity = Self.seedInitialIdentity(
 			from: rustCore,
 			defaultAlias: defaultAlias,
 			defaultDeviceName: defaultDeviceName
@@ -315,7 +315,7 @@ public final class RustAirShipCoreFacade: AirShipCoreBridgeProtocol, Sendable {
 		await transferCoordinator.rejectPackage(packageId: packageId, reason: reason)
 	}
 
-	private func seedInitialIdentity(
+	private static func seedInitialIdentity(
 		from rustCore: any RustCoreControlling,
 		defaultAlias: String,
 		defaultDeviceName: String

@@ -2,62 +2,6 @@ import Foundation
 
 private let placeholderFingerprintHex = String(repeating: "0", count: 64)
 
-private func isPlaceholderFingerprint(_ hex: String) -> Bool {
-	let trimmed = hex.trimmingCharacters(in: .whitespacesAndNewlines)
-	return trimmed.isEmpty || trimmed == placeholderFingerprintHex
-}
-
-private func resolvedFingerprintHex(
-	existing: PeerBridgeModel?,
-	remote: TrustedContactRecord
-) -> String {
-	let trimmedRemote = remote.fingerprintHex.trimmingCharacters(in: .whitespacesAndNewlines)
-	if !isPlaceholderFingerprint(trimmedRemote) {
-		return trimmedRemote
-	}
-
-	if let existing {
-		let trimmedExisting = existing.fingerprintHex.trimmingCharacters(in: .whitespacesAndNewlines)
-		if trimmedExisting.count == 64 && !isPlaceholderFingerprint(trimmedExisting) {
-			return trimmedExisting
-		}
-	}
-
-	return placeholderFingerprintHex
-}
-
-private func peerMatchesRemoteContact(
-	_ localPeer: PeerBridgeModel,
-	remote: TrustedContactRecord,
-	expectedFingerprint: String
-) -> Bool {
-	localPeer.displayAlias == remote.displayAlias
-		&& localPeer.deviceName == remote.deviceName
-		&& localPeer.avatarEmoji == remote.avatarEmoji
-		&& localPeer.fingerprintHex.caseInsensitiveCompare(expectedFingerprint) == .orderedSame
-		&& localPeer.isTrusted == remote.isTrusted
-}
-
-private func normalizedRemoteContactsById(
-	_ remoteContacts: [TrustedContactRecord],
-	excludingLocalId localDeviceId: String
-) -> [String: TrustedContactRecord] {
-	var result: [String: TrustedContactRecord] = [:]
-	for contact in remoteContacts {
-		let normalized = contact.normalized()
-		guard !normalized.peerIdentifier.isEmpty else { continue }
-		if !localDeviceId.isEmpty,
-			normalized.peerIdentifier.caseInsensitiveCompare(localDeviceId) == .orderedSame
-		{
-			continue
-		}
-
-		result[normalized.peerIdentifier] = normalized
-	}
-
-	return result
-}
-
 public actor TrustedContactsSyncCoordinator: TrustedContactsAccountManaging {
 	private let identityPort: any LocalIdentityPort
 	private let peerDirectoryPort: any PeerDirectoryPort
@@ -258,7 +202,63 @@ public actor TrustedContactsSyncCoordinator: TrustedContactsAccountManaging {
 		guard case .signedIn(let account) = authSessionProvider.currentSession() else {
 			throw TrustedContactsError.authenticationRequired
 		}
-		
+
 		return account
+	}
+
+	private func isPlaceholderFingerprint(_ hex: String) -> Bool {
+		let trimmed = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+		return trimmed.isEmpty || trimmed == placeholderFingerprintHex
+	}
+
+	private func resolvedFingerprintHex(
+		existing: PeerBridgeModel?,
+		remote: TrustedContactRecord
+	) -> String {
+		let trimmedRemote = remote.fingerprintHex.trimmingCharacters(in: .whitespacesAndNewlines)
+		if !isPlaceholderFingerprint(trimmedRemote) {
+			return trimmedRemote
+		}
+
+		if let existing {
+			let trimmedExisting = existing.fingerprintHex.trimmingCharacters(in: .whitespacesAndNewlines)
+			if trimmedExisting.count == 64 && !isPlaceholderFingerprint(trimmedExisting) {
+				return trimmedExisting
+			}
+		}
+
+		return placeholderFingerprintHex
+	}
+
+	private func peerMatchesRemoteContact(
+		_ localPeer: PeerBridgeModel,
+		remote: TrustedContactRecord,
+		expectedFingerprint: String
+	) -> Bool {
+		localPeer.displayAlias == remote.displayAlias
+			&& localPeer.deviceName == remote.deviceName
+			&& localPeer.avatarEmoji == remote.avatarEmoji
+			&& localPeer.fingerprintHex.caseInsensitiveCompare(expectedFingerprint) == .orderedSame
+			&& localPeer.isTrusted == remote.isTrusted
+	}
+
+	private func normalizedRemoteContactsById(
+		_ remoteContacts: [TrustedContactRecord],
+		excludingLocalId localDeviceId: String
+	) -> [String: TrustedContactRecord] {
+		var result: [String: TrustedContactRecord] = [:]
+		for contact in remoteContacts {
+			let normalized = contact.normalized()
+			guard !normalized.peerIdentifier.isEmpty else { continue }
+			if !localDeviceId.isEmpty,
+				normalized.peerIdentifier.caseInsensitiveCompare(localDeviceId) == .orderedSame
+			{
+				continue
+			}
+
+			result[normalized.peerIdentifier] = normalized
+		}
+
+		return result
 	}
 }

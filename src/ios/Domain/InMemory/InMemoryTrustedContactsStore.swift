@@ -1,46 +1,16 @@
 import Foundation
 
-private func sortedContacts(_ contactsById: [String: TrustedContactRecord]?) -> [TrustedContactRecord] {
-	let contacts = contactsById?.values.map { $0 } ?? []
-	return contacts.sorted { leftContact, rightContact in
-		let aliasOrder = leftContact.displayAlias.localizedCaseInsensitiveCompare(
-			rightContact.displayAlias
-		)
-		if aliasOrder != .orderedSame {
-			return aliasOrder == .orderedAscending
-		}
-
-		return leftContact.peerIdentifier < rightContact.peerIdentifier
-	}
-}
-
-private func normalizedContactsMap(
-	from initialContactsByUid: [String: [TrustedContactRecord]]
-) -> [String: [String: TrustedContactRecord]] {
-	var result: [String: [String: TrustedContactRecord]] = [:]
-	for (uid, records) in initialContactsByUid {
-		var perPeer: [String: TrustedContactRecord] = [:]
-		for record in records {
-			let normalized = record.normalized()
-			guard !normalized.peerIdentifier.isEmpty else { continue }
-			perPeer[normalized.peerIdentifier] = normalized
-		}
-		
-		result[uid] = perPeer
-	}
-
-	return result
-}
-
 public final class InMemoryTrustedContactsStore: TrustedContactsSyncing, @unchecked Sendable {
 	private let lock = NSLock()
 	private var contactsByUid: [String: [String: TrustedContactRecord]]
-	private var continuationsByUid: [String: [UUID: AsyncStream<[TrustedContactRecord]>.Continuation]] =
-		[:]
+	private var continuationsByUid:
+		[String: [UUID: AsyncStream<[TrustedContactRecord]>.Continuation]] =
+			[:]
 	private var simulatedError: Error?
 
 	public init(initialContactsByUid: [String: [TrustedContactRecord]] = [:]) {
-		self.contactsByUid = normalizedContactsMap(from: initialContactsByUid)
+		self.contactsByUid = InMemoryTrustedContactsStore.normalizedContactsMap(
+			from: initialContactsByUid)
 	}
 
 	public func setSimulatedError(_ error: Error?) {
@@ -100,7 +70,7 @@ public final class InMemoryTrustedContactsStore: TrustedContactsSyncing, @unchec
 			contactsByUid[uid] = nil
 			return Array((continuationsByUid[uid] ?? [:]).values)
 		}
-		
+
 		yieldSnapshot([], to: observers)
 	}
 
@@ -136,5 +106,39 @@ public final class InMemoryTrustedContactsStore: TrustedContactsSyncing, @unchec
 		for continuation in observers {
 			continuation.yield(snapshot)
 		}
+	}
+
+	private func sortedContacts(_ contactsById: [String: TrustedContactRecord]?)
+		-> [TrustedContactRecord]
+	{
+		let contacts = contactsById?.values.map { $0 } ?? []
+		return contacts.sorted { leftContact, rightContact in
+			let aliasOrder = leftContact.displayAlias.localizedCaseInsensitiveCompare(
+				rightContact.displayAlias
+			)
+			if aliasOrder != .orderedSame {
+				return aliasOrder == .orderedAscending
+			}
+
+			return leftContact.peerIdentifier < rightContact.peerIdentifier
+		}
+	}
+
+	private static func normalizedContactsMap(
+		from initialContactsByUid: [String: [TrustedContactRecord]]
+	) -> [String: [String: TrustedContactRecord]] {
+		var result: [String: [String: TrustedContactRecord]] = [:]
+		for (uid, records) in initialContactsByUid {
+			var perPeer: [String: TrustedContactRecord] = [:]
+			for record in records {
+				let normalized = record.normalized()
+				guard !normalized.peerIdentifier.isEmpty else { continue }
+				perPeer[normalized.peerIdentifier] = normalized
+			}
+
+			result[uid] = perPeer
+		}
+
+		return result
 	}
 }

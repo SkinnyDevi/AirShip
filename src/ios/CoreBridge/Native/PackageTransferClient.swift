@@ -1,4 +1,5 @@
 import AirShipCoreBridge
+import AirShipDomain
 import Foundation
 
 private func buildWireManifestItem(from item: OutgoingTransferItem) throws -> (

@@ -1,11 +1,5 @@
 import Foundation
 
-public enum AppLifecyclePhase: Equatable, Sendable {
-	case active
-	case inactive
-	case background
-}
-
 private func defaultStopsTransportOnBackground() -> Bool {
 	#if os(iOS)
 		return true

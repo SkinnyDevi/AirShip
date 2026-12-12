@@ -12,11 +12,6 @@ private func isPeerMatchingIncomingOffer(_ peer: Peer, offer: IncomingPackageOff
 	return peer.id == offer.senderIdentifier
 }
 
-public enum IncomingPackageDecision: Equatable, Sendable {
-	case autoDownload
-	case requireManualApproval
-}
-
 public struct EvaluateIncomingPackageUseCase: Sendable {
 	private let authSessionProvider: any AuthSessionProviding
 	private let peerDirectoryPort: any PeerDirectoryPort

@@ -25,16 +25,6 @@ private func resolvedPeerAlias(
 	return trimmedEntryAlias.isEmpty ? entry.userNameId : trimmedEntryAlias
 }
 
-public struct ResolvedPeerAdditionResult: Equatable, Sendable {
-	public let contactRecord: TrustedContactRecord
-	public let wasDirectoryResolved: Bool
-
-	public init(contactRecord: TrustedContactRecord, wasDirectoryResolved: Bool) {
-		self.contactRecord = contactRecord
-		self.wasDirectoryResolved = wasDirectoryResolved
-	}
-}
-
 public struct ResolveAndAddPeerUseCase: Sendable {
 	private let identityPort: any LocalIdentityPort
 	private let peerDirectoryPort: any PeerDirectoryPort
