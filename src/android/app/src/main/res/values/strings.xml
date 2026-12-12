@@ -58,7 +58,7 @@
     <string name="airship_make_sure_devices_are_on_the_same_wi_fi_network">Make sure devices are on the same Wi-Fi network.</string>
     <string name="airship_waiting_for_your_package">Waiting for your package...</string>
     <string name="airship_package_received">Package Received!</string>
-    <string name="airship_from_str">From %s</string>
+    <string name="airship_from_str">Sender: %s</string>
     <string name="airship_download_all">Download All</string>
     <string name="airship_decline">Decline</string>
     <string name="airship_all_items_saved">All Items Saved!</string>
