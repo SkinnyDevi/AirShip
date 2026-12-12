@@ -479,7 +479,12 @@ final class TransferEngineTests: XCTestCase {
 		let bridge = MockCoreBridge()
 		let stagingDirectory = try makeTempDirectory(prefix: "AirShipVmStage")
 		let stagingService = LocalAttachmentStagingService(stagingDirectoryURL: stagingDirectory)
-		let sendViewModel = SendViewModel(coreBridge: bridge, stagingService: stagingService)
+		let sendViewModel = SendViewModel(
+			peerDirectoryPort: bridge,
+			packageSenderPort: bridge,
+			networkTransportPort: bridge,
+			stagingService: stagingService
+		)
 		sendViewModel.addTextAttachment(textSnippet: "Test note")
 
 		let selectorViewModel = sendViewModel.makePeerSelectorViewModel()
@@ -512,7 +517,12 @@ final class TransferEngineTests: XCTestCase {
 	@MainActor
 	func testReceiveViewModelLiveOfferDownloadAndDecline() async throws {
 		let bridge = MockCoreBridge()
-		let receiveViewModel = ReceiveViewModel(coreBridge: bridge)
+		let receiveViewModel = ReceiveViewModel(
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			packageReceiverPort: bridge,
+			networkTransportPort: bridge
+		)
 		let listenerTask = Task {
 			await receiveViewModel.startListeningForIncomingPackages()
 		}

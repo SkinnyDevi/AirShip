@@ -77,37 +77,37 @@ public final class LocalUserAccountStore: UserAccountStoring, @unchecked Sendabl
 }
 
 public final class CoreBridgeIdentitySynchronizer: LocalIdentitySynchronizing {
-	private let coreBridge: any AirShipCoreBridgeProtocol
+	private let identityPort: any LocalIdentityPort
 
-	public init(coreBridge: any AirShipCoreBridgeProtocol) {
-		self.coreBridge = coreBridge
+	public init(identityPort: any LocalIdentityPort) {
+		self.identityPort = identityPort
 	}
 
 	public func currentDeviceAlias() -> String {
-		coreBridge.getLocalDisplayAlias()
+		identityPort.currentIdentity().displayAlias
 	}
 
 	public func currentAvatarEmoji() -> String {
-		coreBridge.getLocalAvatarEmoji()
+		identityPort.currentIdentity().avatarEmoji
 	}
 
 	public func currentDeviceName() -> String {
-		coreBridge.getLocalDeviceName()
+		identityPort.currentIdentity().deviceName
 	}
 
 	public func syncDeviceAlias(_ updatedAlias: String) async throws {
-		try await coreBridge.updateLocalAlias(updatedAlias)
+		try await identityPort.updateAlias(updatedAlias)
 	}
 
 	public func syncAvatarEmoji(_ updatedEmoji: String) async throws {
-		try await coreBridge.updateLocalAvatarEmoji(updatedEmoji)
+		try await identityPort.updateAvatarEmoji(updatedEmoji)
 	}
 
 	public func syncDeviceName(_ updatedDeviceName: String) async throws {
-		try await coreBridge.updateLocalDeviceName(updatedDeviceName)
+		try await identityPort.updateDeviceName(updatedDeviceName)
 	}
 
 	public func resetDeviceIdentity() async throws {
-		try await coreBridge.resetLocalIdentity()
+		try await identityPort.resetIdentity()
 	}
 }

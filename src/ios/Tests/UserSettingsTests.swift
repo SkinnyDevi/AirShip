@@ -599,7 +599,9 @@ final class SettingsViewModelProfileSyncTests: XCTestCase {
 		let store = InMemoryUserAccountStore()
 		let recorder = CallbackInvocationRecorder()
 		let settingsViewModel = SettingsViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			networkTransportPort: bridge,
+			peerDirectoryPort: bridge,
 			accountStore: store,
 			onIdentityChanged: { recorder.recordIdentityChange() }
 		)
@@ -630,7 +632,9 @@ final class SettingsViewModelProfileSyncTests: XCTestCase {
 			)
 		)
 		let settingsViewModel = SettingsViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			networkTransportPort: bridge,
+			peerDirectoryPort: bridge,
 			accountStore: store,
 			authSessionProvider: authProvider,
 			onIdentityChanged: { recorder.recordIdentityChange() }

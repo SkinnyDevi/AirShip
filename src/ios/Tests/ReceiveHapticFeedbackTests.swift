@@ -57,7 +57,10 @@ final class ReceiveHapticFeedbackTests: XCTestCase {
 		let bridge = MockCoreBridge(initialPeers: [untrustedPeer])
 		let hapticSpy = SpyHapticFeedbackPlayer()
 		let receiveViewModel = ReceiveViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			packageReceiverPort: bridge,
+			networkTransportPort: bridge,
 			hapticFeedbackPlayer: hapticSpy
 		)
 		let listenerTask = Task { await receiveViewModel.startListeningForIncomingPackages() }
@@ -88,7 +91,10 @@ final class ReceiveHapticFeedbackTests: XCTestCase {
 		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedIn(account))
 		let hapticSpy = SpyHapticFeedbackPlayer()
 		let receiveViewModel = ReceiveViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			packageReceiverPort: bridge,
+			networkTransportPort: bridge,
 			authSessionProvider: authProvider,
 			hapticFeedbackPlayer: hapticSpy
 		)
@@ -107,7 +113,10 @@ final class ReceiveHapticFeedbackTests: XCTestCase {
 		let bridge = MockCoreBridge()
 		let hapticSpy = SpyHapticFeedbackPlayer()
 		let receiveViewModel = ReceiveViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			packageReceiverPort: bridge,
+			networkTransportPort: bridge,
 			hapticFeedbackPlayer: hapticSpy
 		)
 		let listenerTask = Task { await receiveViewModel.startListeningForIncomingPackages() }

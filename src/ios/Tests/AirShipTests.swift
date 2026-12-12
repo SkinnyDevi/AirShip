@@ -147,7 +147,12 @@ final class AirShipViewModelTests: XCTestCase {
 	// -------------------------------------------------------------------------
 
 	func testSendWorkflowTransitions() async {
-		let viewModel = SendViewModel(coreBridge: makeMockBridge())
+		let bridge = makeMockBridge()
+		let viewModel = SendViewModel(
+			peerDirectoryPort: bridge,
+			packageSenderPort: bridge,
+			networkTransportPort: bridge
+		)
 		XCTAssertEqual(viewModel.transferState, .empty)
 		XCTAssertTrue(viewModel.stagedItems.isEmpty)
 
@@ -171,8 +176,11 @@ final class AirShipViewModelTests: XCTestCase {
 		let sourceDirectory = try makeTemporaryDirectory(prefix: "AirShipFiles")
 		let stagingDirectory = try makeTemporaryDirectory(prefix: "AirShipFileStage")
 		let stagingService = LocalAttachmentStagingService(stagingDirectoryURL: stagingDirectory)
+		let bridge = makeMockBridge()
 		let viewModel = SendViewModel(
-			coreBridge: makeMockBridge(),
+			peerDirectoryPort: bridge,
+			packageSenderPort: bridge,
+			networkTransportPort: bridge,
 			stagingService: stagingService,
 			cameraAuthorizer: StubCameraAccessAuthorizer(result: .authorized)
 		)
@@ -207,8 +215,11 @@ final class AirShipViewModelTests: XCTestCase {
 		let stagingDirectory = try makeTemporaryDirectory(prefix: "AirShipCamStage")
 		let stagingService = LocalAttachmentStagingService(stagingDirectoryURL: stagingDirectory)
 
+		let authorizedBridge = makeMockBridge()
 		let authorizedViewModel = SendViewModel(
-			coreBridge: makeMockBridge(),
+			peerDirectoryPort: authorizedBridge,
+			packageSenderPort: authorizedBridge,
+			networkTransportPort: authorizedBridge,
 			stagingService: stagingService,
 			cameraAuthorizer: StubCameraAccessAuthorizer(result: .authorized)
 		)
@@ -225,8 +236,11 @@ final class AirShipViewModelTests: XCTestCase {
 		XCTAssertEqual(authorizedViewModel.stagedItems[0].sourceKind, .cameraCapture)
 		XCTAssertEqual(authorizedViewModel.stagedItems[0].name, "Camera_20231114_221320.jpg")
 
+		let deniedBridge = makeMockBridge()
 		let deniedViewModel = SendViewModel(
-			coreBridge: makeMockBridge(),
+			peerDirectoryPort: deniedBridge,
+			packageSenderPort: deniedBridge,
+			networkTransportPort: deniedBridge,
 			stagingService: stagingService,
 			cameraAuthorizer: StubCameraAccessAuthorizer(result: .denied)
 		)
@@ -241,8 +255,11 @@ final class AirShipViewModelTests: XCTestCase {
 	func testSendViewModelTextAttachmentValidation() throws {
 		let stagingDirectory = try makeTemporaryDirectory(prefix: "AirShipTextStage")
 		let stagingService = LocalAttachmentStagingService(stagingDirectoryURL: stagingDirectory)
+		let bridge = makeMockBridge()
 		let viewModel = SendViewModel(
-			coreBridge: makeMockBridge(),
+			peerDirectoryPort: bridge,
+			packageSenderPort: bridge,
+			networkTransportPort: bridge,
 			stagingService: stagingService
 		)
 
@@ -266,8 +283,11 @@ final class AirShipViewModelTests: XCTestCase {
 	func testNearbyPeerSelectorViewModelDiscoveryDispatchAndCleanup() async throws {
 		let stagingDirectory = try makeTemporaryDirectory(prefix: "AirShipDispatchStage")
 		let stagingService = LocalAttachmentStagingService(stagingDirectoryURL: stagingDirectory)
+		let bridge = makeMockBridge()
 		let sendViewModel = SendViewModel(
-			coreBridge: makeMockBridge(),
+			peerDirectoryPort: bridge,
+			packageSenderPort: bridge,
+			networkTransportPort: bridge,
 			stagingService: stagingService
 		)
 
@@ -306,7 +326,12 @@ final class AirShipViewModelTests: XCTestCase {
 		let bridge = makeMockBridge()
 		let stagingDirectory = try makeTemporaryDirectory(prefix: "AirShipModeStage")
 		let stagingService = LocalAttachmentStagingService(stagingDirectoryURL: stagingDirectory)
-		let sendViewModel = SendViewModel(coreBridge: bridge, stagingService: stagingService)
+		let sendViewModel = SendViewModel(
+			peerDirectoryPort: bridge,
+			packageSenderPort: bridge,
+			networkTransportPort: bridge,
+			stagingService: stagingService
+		)
 		sendViewModel.addTextAttachment(textSnippet: "Radar Payload")
 
 		let selectorViewModel = sendViewModel.makePeerSelectorViewModel()
@@ -330,7 +355,12 @@ final class AirShipViewModelTests: XCTestCase {
 		bridge.setSimulatedRefreshError(CoreBridgeError.networkUnavailable)
 		let stagingDirectory = try makeTemporaryDirectory(prefix: "AirShipRefreshFail")
 		let stagingService = LocalAttachmentStagingService(stagingDirectoryURL: stagingDirectory)
-		let sendViewModel = SendViewModel(coreBridge: bridge, stagingService: stagingService)
+		let sendViewModel = SendViewModel(
+			peerDirectoryPort: bridge,
+			packageSenderPort: bridge,
+			networkTransportPort: bridge,
+			stagingService: stagingService
+		)
 		sendViewModel.addTextAttachment(textSnippet: "Radar Payload")
 
 		let selectorViewModel = sendViewModel.makePeerSelectorViewModel()
@@ -345,7 +375,13 @@ final class AirShipViewModelTests: XCTestCase {
 	// -------------------------------------------------------------------------
 
 	func testReceiveWorkflowTransitions() {
-		let viewModel = ReceiveViewModel(coreBridge: makeMockBridge())
+		let bridge = makeMockBridge()
+		let viewModel = ReceiveViewModel(
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			packageReceiverPort: bridge,
+			networkTransportPort: bridge
+		)
 		XCTAssertEqual(viewModel.screenState, .waiting)
 
 		let incomingItem = ReceivedPackageItem(
@@ -500,7 +536,12 @@ final class AirShipViewModelTests: XCTestCase {
 
 	func testReceiveViewModelObservesNearbyPeersAndRefreshes() async throws {
 		let bridge = makeMockBridge()
-		let viewModel = ReceiveViewModel(coreBridge: bridge)
+		let viewModel = ReceiveViewModel(
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			packageReceiverPort: bridge,
+			networkTransportPort: bridge
+		)
 		let observerTask = Task { await viewModel.startObservingNearbyPeers() }
 		defer { observerTask.cancel() }
 
@@ -527,7 +568,12 @@ final class AirShipViewModelTests: XCTestCase {
 	func testReceiveViewModelRefreshFailureReportsError() async {
 		let bridge = makeMockBridge()
 		bridge.setSimulatedRefreshError(CoreBridgeError.networkUnavailable)
-		let viewModel = ReceiveViewModel(coreBridge: bridge)
+		let viewModel = ReceiveViewModel(
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			packageReceiverPort: bridge,
+			networkTransportPort: bridge
+		)
 
 		await viewModel.refreshNearbyPeers()
 		XCTAssertFalse(viewModel.isRefreshingPeers)
@@ -542,8 +588,11 @@ final class AirShipViewModelTests: XCTestCase {
 		let authenticatedProvider = InMemoryAuthSessionProvider(
 			initialSession: .signedIn(AuthenticatedAccount(uid: "test-uid", email: "test@example.com"))
 		)
+		let bridge = makeMockBridge()
 		let viewModel = TrustListViewModel(
-			coreBridge: makeMockBridge(),
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			networkTransportPort: bridge,
 			authSessionProvider: authenticatedProvider
 		)
 		await viewModel.loadPeers()
@@ -583,7 +632,9 @@ final class AirShipViewModelTests: XCTestCase {
 		)
 
 		let viewModel = TrustListViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			networkTransportPort: bridge,
 			authSessionProvider: authenticatedProvider
 		)
 		await viewModel.loadPeers()
@@ -608,16 +659,26 @@ final class AirShipViewModelTests: XCTestCase {
 			initialSession: .signedIn(AuthenticatedAccount(uid: "uid-1", email: "user@example.com"))
 		)
 		let trustViewModel = TrustListViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			networkTransportPort: bridge,
 			authSessionProvider: authProvider
 		)
 		let stagingDirectory = try makeTemporaryDirectory(prefix: "AirShipOfflinePeerStage")
 		let stagingService = LocalAttachmentStagingService(stagingDirectoryURL: stagingDirectory)
-		let sendViewModel = SendViewModel(coreBridge: bridge, stagingService: stagingService)
+		let sendViewModel = SendViewModel(
+			peerDirectoryPort: bridge,
+			packageSenderPort: bridge,
+			networkTransportPort: bridge,
+			stagingService: stagingService
+		)
 		sendViewModel.addTextAttachment(textSnippet: "Hello")
 		let selectorViewModel = sendViewModel.makePeerSelectorViewModel()
 		let receiveViewModel = ReceiveViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			packageReceiverPort: bridge,
+			networkTransportPort: bridge,
 			authSessionProvider: authProvider
 		)
 
@@ -676,7 +737,7 @@ final class AirShipViewModelTests: XCTestCase {
 	// -------------------------------------------------------------------------
 
 	func testHomeViewModelModeSwitchDefaultsToReceive() {
-		let viewModel = HomeViewModel(coreBridge: makeMockBridge())
+		let viewModel = HomeViewModel(identityPort: makeMockBridge())
 		XCTAssertEqual(viewModel.selectedMode, .receive)
 
 		viewModel.selectedMode = .send

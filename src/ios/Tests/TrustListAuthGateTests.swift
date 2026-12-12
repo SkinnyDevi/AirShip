@@ -37,7 +37,12 @@ final class TrustListAuthGateTests: XCTestCase {
 	func testTrustListWhenSignedOutHidesPeersAndBlocksAllMutations() async throws {
 		let bridge = makeBridgeWithSamplePeer()
 		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedOut)
-		let viewModel = TrustListViewModel(coreBridge: bridge, authSessionProvider: authProvider)
+		let viewModel = TrustListViewModel(
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			networkTransportPort: bridge,
+			authSessionProvider: authProvider
+		)
 		let existingPeers = try await bridge.listPeers()
 		let existingPeer = try XCTUnwrap(existingPeers.first)
 
@@ -68,7 +73,12 @@ final class TrustListAuthGateTests: XCTestCase {
 	func testTrustListSessionTransitionUnlocksOnSignInAndClearsOnSignOut() async throws {
 		let bridge = makeBridgeWithSamplePeer()
 		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedOut)
-		let viewModel = TrustListViewModel(coreBridge: bridge, authSessionProvider: authProvider)
+		let viewModel = TrustListViewModel(
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			networkTransportPort: bridge,
+			authSessionProvider: authProvider
+		)
 		let observerTask = Task { await viewModel.startObservingAuthSession() }
 		defer { observerTask.cancel() }
 
@@ -112,7 +122,12 @@ final class TrustListAuthGateTests: XCTestCase {
 		let account = AuthenticatedAccount(
 			uid: "uid-1", email: "alice@example.com", displayName: "Alice")
 		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedIn(account))
-		let viewModel = TrustListViewModel(coreBridge: bridge, authSessionProvider: authProvider)
+		let viewModel = TrustListViewModel(
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			networkTransportPort: bridge,
+			authSessionProvider: authProvider
+		)
 
 		let peerObserverTask = Task { await viewModel.startObservingDiscoveredPeers() }
 		defer { peerObserverTask.cancel() }
@@ -143,7 +158,9 @@ final class TrustListAuthGateTests: XCTestCase {
 		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedOut)
 		let spyClipboard = SpyClipboardWriter()
 		let viewModel = TrustListViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			networkTransportPort: bridge,
 			authSessionProvider: authProvider,
 			clipboardWriter: spyClipboard
 		)
@@ -204,7 +221,12 @@ final class TrustListAuthGateTests: XCTestCase {
 		let account = AuthenticatedAccount(
 			uid: "uid-1", email: "alice@example.com", displayName: "Alice")
 		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedIn(account))
-		let viewModel = TrustListViewModel(coreBridge: bridge, authSessionProvider: authProvider)
+		let viewModel = TrustListViewModel(
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			networkTransportPort: bridge,
+			authSessionProvider: authProvider
+		)
 		let observerTask = Task { await viewModel.startObservingAuthSession() }
 		defer { observerTask.cancel() }
 
@@ -253,7 +275,12 @@ final class TrustListAuthGateTests: XCTestCase {
 		let account = AuthenticatedAccount(
 			uid: "uid-1", email: "alice@example.com", displayName: "Alice")
 		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedOut)
-		let viewModel = TrustListViewModel(coreBridge: bridge, authSessionProvider: authProvider)
+		let viewModel = TrustListViewModel(
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			networkTransportPort: bridge,
+			authSessionProvider: authProvider
+		)
 		let observerTask = Task { await viewModel.startObservingAuthSession() }
 		defer { observerTask.cancel() }
 
@@ -329,7 +356,12 @@ final class TrustListAuthGateTests: XCTestCase {
 		let account = AuthenticatedAccount(
 			uid: "uid-1", email: "alice@example.com", displayName: "Alice")
 		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedIn(account))
-		let viewModel = TrustListViewModel(coreBridge: bridge, authSessionProvider: authProvider)
+		let viewModel = TrustListViewModel(
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			networkTransportPort: bridge,
+			authSessionProvider: authProvider
+		)
 
 		await viewModel.loadPeers()
 		viewModel.requestToggleTrustConfirmation(for: discoveredPeer)

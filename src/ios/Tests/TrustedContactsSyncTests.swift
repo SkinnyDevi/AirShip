@@ -182,7 +182,8 @@ final class TrustedContactsSyncCoordinatorTests: XCTestCase {
 		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedOut)
 		let store = InMemoryTrustedContactsStore()
 		let coordinator = TrustedContactsSyncCoordinator(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
 			authSessionProvider: authProvider,
 			trustedContactsStore: store
 		)
@@ -232,12 +233,14 @@ final class TrustedContactsSyncCoordinatorTests: XCTestCase {
 		let deviceBReconcileCounter = ReconciliationCounter()
 
 		let coordinatorA = TrustedContactsSyncCoordinator(
-			coreBridge: deviceABridge,
+			identityPort: deviceABridge,
+			peerDirectoryPort: deviceABridge,
 			authSessionProvider: authProvider,
 			trustedContactsStore: sharedStore
 		)
 		let coordinatorB = TrustedContactsSyncCoordinator(
-			coreBridge: deviceBBridge,
+			identityPort: deviceBBridge,
+			peerDirectoryPort: deviceBBridge,
 			authSessionProvider: authProvider,
 			trustedContactsStore: sharedStore,
 			onContactsReconciled: {
@@ -303,7 +306,8 @@ final class TrustedContactsSyncCoordinatorTests: XCTestCase {
 		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedOut)
 		let bridge = MockCoreBridge(localUserNameId: "USER_IOS_1")
 		let coordinator = TrustedContactsSyncCoordinator(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
 			authSessionProvider: authProvider,
 			trustedContactsStore: sharedStore
 		)
@@ -354,7 +358,8 @@ final class TrustedContactsSyncCoordinatorTests: XCTestCase {
 		)
 
 		let coordinator = TrustedContactsSyncCoordinator(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
 			authSessionProvider: authProvider,
 			trustedContactsStore: sharedStore
 		)
@@ -449,7 +454,12 @@ final class TrustListCloudSyncIntegrationTests: XCTestCase {
 		)
 		let account = AuthenticatedAccount(uid: "uid-1", email: "user@airship.app")
 		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedIn(account))
-		let viewModel = TrustListViewModel(coreBridge: bridge, authSessionProvider: authProvider)
+		let viewModel = TrustListViewModel(
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			networkTransportPort: bridge,
+			authSessionProvider: authProvider
+		)
 
 		await viewModel.loadPeers()
 		XCTAssertEqual(viewModel.filteredPeers.map(\.id), ["USER_REMOTE_1"])
@@ -489,12 +499,14 @@ final class TrustListCloudSyncIntegrationTests: XCTestCase {
 		let bridgeA = MockCoreBridge(localUserNameId: "USER_ALICE_A")
 		let bridgeB = MockCoreBridge(localUserNameId: "USER_ALICE_B")
 		let coordinatorA = TrustedContactsSyncCoordinator(
-			coreBridge: bridgeA,
+			identityPort: bridgeA,
+			peerDirectoryPort: bridgeA,
 			authSessionProvider: authProvider,
 			trustedContactsStore: sharedContactsStore
 		)
 		let coordinatorB = TrustedContactsSyncCoordinator(
-			coreBridge: bridgeB,
+			identityPort: bridgeB,
+			peerDirectoryPort: bridgeB,
 			authSessionProvider: authProvider,
 			trustedContactsStore: sharedContactsStore
 		)
@@ -507,13 +519,17 @@ final class TrustListCloudSyncIntegrationTests: XCTestCase {
 		}
 
 		let trustListA = TrustListViewModel(
-			coreBridge: bridgeA,
+			identityPort: bridgeA,
+			peerDirectoryPort: bridgeA,
+			networkTransportPort: bridgeA,
 			authSessionProvider: authProvider,
 			peerDirectoryLookup: directory,
 			trustedContactsCoordinator: coordinatorA
 		)
 		let trustListB = TrustListViewModel(
-			coreBridge: bridgeB,
+			identityPort: bridgeB,
+			peerDirectoryPort: bridgeB,
+			networkTransportPort: bridgeB,
 			authSessionProvider: authProvider,
 			trustedContactsCoordinator: coordinatorB
 		)
@@ -553,12 +569,15 @@ final class TrustListCloudSyncIntegrationTests: XCTestCase {
 		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedIn(account))
 		let store = InMemoryTrustedContactsStore()
 		let coordinator = TrustedContactsSyncCoordinator(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
 			authSessionProvider: authProvider,
 			trustedContactsStore: store
 		)
 		let viewModel = TrustListViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			networkTransportPort: bridge,
 			authSessionProvider: authProvider,
 			trustedContactsCoordinator: coordinator
 		)
@@ -614,12 +633,14 @@ final class TrustListCloudSyncIntegrationTests: XCTestCase {
 		)
 
 		let deviceCoordinator = AccountDeviceRegistryCoordinator(
-			coreBridge: bridge,
+			identityPort: bridge,
 			authSessionProvider: authProvider,
 			deviceRegistry: registry
 		)
 		let viewModel = TrustListViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			networkTransportPort: bridge,
 			authSessionProvider: authProvider,
 			ownAccountDeviceProvider: deviceCoordinator
 		)
@@ -662,12 +683,13 @@ final class TrustListCloudSyncIntegrationTests: XCTestCase {
 		let registry = InMemoryDeviceRegistry(authSessionProvider: authService)
 		let contactsStore = InMemoryTrustedContactsStore()
 		let deviceCoordinator = AccountDeviceRegistryCoordinator(
-			coreBridge: bridge,
+			identityPort: bridge,
 			authSessionProvider: authService,
 			deviceRegistry: registry
 		)
 		let contactsCoordinator = TrustedContactsSyncCoordinator(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
 			authSessionProvider: authService,
 			trustedContactsStore: contactsStore
 		)
@@ -677,10 +699,10 @@ final class TrustListCloudSyncIntegrationTests: XCTestCase {
 		let accountStore = makeIsolatedAccountStore { bridge.getLocalDisplayAlias() }
 		let settings = UserSettingsViewModel(
 			accountStore: accountStore,
-			identitySynchronizer: CoreBridgeIdentitySynchronizer(coreBridge: bridge),
+			identitySynchronizer: CoreBridgeIdentitySynchronizer(identityPort: bridge),
 			authSessionProvider: authService,
 			authService: authService,
-			trustRevoker: CoreBridgeTrustRevoker(coreBridge: bridge),
+			trustRevoker: CoreBridgeTrustRevoker(peerDirectoryPort: bridge),
 			onBeforeSignOut: {
 				await deviceCoordinator.unregisterCurrentDeviceAndClear()
 				await contactsCoordinator.revokeLocalSavedPeers()
@@ -692,7 +714,9 @@ final class TrustListCloudSyncIntegrationTests: XCTestCase {
 		)
 
 		let trustList = TrustListViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			networkTransportPort: bridge,
 			authSessionProvider: authService,
 			trustedContactsCoordinator: contactsCoordinator
 		)

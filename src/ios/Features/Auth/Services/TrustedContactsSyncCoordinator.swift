@@ -59,7 +59,8 @@ private func normalizedRemoteContactsById(
 }
 
 public actor TrustedContactsSyncCoordinator: TrustedContactsCoordinating {
-	private let coreBridge: any AirShipCoreBridgeProtocol
+	private let identityPort: any LocalIdentityPort
+	private let peerDirectoryPort: any PeerDirectoryPort
 	private let authSessionProvider: any AuthSessionProviding
 	private let trustedContactsStore: any TrustedContactsSyncing
 	private var onContactsReconciled: @Sendable () async -> Void
@@ -69,12 +70,14 @@ public actor TrustedContactsSyncCoordinator: TrustedContactsCoordinating {
 	private var isObservingSession = false
 
 	public init(
-		coreBridge: any AirShipCoreBridgeProtocol,
+		identityPort: any LocalIdentityPort,
+		peerDirectoryPort: any PeerDirectoryPort,
 		authSessionProvider: any AuthSessionProviding,
 		trustedContactsStore: any TrustedContactsSyncing,
 		onContactsReconciled: @escaping @Sendable () async -> Void = {}
 	) {
-		self.coreBridge = coreBridge
+		self.identityPort = identityPort
+		self.peerDirectoryPort = peerDirectoryPort
 		self.authSessionProvider = authSessionProvider
 		self.trustedContactsStore = trustedContactsStore
 		self.onContactsReconciled = onContactsReconciled
@@ -127,10 +130,10 @@ public actor TrustedContactsSyncCoordinator: TrustedContactsCoordinating {
 	}
 
 	public func revokeLocalSavedPeers() async {
-		let currentPeers = (try? await coreBridge.listPeers()) ?? []
+		let currentPeers = (try? await peerDirectoryPort.listPeers()) ?? []
 		var didChange = false
 		for peer in currentPeers where peer.isSaved || peer.isTrusted {
-			let removed = (try? await coreBridge.removePeer(identifier: peer.id)) ?? false
+			let removed = (try? await peerDirectoryPort.removePeer(id: peer.id)) ?? false
 			if removed || peer.isTrusted {
 				didChange = true
 			}
@@ -184,14 +187,14 @@ public actor TrustedContactsSyncCoordinator: TrustedContactsCoordinating {
 		forUid uid: String
 	) async {
 		guard activeSyncedUid == uid else { return }
-		let localPeers = (try? await coreBridge.listPeers()) ?? []
+		let localPeers = (try? await peerDirectoryPort.listPeers()) ?? []
 		let localById = Dictionary(
 			localPeers.map { ($0.id, $0) },
 			uniquingKeysWith: { _, latest in latest }
 		)
 		let remoteById = normalizedRemoteContactsById(
 			remoteContacts,
-			excludingLocalId: coreBridge.getLocalUserNameId()
+			excludingLocalId: identityPort.currentIdentity().userNameId
 		)
 
 		let didUpsert = await upsertMissingOrChangedPeers(remoteById: remoteById, localById: localById)
@@ -215,13 +218,15 @@ public actor TrustedContactsSyncCoordinator: TrustedContactsCoordinating {
 				continue
 			}
 
-			try? await coreBridge.addPeer(
-				identifier: remote.peerIdentifier,
-				alias: remote.displayAlias,
-				fingerprintHex: expectedFingerprint,
-				isTrusted: remote.isTrusted,
-				avatarEmoji: remote.avatarEmoji,
-				deviceName: remote.deviceName
+			try? await peerDirectoryPort.addPeer(
+				Peer(
+					id: remote.peerIdentifier,
+					displayAlias: remote.displayAlias,
+					fingerprintHex: expectedFingerprint,
+					isTrusted: remote.isTrusted,
+					avatarEmoji: remote.avatarEmoji,
+					deviceName: remote.deviceName
+				)
 			)
 			didChange = true
 		}
@@ -235,7 +240,7 @@ public actor TrustedContactsSyncCoordinator: TrustedContactsCoordinating {
 	) async -> Bool {
 		var didChange = false
 		for peer in localPeers where (peer.isSaved || peer.isTrusted) && remoteById[peer.id] == nil {
-			let removed = (try? await coreBridge.removePeer(identifier: peer.id)) ?? false
+			let removed = (try? await peerDirectoryPort.removePeer(id: peer.id)) ?? false
 			if removed || peer.isTrusted {
 				didChange = true
 			}

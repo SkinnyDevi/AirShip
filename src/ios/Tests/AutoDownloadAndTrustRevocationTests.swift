@@ -69,7 +69,13 @@ final class AutoDownloadAndTrustRevocationTests: XCTestCase {
 				itemId: "item-1", savedFileURL: URL(fileURLWithPath: "/tmp/Photo.jpg"), textContent: nil)
 		)
 		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedOut)
-		let receiveViewModel = ReceiveViewModel(coreBridge: bridge, authSessionProvider: authProvider)
+		let receiveViewModel = ReceiveViewModel(
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			packageReceiverPort: bridge,
+			networkTransportPort: bridge,
+			authSessionProvider: authProvider
+		)
 		let listenerTask = Task { await receiveViewModel.startListeningForIncomingPackages() }
 		defer { listenerTask.cancel() }
 
@@ -96,7 +102,13 @@ final class AutoDownloadAndTrustRevocationTests: XCTestCase {
 		)
 		let account = AuthenticatedAccount(uid: "uid-1", email: "alice@example.com")
 		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedIn(account))
-		let receiveViewModel = ReceiveViewModel(coreBridge: bridge, authSessionProvider: authProvider)
+		let receiveViewModel = ReceiveViewModel(
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			packageReceiverPort: bridge,
+			networkTransportPort: bridge,
+			authSessionProvider: authProvider
+		)
 		let listenerTask = Task { await receiveViewModel.startListeningForIncomingPackages() }
 		defer { listenerTask.cancel() }
 
@@ -120,7 +132,13 @@ final class AutoDownloadAndTrustRevocationTests: XCTestCase {
 		let bridge = MockCoreBridge(initialPeers: [untrustedPeer, trustedPeer])
 		let account = AuthenticatedAccount(uid: "uid-1", email: "alice@example.com")
 		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedIn(account))
-		let receiveViewModel = ReceiveViewModel(coreBridge: bridge, authSessionProvider: authProvider)
+		let receiveViewModel = ReceiveViewModel(
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			packageReceiverPort: bridge,
+			networkTransportPort: bridge,
+			authSessionProvider: authProvider
+		)
 		let listenerTask = Task { await receiveViewModel.startListeningForIncomingPackages() }
 		defer { listenerTask.cancel() }
 
@@ -158,12 +176,18 @@ final class AutoDownloadAndTrustRevocationTests: XCTestCase {
 		}
 		let userSettings = UserSettingsViewModel(
 			accountStore: accountStore,
-			identitySynchronizer: CoreBridgeIdentitySynchronizer(coreBridge: bridge),
+			identitySynchronizer: CoreBridgeIdentitySynchronizer(identityPort: bridge),
 			authSessionProvider: authService,
 			authService: authService,
-			trustRevoker: CoreBridgeTrustRevoker(coreBridge: bridge)
+			trustRevoker: CoreBridgeTrustRevoker(peerDirectoryPort: bridge)
 		)
-		let receiveViewModel = ReceiveViewModel(coreBridge: bridge, authSessionProvider: authService)
+		let receiveViewModel = ReceiveViewModel(
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			packageReceiverPort: bridge,
+			networkTransportPort: bridge,
+			authSessionProvider: authService
+		)
 		let authObserver = Task { await receiveViewModel.startObservingAuthSession() }
 		let listenerTask = Task { await receiveViewModel.startListeningForIncomingPackages() }
 		defer {
@@ -203,10 +227,10 @@ final class AutoDownloadAndTrustRevocationTests: XCTestCase {
 		}
 		let userSettings = UserSettingsViewModel(
 			accountStore: accountStore,
-			identitySynchronizer: CoreBridgeIdentitySynchronizer(coreBridge: bridge),
+			identitySynchronizer: CoreBridgeIdentitySynchronizer(identityPort: bridge),
 			authSessionProvider: authService,
 			authService: authService,
-			trustRevoker: CoreBridgeTrustRevoker(coreBridge: bridge)
+			trustRevoker: CoreBridgeTrustRevoker(peerDirectoryPort: bridge)
 		)
 
 		await userSettings.deleteAccount(reauthenticationPassword: "secret123")
@@ -222,7 +246,13 @@ final class AutoDownloadAndTrustRevocationTests: XCTestCase {
 		let bridge = MockCoreBridge(initialPeers: [trustedPeer])
 		let account = AuthenticatedAccount(uid: "uid-alice", email: "alice@example.com")
 		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedIn(account))
-		let receiveViewModel = ReceiveViewModel(coreBridge: bridge, authSessionProvider: authProvider)
+		let receiveViewModel = ReceiveViewModel(
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			packageReceiverPort: bridge,
+			networkTransportPort: bridge,
+			authSessionProvider: authProvider
+		)
 		let authObserver = Task { await receiveViewModel.startObservingAuthSession() }
 		let listenerTask = Task { await receiveViewModel.startListeningForIncomingPackages() }
 		defer {

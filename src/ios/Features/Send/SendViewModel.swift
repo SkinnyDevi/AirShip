@@ -11,7 +11,9 @@ public final class SendViewModel: ObservableObject {
 	@Published public private(set) var isStagingAttachments = false
 	@Published public private(set) var attachmentErrorMessage: String?
 
-	private let coreBridge: AirShipCoreBridgeProtocol
+	private let peerDirectoryPort: any PeerDirectoryPort
+	private let packageSenderPort: any PackageSenderPort
+	private let networkTransportPort: any NetworkTransportPort
 	private let stagingService: AttachmentStagingServiceProtocol
 	private let cameraAuthorizer: CameraAccessAuthorizing
 	private let ownDeviceProvider: (any OwnAccountDeviceProviding)?
@@ -21,12 +23,16 @@ public final class SendViewModel: ObservableObject {
 	}
 
 	public init(
-		coreBridge: AirShipCoreBridgeProtocol,
+		peerDirectoryPort: any PeerDirectoryPort,
+		packageSenderPort: any PackageSenderPort,
+		networkTransportPort: any NetworkTransportPort,
 		stagingService: AttachmentStagingServiceProtocol = LocalAttachmentStagingService(),
 		cameraAuthorizer: CameraAccessAuthorizing = SystemCameraAccessAuthorizer(),
 		ownDeviceProvider: (any OwnAccountDeviceProviding)? = nil
 	) {
-		self.coreBridge = coreBridge
+		self.peerDirectoryPort = peerDirectoryPort
+		self.packageSenderPort = packageSenderPort
+		self.networkTransportPort = networkTransportPort
 		self.stagingService = stagingService
 		self.cameraAuthorizer = cameraAuthorizer
 		self.ownDeviceProvider = ownDeviceProvider
@@ -178,7 +184,9 @@ public final class SendViewModel: ObservableObject {
 
 	public func makePeerSelectorViewModel() -> NearbyPeerSelectorViewModel {
 		NearbyPeerSelectorViewModel(
-			coreBridge: coreBridge,
+			peerDirectoryPort: peerDirectoryPort,
+			packageSenderPort: packageSenderPort,
+			networkTransportPort: networkTransportPort,
 			stagedItems: stagedItems,
 			ownDeviceProvider: ownDeviceProvider,
 			onTransferCompleted: { [weak self] in
@@ -193,7 +201,7 @@ public final class SendViewModel: ObservableObject {
 		let outgoingItems = stagedItems.map(buildOutgoingItem)
 
 		do {
-			try await coreBridge.sendPackage(to: peerId, items: outgoingItems) { _ in }
+			try await packageSenderPort.sendPackage(to: peerId, items: outgoingItems) { _ in }
 			transferState = .completed
 		} catch {
 			transferState = .failed(error.localizedDescription)

@@ -28,7 +28,7 @@ final class UserSettingsGuestModeTests: XCTestCase {
 		let store = LocalUserAccountStore(suiteName: makeIsolatedSuiteName()) {
 			bridge.getLocalDisplayAlias()
 		}
-		let synchronizer = CoreBridgeIdentitySynchronizer(coreBridge: bridge)
+		let synchronizer = CoreBridgeIdentitySynchronizer(identityPort: bridge)
 		let viewModel = UserSettingsViewModel(
 			accountStore: store,
 			identitySynchronizer: synchronizer,

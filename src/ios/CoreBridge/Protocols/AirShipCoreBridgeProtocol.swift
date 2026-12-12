@@ -1,7 +1,13 @@
 import Combine
 import Foundation
 
-public protocol AirShipCoreBridgeProtocol: Sendable {
+public protocol AirShipCoreBridgeProtocol:
+	LocalIdentityPort,
+	NetworkTransportPort,
+	PeerDirectoryPort,
+	PackageSenderPort,
+	PackageReceiverPort
+{
 	func getLocalUserNameId() -> String
 	func getLocalDisplayAlias() -> String
 	func getLocalAvatarEmoji() -> String
@@ -84,5 +90,119 @@ extension AirShipCoreBridgeProtocol {
 			avatarEmoji: avatarEmoji,
 			deviceName: ""
 		)
+	}
+
+	// MARK: - LocalIdentityPort
+
+	public var identityStream: AsyncStream<LocalDeviceIdentity> {
+		let snapshot = currentIdentity()
+		return AsyncStream { continuation in
+			continuation.yield(snapshot)
+			continuation.finish()
+		}
+	}
+
+	public func currentIdentity() -> LocalDeviceIdentity {
+		LocalDeviceIdentity(
+			userNameId: getLocalUserNameId(),
+			displayAlias: getLocalDisplayAlias(),
+			fingerprintHex: getLocalFingerprint(),
+			publicKeyBytes: Data(base64Encoded: getLocalPublicKeyBase64()) ?? Data(),
+			avatarEmoji: getLocalAvatarEmoji(),
+			deviceName: getLocalDeviceName()
+		)
+	}
+
+	public func updateAlias(_ updatedAlias: String) async throws {
+		try await updateLocalAlias(updatedAlias)
+	}
+
+	public func updateAvatarEmoji(_ updatedEmoji: String) async throws {
+		try await updateLocalAvatarEmoji(updatedEmoji)
+	}
+
+	public func updateDeviceName(_ updatedDeviceName: String) async throws {
+		try await updateLocalDeviceName(updatedDeviceName)
+	}
+
+	public func resetIdentity() async throws {
+		try await resetLocalIdentity()
+	}
+
+	// MARK: - NetworkTransportPort
+
+	public var networkStateStream: AsyncStream<NetworkInterfaceState> {
+		observeNetworkStatus()
+	}
+
+	public func currentNetworkStatusDescription() -> String {
+		getNetworkStatusDescription()
+	}
+
+	public func start() async throws {
+		try await startBroadcasting()
+	}
+
+	public func stop() async throws {
+		try await stopBroadcasting()
+	}
+
+	public func restart() async throws {
+		try await restartNetworkInterface()
+	}
+
+	public func handleAppForegrounded() async throws {
+		try await startBroadcasting()
+	}
+
+	// MARK: - PeerDirectoryPort
+
+	public var peersStream: AsyncStream<[Peer]> {
+		observeDiscoveredPeers()
+	}
+
+	public func addPeer(_ peer: Peer) async throws {
+		try await addPeer(
+			identifier: peer.id,
+			alias: peer.displayAlias,
+			fingerprintHex: peer.fingerprintHex,
+			isTrusted: peer.isTrusted,
+			avatarEmoji: peer.avatarEmoji,
+			deviceName: peer.deviceName
+		)
+	}
+
+	public func removePeer(id: String) async throws -> Bool {
+		try await removePeer(identifier: id)
+	}
+
+	public func setPeerTrust(id: String, isTrusted: Bool) async throws {
+		try await setPeerTrust(peerIdentifier: id, isTrusted: isTrusted)
+	}
+
+	// MARK: - PackageReceiverPort
+
+	public var incomingPackageEvents: AsyncStream<IncomingPackageEvent> {
+		observeIncomingPackageEvents()
+	}
+
+	public func downloadItems(
+		packageId: String,
+		itemIds: [String],
+		onProgress: @escaping @Sendable (TransferProgressUpdate) -> Void
+	) async throws -> [DownloadedItemResult] {
+		try await downloadIncomingItems(
+			packageId: packageId,
+			itemIds: itemIds,
+			onProgress: onProgress
+		)
+	}
+
+	public func finishPackage(packageId: String) async {
+		await finishIncomingPackage(packageId: packageId)
+	}
+
+	public func rejectPackage(packageId: String, reason: String) async {
+		await rejectIncomingPackage(packageId: packageId, reason: reason)
 	}
 }

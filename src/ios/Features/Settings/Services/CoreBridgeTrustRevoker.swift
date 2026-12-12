@@ -1,13 +1,13 @@
 import Foundation
 
 public final class CoreBridgeTrustRevoker: CloudTrustRevoking, Sendable {
-	private let coreBridge: any AirShipCoreBridgeProtocol
+	private let peerDirectoryPort: any PeerDirectoryPort
 
-	public init(coreBridge: any AirShipCoreBridgeProtocol) {
-		self.coreBridge = coreBridge
+	public init(peerDirectoryPort: any PeerDirectoryPort) {
+		self.peerDirectoryPort = peerDirectoryPort
 	}
 
 	public func revokeCloudTrustSession() async throws {
-		try await coreBridge.revokeCloudTrustSession()
+		try await peerDirectoryPort.revokeCloudTrustSession()
 	}
 }

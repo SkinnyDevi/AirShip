@@ -44,6 +44,7 @@ let package = Package(
 				"Firebase",
 			],
 			sources: [
+				"Domain",
 				"Localization",
 				"CoreBridge",
 				"Components",

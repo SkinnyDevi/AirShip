@@ -250,7 +250,12 @@ final class IncomingSessionCancellationTests: XCTestCase {
 final class ReceiveViewModelCancellationTests: XCTestCase {
 	func testSenderCancelOnPackageListReturnsToWaitingWithAlert() async throws {
 		let bridge = MockCoreBridge()
-		let viewModel = ReceiveViewModel(coreBridge: bridge)
+		let viewModel = ReceiveViewModel(
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			packageReceiverPort: bridge,
+			networkTransportPort: bridge
+		)
 		let listenerTask = Task { await viewModel.startListeningForIncomingPackages() }
 		defer { listenerTask.cancel() }
 
@@ -281,7 +286,12 @@ final class ReceiveViewModelCancellationTests: XCTestCase {
 	func testSenderCancelDuringDownloadReturnsToWaitingWithAlert() async throws {
 		let bridge = MockCoreBridge()
 		bridge.setSimulatedDownloadError(CoreBridgeError.transferCancelled)
-		let viewModel = ReceiveViewModel(coreBridge: bridge)
+		let viewModel = ReceiveViewModel(
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			packageReceiverPort: bridge,
+			networkTransportPort: bridge
+		)
 		let listenerTask = Task { await viewModel.startListeningForIncomingPackages() }
 		defer { listenerTask.cancel() }
 
@@ -301,7 +311,12 @@ final class ReceiveViewModelCancellationTests: XCTestCase {
 
 	func testMismatchedOrCompletedPackageCancellationIsIgnored() async throws {
 		let bridge = MockCoreBridge()
-		let viewModel = ReceiveViewModel(coreBridge: bridge)
+		let viewModel = ReceiveViewModel(
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			packageReceiverPort: bridge,
+			networkTransportPort: bridge
+		)
 		let listenerTask = Task { await viewModel.startListeningForIncomingPackages() }
 		defer { listenerTask.cancel() }
 
@@ -351,7 +366,9 @@ final class SenderCancellationViewModelTests: XCTestCase {
 		let bridge = MockCoreBridge()
 		bridge.setSimulatedSendError(CoreBridgeError.transferCancelled)
 		let selectorViewModel = NearbyPeerSelectorViewModel(
-			coreBridge: bridge,
+			peerDirectoryPort: bridge,
+			packageSenderPort: bridge,
+			networkTransportPort: bridge,
 			stagedItems: [makeStagedItem()]
 		)
 
@@ -368,7 +385,9 @@ final class SenderCancellationViewModelTests: XCTestCase {
 		bridge.setSimulatedSendDelay(.milliseconds(80))
 		bridge.setSimulatedSendError(CoreBridgeError.transferFailed("Connection closed unexpectedly"))
 		let selectorViewModel = NearbyPeerSelectorViewModel(
-			coreBridge: bridge,
+			peerDirectoryPort: bridge,
+			packageSenderPort: bridge,
+			networkTransportPort: bridge,
 			stagedItems: [makeStagedItem()]
 		)
 

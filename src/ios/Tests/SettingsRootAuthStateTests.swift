@@ -30,7 +30,9 @@ final class SettingsRootAuthStateTests: XCTestCase {
 		let appearanceStore = LocalAppearancePreferencesStore(suiteName: appearanceSuite)
 
 		return SettingsViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			networkTransportPort: bridge,
+			peerDirectoryPort: bridge,
 			accountStore: accountStore,
 			appearanceStore: appearanceStore,
 			authSessionProvider: authProvider
@@ -110,7 +112,9 @@ final class SettingsRootAuthStateTests: XCTestCase {
 			authSessionProvider: authProvider
 		)
 		let viewModel = SettingsViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			networkTransportPort: bridge,
+			peerDirectoryPort: bridge,
 			accountStore: sessionStore,
 			appearanceStore: LocalAppearancePreferencesStore(suiteName: appearanceSuite),
 			authSessionProvider: authProvider

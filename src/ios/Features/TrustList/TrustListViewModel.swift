@@ -115,7 +115,9 @@ public final class TrustListViewModel: ObservableObject {
 	@Published public var pendingConfirmation: TrustListConfirmationAction?
 	@Published public var errorMessage: String?
 
-	private let coreBridge: AirShipCoreBridgeProtocol
+	private let identityPort: any LocalIdentityPort
+	private let peerDirectoryPort: any PeerDirectoryPort
+	private let networkTransportPort: any NetworkTransportPort
 	private let authSessionProvider: any AuthSessionProviding
 	private let clipboardWriter: any ClipboardWriting
 	private let peerDirectoryLookup: (any PeerDirectoryLookingUp)?
@@ -127,7 +129,9 @@ public final class TrustListViewModel: ObservableObject {
 	private var isShowingAuthenticationRequiredError: Bool = false
 
 	public init(
-		coreBridge: AirShipCoreBridgeProtocol,
+		identityPort: any LocalIdentityPort,
+		peerDirectoryPort: any PeerDirectoryPort,
+		networkTransportPort: any NetworkTransportPort,
 		authSessionProvider: any AuthSessionProviding = InMemoryAuthSessionProvider(
 			initialSession: .signedOut),
 		clipboardWriter: any ClipboardWriting = SystemClipboardWriter(),
@@ -135,14 +139,16 @@ public final class TrustListViewModel: ObservableObject {
 		ownAccountDeviceProvider: (any OwnAccountDeviceProviding)? = nil,
 		trustedContactsCoordinator: (any TrustedContactsCoordinating)? = nil
 	) {
-		self.coreBridge = coreBridge
+		self.identityPort = identityPort
+		self.peerDirectoryPort = peerDirectoryPort
+		self.networkTransportPort = networkTransportPort
 		self.authSessionProvider = authSessionProvider
 		self.clipboardWriter = clipboardWriter
 		self.peerDirectoryLookup = peerDirectoryLookup
 		self.ownAccountDeviceProvider = ownAccountDeviceProvider
 		self.trustedContactsCoordinator = trustedContactsCoordinator
 		self.ownDeviceIds = ownAccountDeviceProvider?.currentOwnDeviceIds() ?? []
-		self.localUserNameId = coreBridge.getLocalUserNameId()
+		self.localUserNameId = identityPort.currentIdentity().userNameId
 		self.isAuthenticated = authSessionProvider.currentSession().isAuthenticated
 	}
 
@@ -167,7 +173,7 @@ public final class TrustListViewModel: ObservableObject {
 	}
 
 	public func startObservingDiscoveredPeers() async {
-		for await _ in coreBridge.observeDiscoveredPeers() {
+		for await _ in peerDirectoryPort.peersStream {
 			guard isAuthenticated else { continue }
 			await loadPeers()
 		}
@@ -200,12 +206,12 @@ public final class TrustListViewModel: ObservableObject {
 	public func refreshPeers() async {
 		guard isAuthenticated else { return }
 		directoryRefreshedPeerIds.removeAll()
-		try? await coreBridge.refreshDiscovery()
+		try? await networkTransportPort.refreshDiscovery()
 		await loadPeers()
 	}
 
 	public func refreshIdentity() {
-		localUserNameId = coreBridge.getLocalUserNameId()
+		localUserNameId = identityPort.currentIdentity().userNameId
 	}
 
 	public func copySocialId() {
@@ -287,9 +293,9 @@ public final class TrustListViewModel: ObservableObject {
 
 	private func applyLocalTrustToggle(for peer: PeerBridgeModel) async throws {
 		if peer.isTrusted {
-			_ = try await coreBridge.removePeer(identifier: peer.id)
+			_ = try await peerDirectoryPort.removePeer(id: peer.id)
 		} else {
-			try await coreBridge.setPeerTrust(peerIdentifier: peer.id, isTrusted: true)
+			try await peerDirectoryPort.setPeerTrust(id: peer.id, isTrusted: true)
 		}
 	}
 
@@ -303,7 +309,8 @@ public final class TrustListViewModel: ObservableObject {
 	}
 
 	private func rejectIfLocalDevice(_ identifier: String) -> Bool {
-		let localId = coreBridge.getLocalUserNameId().trimmingCharacters(in: .whitespacesAndNewlines)
+		let localId = identityPort.currentIdentity().userNameId
+			.trimmingCharacters(in: .whitespacesAndNewlines)
 		guard !localId.isEmpty,
 			identifier.caseInsensitiveCompare(localId) == .orderedSame
 		else {
@@ -357,13 +364,15 @@ public final class TrustListViewModel: ObservableObject {
 			entry.deviceName.isEmpty ? (existingPeer?.deviceName ?? "") : entry.deviceName
 		let resolvedEmoji = resolvedPeerAvatarEmoji(entry.avatarEmoji)
 		directoryRefreshedPeerIds.insert(entry.userNameId)
-		try await coreBridge.addPeer(
-			identifier: entry.userNameId,
-			alias: resolvedAlias,
-			fingerprintHex: entry.fingerprintHex,
-			isTrusted: true,
-			avatarEmoji: resolvedEmoji,
-			deviceName: resolvedDeviceName
+		try await peerDirectoryPort.addPeer(
+			Peer(
+				id: entry.userNameId,
+				displayAlias: resolvedAlias,
+				fingerprintHex: entry.fingerprintHex,
+				isTrusted: true,
+				avatarEmoji: resolvedEmoji,
+				deviceName: resolvedDeviceName
+			)
 		)
 
 		return TrustedContactRecord(
@@ -379,11 +388,13 @@ public final class TrustListViewModel: ObservableObject {
 
 	private func addPlaceholderPeer(identifier: String) async throws -> TrustedContactRecord {
 		let placeholderFingerprint = String(repeating: "0", count: 64)
-		try await coreBridge.addPeer(
-			identifier: identifier,
-			alias: identifier,
-			fingerprintHex: placeholderFingerprint,
-			isTrusted: true
+		try await peerDirectoryPort.addPeer(
+			Peer(
+				id: identifier,
+				displayAlias: identifier,
+				fingerprintHex: placeholderFingerprint,
+				isTrusted: true
+			)
 		)
 
 		return TrustedContactRecord(
@@ -395,9 +406,9 @@ public final class TrustListViewModel: ObservableObject {
 	}
 
 	private func reloadLocalPeersSnapshot() async throws {
-		let fetchedPeers = try await coreBridge.listPeers()
+		let fetchedPeers = try await peerDirectoryPort.listPeers()
 		peers = annotatingOwnAccountDevices(fetchedPeers, ownDeviceIds: ownDeviceIds)
-		let discoveredPeers = try await coreBridge.listDiscoveredPeers()
+		let discoveredPeers = try await peerDirectoryPort.listDiscoveredPeers()
 		nearbyPeerIds = Set(discoveredPeers.map(\.id))
 	}
 
@@ -433,13 +444,15 @@ public final class TrustListViewModel: ObservableObject {
 			return false
 		}
 
-		try? await coreBridge.addPeer(
-			identifier: peer.id,
-			alias: updatedRecord.displayAlias,
-			fingerprintHex: updatedRecord.fingerprintHex,
-			isTrusted: peer.isTrusted,
-			avatarEmoji: updatedRecord.avatarEmoji,
-			deviceName: updatedRecord.deviceName
+		try? await peerDirectoryPort.addPeer(
+			Peer(
+				id: peer.id,
+				displayAlias: updatedRecord.displayAlias,
+				fingerprintHex: updatedRecord.fingerprintHex,
+				isTrusted: peer.isTrusted,
+				avatarEmoji: updatedRecord.avatarEmoji,
+				deviceName: updatedRecord.deviceName
+			)
 		)
 		if peer.isTrusted {
 			try? await trustedContactsCoordinator?.syncUpsertContact(updatedRecord)
@@ -451,13 +464,15 @@ public final class TrustListViewModel: ObservableObject {
 		identifier: String,
 		existingPeer: PeerBridgeModel
 	) async throws -> TrustedContactRecord {
-		try await coreBridge.addPeer(
-			identifier: identifier,
-			alias: existingPeer.displayAlias,
-			fingerprintHex: existingPeer.fingerprintHex,
-			isTrusted: true,
-			avatarEmoji: existingPeer.avatarEmoji,
-			deviceName: existingPeer.deviceName
+		try await peerDirectoryPort.addPeer(
+			Peer(
+				id: identifier,
+				displayAlias: existingPeer.displayAlias,
+				fingerprintHex: existingPeer.fingerprintHex,
+				isTrusted: true,
+				avatarEmoji: existingPeer.avatarEmoji,
+				deviceName: existingPeer.deviceName
+			)
 		)
 
 		return TrustedContactRecord(

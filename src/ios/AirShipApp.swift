@@ -5,7 +5,7 @@ import SwiftUI
 public struct AirShipApp: App {
 	@Environment(\.scenePhase) private var scenePhase
 
-	private let coreBridge: AirShipCoreBridgeProtocol
+	private let networkTransportPort: any NetworkTransportPort
 	private let deviceRegistryCoordinator: AccountDeviceRegistryCoordinator
 	private let trustedContactsCoordinator: TrustedContactsSyncCoordinator
 	@StateObject private var homeViewModel: HomeViewModel
@@ -21,15 +21,15 @@ public struct AirShipApp: App {
 		FirebaseAppCheckConfigurator.configureAppCheckAndFirebase()
 
 		let bridge = RustAirShipCoreBridge()
-		self.coreBridge = bridge
+		self.networkTransportPort = bridge
 		let authAdapter = FirebaseAuthAdapter()
 		let emailDomainValidator = DnsEmailDomainValidator()
 		let localAccountStore = LocalUserAccountStore {
-			bridge.getLocalDisplayAlias()
+			bridge.currentIdentity().displayAlias
 		}
 		let cloudAccountStore = FirestoreUserAccountStore(
 			authSessionProvider: authAdapter,
-			defaultUsernameProvider: { bridge.getLocalDisplayAlias() }
+			defaultUsernameProvider: { bridge.currentIdentity().displayAlias }
 		)
 		let sessionAccountStore = SessionAwareUserAccountStore(
 			localStore: localAccountStore,
@@ -38,7 +38,7 @@ public struct AirShipApp: App {
 		)
 		let firestoreDeviceRegistry = FirestoreDeviceRegistry(authSessionProvider: authAdapter)
 		let deviceCoordinator = AccountDeviceRegistryCoordinator(
-			coreBridge: bridge,
+			identityPort: bridge,
 			authSessionProvider: authAdapter,
 			accountReader: sessionAccountStore,
 			deviceRegistry: firestoreDeviceRegistry
@@ -47,33 +47,43 @@ public struct AirShipApp: App {
 
 		let trustedContactsStore = FirestoreTrustedContactsStore()
 		let contactsCoordinator = TrustedContactsSyncCoordinator(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
 			authSessionProvider: authAdapter,
 			trustedContactsStore: trustedContactsStore
 		)
 		self.trustedContactsCoordinator = contactsCoordinator
 
-		let homeModel = HomeViewModel(coreBridge: bridge)
+		let homeModel = HomeViewModel(identityPort: bridge)
 		let sendModel = SendViewModel(
-			coreBridge: bridge,
+			peerDirectoryPort: bridge,
+			packageSenderPort: bridge,
+			networkTransportPort: bridge,
 			ownDeviceProvider: deviceCoordinator
 		)
 		let receiveModel = ReceiveViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			packageReceiverPort: bridge,
+			networkTransportPort: bridge,
 			authSessionProvider: authAdapter,
 			accountReader: sessionAccountStore,
 			ownDeviceProvider: deviceCoordinator,
 			hapticFeedbackPlayer: SystemHapticFeedbackPlayer()
 		)
 		let trustModel = TrustListViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			networkTransportPort: bridge,
 			authSessionProvider: authAdapter,
 			peerDirectoryLookup: firestoreDeviceRegistry,
 			ownAccountDeviceProvider: deviceCoordinator,
 			trustedContactsCoordinator: contactsCoordinator
 		)
 		let settingsModel = SettingsViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			networkTransportPort: bridge,
+			peerDirectoryPort: bridge,
 			accountStore: sessionAccountStore,
 			authSessionProvider: authAdapter,
 			authService: authAdapter,
@@ -212,7 +222,7 @@ public struct AirShipApp: App {
 	}
 
 	private func startNetworkingAndListener() async {
-		try? await coreBridge.startBroadcasting()
+		try? await networkTransportPort.start()
 		settingsViewModel.refreshNetworkStatus()
 		await receiveViewModel.startListeningForIncomingPackages()
 	}
@@ -221,7 +231,7 @@ public struct AirShipApp: App {
 		#if os(iOS)
 			if phase == .background {
 				Task {
-					try? await coreBridge.stopBroadcasting()
+					try? await networkTransportPort.stop()
 					settingsViewModel.refreshNetworkStatus()
 				}
 				return
@@ -230,7 +240,7 @@ public struct AirShipApp: App {
 
 		guard phase == .active else { return }
 		Task {
-			try? await coreBridge.startBroadcasting()
+			try? await networkTransportPort.handleAppForegrounded()
 			settingsViewModel.refreshNetworkStatus()
 		}
 	}

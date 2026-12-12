@@ -198,7 +198,9 @@ final class SettingsViewModelAppearanceSyncTests: XCTestCase {
 		let bridge = MockCoreBridge()
 		let store = InMemoryAppearancePreferencesStore(initialMode: .light)
 		let settingsViewModel = SettingsViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			networkTransportPort: bridge,
+			peerDirectoryPort: bridge,
 			appearanceStore: store
 		)
 

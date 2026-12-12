@@ -1,29 +1,34 @@
 import Foundation
 
 public final class CoreBridgeNetworkAdapter: NetworkDiscoveryControlling {
-	private let coreBridge: any AirShipCoreBridgeProtocol
+	private let networkTransportPort: any NetworkTransportPort
+	private let identityPort: any LocalIdentityPort
 
-	public init(coreBridge: any AirShipCoreBridgeProtocol) {
-		self.coreBridge = coreBridge
+	public init(
+		networkTransportPort: any NetworkTransportPort,
+		identityPort: any LocalIdentityPort
+	) {
+		self.networkTransportPort = networkTransportPort
+		self.identityPort = identityPort
 	}
 
 	public func currentNetworkStatusDescription() -> String {
-		coreBridge.getNetworkStatusDescription()
+		networkTransportPort.currentNetworkStatusDescription()
 	}
 
 	public func currentCertificateFingerprint() -> String {
-		coreBridge.getLocalFingerprint()
+		identityPort.currentIdentity().fingerprintHex
 	}
 
 	public func observeNetworkStatus() -> AsyncStream<NetworkInterfaceState> {
-		coreBridge.observeNetworkStatus()
+		networkTransportPort.networkStateStream
 	}
 
 	public func restartNetworkInterface() async throws {
-		try await coreBridge.restartNetworkInterface()
+		try await networkTransportPort.restart()
 	}
 
 	public func resetLocalIdentity() async throws {
-		try await coreBridge.resetLocalIdentity()
+		try await identityPort.resetIdentity()
 	}
 }

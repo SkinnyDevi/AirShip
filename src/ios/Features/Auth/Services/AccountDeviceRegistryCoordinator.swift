@@ -26,7 +26,7 @@ public func annotatingOwnAccountDevices(
 
 public final class AccountDeviceRegistryCoordinator: OwnAccountDeviceProviding, @unchecked Sendable
 {
-	private let coreBridge: any AirShipCoreBridgeProtocol
+	private let identityPort: any LocalIdentityPort
 	private let authSessionProvider: any AuthSessionProviding
 	private let accountReader: (any UserAccountReading)?
 	private let deviceRegistry: any DeviceRegistrySyncing
@@ -37,13 +37,13 @@ public final class AccountDeviceRegistryCoordinator: OwnAccountDeviceProviding, 
 	private var continuations: [UUID: AsyncStream<Set<String>>.Continuation] = [:]
 
 	public init(
-		coreBridge: any AirShipCoreBridgeProtocol,
+		identityPort: any LocalIdentityPort,
 		authSessionProvider: any AuthSessionProviding,
 		accountReader: (any UserAccountReading)? = nil,
 		deviceRegistry: any DeviceRegistrySyncing,
 		platform: String = "ios"
 	) {
-		self.coreBridge = coreBridge
+		self.identityPort = identityPort
 		self.authSessionProvider = authSessionProvider
 		self.accountReader = accountReader
 		self.deviceRegistry = deviceRegistry
@@ -82,7 +82,7 @@ public final class AccountDeviceRegistryCoordinator: OwnAccountDeviceProviding, 
 	}
 
 	public func unregisterCurrentDeviceAndClear() async {
-		let localId = coreBridge.getLocalUserNameId()
+		let localId = identityPort.currentIdentity().userNameId
 		try? await deviceRegistry.removeDevice(userNameId: localId)
 		updateOwnDeviceIds([])
 	}
@@ -120,21 +120,22 @@ public final class AccountDeviceRegistryCoordinator: OwnAccountDeviceProviding, 
 	private func buildCurrentDeviceRecord(for account: AuthenticatedAccount) async
 		-> RegisteredDeviceRecord
 	{
+		let identity = identityPort.currentIdentity()
 		let profile = try? await accountReader?.fetchCurrentProfile()
 		let resolvedAlias =
 			nonEmptyTrimmed(profile?.username)
 			?? nonEmptyTrimmed(account.displayName)
-			?? coreBridge.getLocalDisplayAlias()
+			?? identity.displayAlias
 		let resolvedAvatarEmoji = resolvedPeerAvatarEmoji(
-			profile?.avatarEmoji ?? coreBridge.getLocalAvatarEmoji()
+			profile?.avatarEmoji ?? identity.avatarEmoji
 		)
 		return RegisteredDeviceRecord(
-			userNameId: coreBridge.getLocalUserNameId(),
-			deviceName: coreBridge.getLocalDeviceName(),
+			userNameId: identity.userNameId,
+			deviceName: identity.deviceName,
 			displayAlias: resolvedAlias,
 			avatarEmoji: resolvedAvatarEmoji,
-			fingerprintHex: coreBridge.getLocalFingerprint(),
-			publicKeyBase64: coreBridge.getLocalPublicKeyBase64(),
+			fingerprintHex: identity.fingerprintHex,
+			publicKeyBase64: identity.publicKeyBytes.base64EncodedString(),
 			platform: platform,
 			ownerUid: account.uid
 		)

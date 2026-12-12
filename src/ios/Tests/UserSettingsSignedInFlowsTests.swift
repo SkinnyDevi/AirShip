@@ -139,7 +139,7 @@ final class UserSettingsSignedInFlowsTests: XCTestCase {
 		)
 		let viewModel = UserSettingsViewModel(
 			accountStore: sessionStore,
-			identitySynchronizer: CoreBridgeIdentitySynchronizer(coreBridge: bridge),
+			identitySynchronizer: CoreBridgeIdentitySynchronizer(identityPort: bridge),
 			authSessionProvider: authService,
 			authService: authService
 		)
@@ -321,7 +321,7 @@ final class UserSettingsSignedInFlowsTests: XCTestCase {
 			accountStore: makeIsolatedStore(prefix: "airship.test.mx") {
 				bridge.getLocalDisplayAlias()
 			},
-			identitySynchronizer: CoreBridgeIdentitySynchronizer(coreBridge: bridge),
+			identitySynchronizer: CoreBridgeIdentitySynchronizer(identityPort: bridge),
 			authSessionProvider: authService,
 			authService: authService,
 			emailDomainValidator: RejectingDomainValidator()

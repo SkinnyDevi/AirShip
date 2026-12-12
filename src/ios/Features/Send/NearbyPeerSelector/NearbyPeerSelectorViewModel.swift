@@ -60,7 +60,9 @@ public final class NearbyPeerSelectorViewModel: ObservableObject {
 
 	public let stagedItems: [StagedItem]
 
-	private let coreBridge: AirShipCoreBridgeProtocol
+	private let peerDirectoryPort: any PeerDirectoryPort
+	private let packageSenderPort: any PackageSenderPort
+	private let networkTransportPort: any NetworkTransportPort
 	private let ownDeviceProvider: (any OwnAccountDeviceProviding)?
 	private let onTransferCompleted: @MainActor () -> Void
 	private var ownDeviceIds: Set<String>
@@ -73,12 +75,16 @@ public final class NearbyPeerSelectorViewModel: ObservableObject {
 	}
 
 	public init(
-		coreBridge: AirShipCoreBridgeProtocol,
+		peerDirectoryPort: any PeerDirectoryPort,
+		packageSenderPort: any PackageSenderPort,
+		networkTransportPort: any NetworkTransportPort,
 		stagedItems: [StagedItem],
 		ownDeviceProvider: (any OwnAccountDeviceProviding)? = nil,
 		onTransferCompleted: @escaping @MainActor () -> Void = {}
 	) {
-		self.coreBridge = coreBridge
+		self.peerDirectoryPort = peerDirectoryPort
+		self.packageSenderPort = packageSenderPort
+		self.networkTransportPort = networkTransportPort
 		self.stagedItems = stagedItems
 		self.ownDeviceProvider = ownDeviceProvider
 		self.ownDeviceIds = ownDeviceProvider?.currentOwnDeviceIds() ?? []
@@ -90,7 +96,7 @@ public final class NearbyPeerSelectorViewModel: ObservableObject {
 		defer { isDiscoveringPeers = false }
 
 		do {
-			let discovered = try await coreBridge.listDiscoveredPeers()
+			let discovered = try await peerDirectoryPort.listDiscoveredPeers()
 			nearbyPeers = annotatingOwnAccountDevices(discovered, ownDeviceIds: ownDeviceIds)
 		} catch {
 			reportError(error)
@@ -104,7 +110,7 @@ public final class NearbyPeerSelectorViewModel: ObservableObject {
 	}
 
 	private func observeDiscoveredPeerStream() async {
-		for await discoveredPeers in coreBridge.observeDiscoveredPeers() {
+		for await discoveredPeers in peerDirectoryPort.peersStream {
 			nearbyPeers = annotatingOwnAccountDevices(discoveredPeers, ownDeviceIds: ownDeviceIds)
 		}
 	}
@@ -124,8 +130,8 @@ public final class NearbyPeerSelectorViewModel: ObservableObject {
 		defer { isDiscoveringPeers = false }
 
 		do {
-			try await coreBridge.refreshDiscovery()
-			let discovered = try await coreBridge.listDiscoveredPeers()
+			try await networkTransportPort.refreshDiscovery()
+			let discovered = try await peerDirectoryPort.listDiscoveredPeers()
 			nearbyPeers = annotatingOwnAccountDevices(discovered, ownDeviceIds: ownDeviceIds)
 		} catch {
 			reportError(error)
@@ -150,7 +156,7 @@ public final class NearbyPeerSelectorViewModel: ObservableObject {
 
 		let outgoingItems = stagedItems.map(makeOutgoingTransferItem)
 		do {
-			try await coreBridge.sendPackage(to: peerId, items: outgoingItems) { [weak self] update in
+			try await packageSenderPort.sendPackage(to: peerId, items: outgoingItems) { [weak self] update in
 				Task { @MainActor [weak self] in
 					self?.applyProgressUpdate(update)
 				}
@@ -173,7 +179,7 @@ public final class NearbyPeerSelectorViewModel: ObservableObject {
 
 	public func cancelActiveTransfer() async {
 		isCancellingTransfer = true
-		await coreBridge.cancelOutgoingTransfer()
+		await packageSenderPort.cancelOutgoingTransfer()
 	}
 
 	public func finishCompletedTransfer() {

@@ -440,7 +440,11 @@ final class NetworkInterfaceRecoveryTests: XCTestCase {
 	@MainActor
 	func testSettingsViewModelLiveStatusAndForceReconnect() async throws {
 		let bridge = MockCoreBridge()
-		let viewModel = SettingsViewModel(coreBridge: bridge)
+		let viewModel = SettingsViewModel(
+			identityPort: bridge,
+			networkTransportPort: bridge,
+			peerDirectoryPort: bridge
+		)
 		let observerTask = Task { await viewModel.startObservingNetworkStatus() }
 		defer { observerTask.cancel() }
 

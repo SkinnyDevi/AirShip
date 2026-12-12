@@ -59,9 +59,16 @@ final class AuthSheetPresentationTests: XCTestCase {
 			suiteName: makeIsolatedSuiteName(prefix: "airship.test.appearance")
 		)
 
-		let trustViewModel = TrustListViewModel(coreBridge: bridge, authSessionProvider: authService)
+		let trustViewModel = TrustListViewModel(
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			networkTransportPort: bridge,
+			authSessionProvider: authService
+		)
 		let settingsViewModel = SettingsViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			networkTransportPort: bridge,
+			peerDirectoryPort: bridge,
 			accountStore: accountStore,
 			appearanceStore: appearanceStore,
 			authSessionProvider: authService
@@ -122,11 +129,21 @@ final class AuthSheetPresentationTests: XCTestCase {
 
 		let bridge = MockCoreBridge()
 		let trustView = TrustListView(
-			viewModel: TrustListViewModel(coreBridge: bridge, authSessionProvider: service),
+			viewModel: TrustListViewModel(
+				identityPort: bridge,
+				peerDirectoryPort: bridge,
+				networkTransportPort: bridge,
+				authSessionProvider: service
+			),
 			onRequestSignIn: {}
 		)
 		let settingsView = SettingsView(
-			viewModel: SettingsViewModel(coreBridge: bridge, authSessionProvider: service),
+			viewModel: SettingsViewModel(
+				identityPort: bridge,
+				networkTransportPort: bridge,
+				peerDirectoryPort: bridge,
+				authSessionProvider: service
+			),
 			onRequestSignIn: {}
 		)
 		let userSettingsView = UserSettingsView(

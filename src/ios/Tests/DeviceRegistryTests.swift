@@ -129,7 +129,7 @@ final class DeviceRegistryTests: XCTestCase {
 			localDeviceName: "iPhone 18 Pro"
 		)
 		let coordinator = AccountDeviceRegistryCoordinator(
-			coreBridge: bridge,
+			identityPort: bridge,
 			authSessionProvider: authProvider,
 			accountReader: accountStore,
 			deviceRegistry: registry
@@ -154,12 +154,17 @@ final class DeviceRegistryTests: XCTestCase {
 		bridge.emitPeerSnapshot([nearbyOther, strangerPeer])
 
 		let selector = NearbyPeerSelectorViewModel(
-			coreBridge: bridge,
+			peerDirectoryPort: bridge,
+			packageSenderPort: bridge,
+			networkTransportPort: bridge,
 			stagedItems: [],
 			ownDeviceProvider: coordinator
 		)
 		let receiveViewModel = ReceiveViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			packageReceiverPort: bridge,
+			networkTransportPort: bridge,
 			authSessionProvider: authProvider,
 			accountReader: accountStore,
 			ownDeviceProvider: coordinator
@@ -227,7 +232,9 @@ final class DeviceRegistryTests: XCTestCase {
 
 		let bridge = MockCoreBridge()
 		let viewModel = TrustListViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			networkTransportPort: bridge,
 			authSessionProvider: authProvider,
 			peerDirectoryLookup: registry
 		)
@@ -253,7 +260,9 @@ final class DeviceRegistryTests: XCTestCase {
 
 		let bridge = MockCoreBridge()
 		let viewModel = TrustListViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			networkTransportPort: bridge,
 			authSessionProvider: authProvider,
 			peerDirectoryLookup: registry
 		)
@@ -290,12 +299,15 @@ final class DeviceRegistryTests: XCTestCase {
 		let bridge = MockCoreBridge(localUserNameId: "USER_ALICE")
 		let contactsStore = InMemoryTrustedContactsStore()
 		let contactsCoordinator = TrustedContactsSyncCoordinator(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
 			authSessionProvider: authProvider,
 			trustedContactsStore: contactsStore
 		)
 		let viewModel = TrustListViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			networkTransportPort: bridge,
 			authSessionProvider: authProvider,
 			peerDirectoryLookup: registry,
 			trustedContactsCoordinator: contactsCoordinator
@@ -355,7 +367,7 @@ final class DeviceRegistryTests: XCTestCase {
 			localDeviceName: "iPhone 18 Pro"
 		)
 		let coordinator = AccountDeviceRegistryCoordinator(
-			coreBridge: bridge,
+			identityPort: bridge,
 			authSessionProvider: authService,
 			accountReader: accountStore,
 			deviceRegistry: registry
@@ -366,7 +378,9 @@ final class DeviceRegistryTests: XCTestCase {
 
 		var syncTriggerCount = 0
 		let settingsViewModel = SettingsViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			networkTransportPort: bridge,
+			peerDirectoryPort: bridge,
 			accountStore: accountStore,
 			authSessionProvider: authService,
 			authService: authService,

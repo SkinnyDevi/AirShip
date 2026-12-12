@@ -51,7 +51,10 @@ final class ReceiveDeviceIdentityTests: XCTestCase {
 			authSessionProvider: authProvider
 		)
 		let receiveViewModel = ReceiveViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			packageReceiverPort: bridge,
+			networkTransportPort: bridge,
 			authSessionProvider: authProvider,
 			accountReader: sessionStore
 		)
@@ -79,7 +82,10 @@ final class ReceiveDeviceIdentityTests: XCTestCase {
 		let bridge = MockCoreBridge(localDisplayAlias: "FallbackDevice")
 		let authProvider = InMemoryAuthSessionProvider(initialSession: .signedOut)
 		let receiveViewModel = ReceiveViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			packageReceiverPort: bridge,
+			networkTransportPort: bridge,
 			authSessionProvider: authProvider,
 			accountReader: FailingUserAccountReader()
 		)
@@ -118,7 +124,10 @@ final class ReceiveDeviceIdentityTests: XCTestCase {
 			authSessionProvider: authProvider
 		)
 		let receiveViewModel = ReceiveViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			packageReceiverPort: bridge,
+			networkTransportPort: bridge,
 			authSessionProvider: authProvider,
 			accountReader: sessionStore
 		)
@@ -164,7 +173,10 @@ final class ReceiveDeviceIdentityTests: XCTestCase {
 			authSessionProvider: authProvider
 		)
 		let receiveViewModel = ReceiveViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			packageReceiverPort: bridge,
+			networkTransportPort: bridge,
 			authSessionProvider: authProvider,
 			accountReader: sessionStore
 		)
@@ -207,7 +219,10 @@ final class ReceiveDeviceIdentityTests: XCTestCase {
 			authSessionProvider: authProvider
 		)
 		let receiveViewModel = ReceiveViewModel(
-			coreBridge: bridge,
+			identityPort: bridge,
+			peerDirectoryPort: bridge,
+			packageReceiverPort: bridge,
+			networkTransportPort: bridge,
 			authSessionProvider: authProvider,
 			accountReader: sessionStore
 		)

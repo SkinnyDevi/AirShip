@@ -35,3 +35,38 @@ public enum CoreBridgeError: Error, LocalizedError, Equatable {
 		}
 	}
 }
+
+extension AirShipDomainError {
+	public static func from(_ error: Error) -> AirShipDomainError {
+		if let domainError = error as? AirShipDomainError {
+			return domainError
+		}
+		if let bridgeError = error as? CoreBridgeError {
+			return fromBridgeError(bridgeError)
+		}
+		return .unknown(error.localizedDescription)
+	}
+
+	public static func fromBridgeError(_ bridgeError: CoreBridgeError) -> AirShipDomainError {
+		switch bridgeError {
+		case .emptyPayload:
+			return .emptyPayload
+		case .initializationFailed(let details):
+			return .initializationFailed(details)
+		case .peerNotFound(let identifier):
+			return .peerNotFound(identifier)
+		case .transferRejected(let reason):
+			return .transferRejected(reason)
+		case .networkUnavailable:
+			return .networkUnavailable
+		case .transferFailed(let details):
+			return .transferFailed(details)
+		case .transferCancelled:
+			return .transferCancelled
+		case .checksumMismatch(let itemName):
+			return .checksumMismatch(itemName)
+		case .invalidPayload(let details):
+			return .invalidPayload(details)
+		}
+	}
+}
