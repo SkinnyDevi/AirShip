@@ -84,6 +84,7 @@ class FirebaseAuthAdapter(
     }
 
     init {
+        firebaseAuth.useAppLanguage()
         firebaseAuth.addAuthStateListener(authStateListener)
     }
 
@@ -130,6 +131,7 @@ class FirebaseAuthAdapter(
     }.getOrElse { AuthResult.Failure(mapFirebaseAuthError(it)) }
 
     override suspend fun sendPasswordReset(email: String): AuthResult<Unit> = runCatching {
+        firebaseAuth.useAppLanguage()
         firebaseAuth.sendPasswordResetEmail(email).await()
         AuthResult.Success(Unit)
     }.getOrElse { AuthResult.Failure(mapFirebaseAuthError(it)) }
