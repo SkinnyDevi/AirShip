@@ -25,7 +25,23 @@
 		A10000010000000000000007 /* FirestoreDeviceRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000008 /* FirestoreDeviceRegistry.swift */; };
 		A10000010000000000000008 /* FirestoreTrustedContactsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000009 /* FirestoreTrustedContactsStore.swift */; };
 		A10000010000000000000009 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1000002000000000000000A /* InfoPlist.xcstrings */; };
+		A1000001000000000000000B /* libAirShipCloudFirebase.a in Frameworks */ = {isa = PBXBuildFile; fileRef = A1000002000000000000000C /* libAirShipCloudFirebase.a */; };
+		A1000001000000000000000C /* AirShipKit in Frameworks */ = {isa = PBXBuildFile; productRef = A10000090000000000000001 /* AirShipKit */; };
+		A1000001000000000000000D /* FirebaseAppCheck in Frameworks */ = {isa = PBXBuildFile; productRef = 815CD2FC30C58B0400E4E553 /* FirebaseAppCheck */; };
+		A1000001000000000000000E /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 815CD2FE30C58B0400E4E553 /* FirebaseAuth */; };
+		A1000001000000000000000F /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 815CD30230C58B0400E4E553 /* FirebaseCore */; };
+		A10000010000000000000010 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = 815CD30430C58B0400E4E553 /* FirebaseFirestore */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A100000D0000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000080000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A10000050000000000000002;
+			remoteInfo = AirShipCloudFirebase;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		815CD30C30C58CB500E4E553 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
@@ -40,6 +56,7 @@
 		A10000020000000000000008 /* FirestoreDeviceRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FirestoreDeviceRegistry.swift; path = Firebase/FirestoreDeviceRegistry.swift; sourceTree = "<group>"; };
 		A10000020000000000000009 /* FirestoreTrustedContactsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FirestoreTrustedContactsStore.swift; path = Firebase/FirestoreTrustedContactsStore.swift; sourceTree = "<group>"; };
 		A1000002000000000000000A /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		A1000002000000000000000C /* libAirShipCloudFirebase.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libAirShipCloudFirebase.a; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -52,9 +69,22 @@
 				815CD30330C58B0400E4E553 /* FirebaseCore in Frameworks */,
 				815CD2FF30C58B0400E4E553 /* FirebaseAuth in Frameworks */,
 				A10000010000000000000002 /* AirShipKit in Frameworks */,
+				A1000001000000000000000B /* libAirShipCloudFirebase.a in Frameworks */,
 				815CD30130C58B0400E4E553 /* FirebaseAuthCombine-Community in Frameworks */,
 				815CD30530C58B0400E4E553 /* FirebaseFirestore in Frameworks */,
 				815CD30930C58B0400E4E553 /* FirebaseRemoteConfig in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000030000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000001000000000000000C /* AirShipKit in Frameworks */,
+				A1000001000000000000000D /* FirebaseAppCheck in Frameworks */,
+				A1000001000000000000000E /* FirebaseAuth in Frameworks */,
+				A1000001000000000000000F /* FirebaseCore in Frameworks */,
+				A10000010000000000000010 /* FirebaseFirestore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -79,6 +109,7 @@
 			isa = PBXGroup;
 			children = (
 				A10000020000000000000003 /* AirShip.app */,
+				A1000002000000000000000C /* libAirShipCloudFirebase.a */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -109,6 +140,7 @@
 			buildRules = (
 			);
 			dependencies = (
+				A100000E0000000000000001 /* PBXTargetDependency */,
 			);
 			name = AirShip;
 			packageProductDependencies = (
@@ -125,6 +157,29 @@
 			productReference = A10000020000000000000003 /* AirShip.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A10000050000000000000002 /* AirShipCloudFirebase */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A100000B0000000000000003 /* Build configuration list for PBXNativeTarget "AirShipCloudFirebase" */;
+			buildPhases = (
+				A10000060000000000000002 /* Sources */,
+				A10000030000000000000002 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = AirShipCloudFirebase;
+			packageProductDependencies = (
+				A10000090000000000000001 /* AirShipKit */,
+				815CD2FC30C58B0400E4E553 /* FirebaseAppCheck */,
+				815CD2FE30C58B0400E4E553 /* FirebaseAuth */,
+				815CD30230C58B0400E4E553 /* FirebaseCore */,
+				815CD30430C58B0400E4E553 /* FirebaseFirestore */,
+			);
+			productName = AirShipCloudFirebase;
+			productReference = A1000002000000000000000C /* libAirShipCloudFirebase.a */;
+			productType = "com.apple.product-type.library.static";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -136,6 +191,9 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					A10000050000000000000001 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					A10000050000000000000002 = {
 						CreatedOnToolsVersion = 16.0;
 					};
 				};
@@ -159,6 +217,7 @@
 			projectRoot = "";
 			targets = (
 				A10000050000000000000001 /* AirShip */,
+				A10000050000000000000002 /* AirShipCloudFirebase */,
 			);
 		};
 /* End PBXProject section */
@@ -183,6 +242,13 @@
 			files = (
 				A10000010000000000000001 /* AirShipApp.swift in Sources */,
 				A1000001000000000000000A /* AppContainer.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000060000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 				A10000010000000000000004 /* FirebaseAppCheckConfigurator.swift in Sources */,
 				A10000010000000000000005 /* FirebaseAuthAdapter.swift in Sources */,
 				A10000010000000000000006 /* FirestoreUserAccountStore.swift in Sources */,
@@ -192,6 +258,14 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A100000E0000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A10000050000000000000002 /* AirShipCloudFirebase */;
+			targetProxy = A100000D0000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		A100000C0000000000000001 /* Debug */ = {
@@ -297,6 +371,28 @@
 			};
 			name = Release;
 		};
+		A100000C0000000000000005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		A100000C0000000000000006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -314,6 +410,15 @@
 			buildConfigurations = (
 				A100000C0000000000000003 /* Debug */,
 				A100000C0000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A100000B0000000000000003 /* Build configuration list for PBXNativeTarget "AirShipCloudFirebase" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A100000C0000000000000005 /* Debug */,
+				A100000C0000000000000006 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

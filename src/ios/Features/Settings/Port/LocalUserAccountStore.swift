@@ -6,7 +6,9 @@ public enum UserAccountStorageKeys {
 	internal static let avatarEmoji = "airship.userAccount.avatarEmoji"
 }
 
-public final class LocalUserAccountStore: UserAccountStoring, @unchecked Sendable {
+public typealias LocalUserProfileStore = LocalUserAccountStore
+
+public final class LocalUserAccountStore: UserProfilePort, @unchecked Sendable {
 	private let lock = NSLock()
 	private let defaultsSuiteName: String
 	private let defaultUsernameProvider: @Sendable () -> String

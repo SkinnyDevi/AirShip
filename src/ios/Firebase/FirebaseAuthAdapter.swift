@@ -59,13 +59,19 @@ private final class AccountCreationGate: @unchecked Sendable {
 	}
 }
 
-final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating, @unchecked Sendable {
+public final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating,
+	@unchecked Sendable
+{
 	private let auth: Auth
 	private let sessionProvider: InMemoryAuthSessionProvider
 	private let accountCreationGate = AccountCreationGate()
 	private var authStateHandle: AuthStateDidChangeListenerHandle?
 
-	init(auth: Auth = Auth.auth()) {
+	public convenience init() {
+		self.init(auth: Auth.auth())
+	}
+
+	internal init(auth: Auth) {
 		self.auth = auth
 		auth.useAppLanguage()
 		self.sessionProvider = InMemoryAuthSessionProvider(
@@ -85,15 +91,15 @@ final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating, @unch
 		}
 	}
 
-	func currentSession() -> AuthSessionState {
+	public func currentSession() -> AuthSessionState {
 		sessionProvider.currentSession()
 	}
 
-	func observeSession() -> AsyncStream<AuthSessionState> {
+	public func observeSession() -> AsyncStream<AuthSessionState> {
 		sessionProvider.observeSession()
 	}
 
-	func signIn(email: String, password: String) async throws -> AuthenticatedAccount {
+	public func signIn(email: String, password: String) async throws -> AuthenticatedAccount {
 		do {
 			let result = try await auth.signIn(withEmail: email, password: password)
 			let account = mapFirebaseUserToAccount(result.user)
@@ -104,7 +110,7 @@ final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating, @unch
 		}
 	}
 
-	func createAccount(
+	public func createAccount(
 		email: String,
 		password: String,
 		username: String
@@ -131,7 +137,7 @@ final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating, @unch
 		}
 	}
 
-	func signOut() async throws {
+	public func signOut() async throws {
 		do {
 			try auth.signOut()
 			sessionProvider.updateSession(.signedOut)
@@ -140,7 +146,7 @@ final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating, @unch
 		}
 	}
 
-	func sendPasswordReset(email: String) async throws {
+	public func sendPasswordReset(email: String) async throws {
 		let normalizedEmail = try AuthValidation.validateAuthEmail(email).get()
 		do {
 			try await auth.sendPasswordReset(withEmail: normalizedEmail)
@@ -149,7 +155,7 @@ final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating, @unch
 		}
 	}
 
-	func changePassword(currentPassword: String, newPassword: String) async throws {
+	public func changePassword(currentPassword: String, newPassword: String) async throws {
 		let user = try requireCurrentFirebaseUser()
 		try await reauthenticate(password: currentPassword)
 		do {
@@ -159,7 +165,7 @@ final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating, @unch
 		}
 	}
 
-	func reauthenticate(password: String) async throws {
+	public func reauthenticate(password: String) async throws {
 		let user = try requireCurrentFirebaseUser()
 		guard let currentEmail = user.email, !currentEmail.isEmpty else {
 			throw AuthError.authenticationRequired
@@ -172,7 +178,7 @@ final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating, @unch
 		}
 	}
 
-	func deleteAuthenticatedUser() async throws {
+	public func deleteAuthenticatedUser() async throws {
 		let user = try requireCurrentFirebaseUser()
 		do {
 			try await user.delete()

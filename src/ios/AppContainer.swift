@@ -1,3 +1,4 @@
+import AirShipCloudFirebase
 import AirShipKit
 import Combine
 import Foundation
@@ -98,15 +99,15 @@ public final class AppContainer: ObservableObject {
 	private static func makeSessionAccountStore(
 		identityPort: any LocalIdentityPort,
 		authAdapter: FirebaseAuthAdapter
-	) -> SessionAwareUserAccountStore {
-		let localStore = LocalUserAccountStore {
+	) -> SessionAwareUserProfileRepository {
+		let localStore = LocalUserProfileStore {
 			identityPort.currentIdentity().displayAlias
 		}
 		let cloudStore = FirestoreUserAccountStore(
 			authSessionProvider: authAdapter,
 			defaultUsernameProvider: { identityPort.currentIdentity().displayAlias }
 		)
-		return SessionAwareUserAccountStore(
+		return SessionAwareUserProfileRepository(
 			localStore: localStore,
 			cloudStore: cloudStore,
 			authSessionProvider: authAdapter

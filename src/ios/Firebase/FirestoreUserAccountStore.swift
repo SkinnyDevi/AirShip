@@ -55,13 +55,24 @@ private func mapFirestoreDeletionError(_ error: Error) -> Error {
 	return UserAccountStorageError.accountDeletionFailed(error.localizedDescription)
 }
 
-final class FirestoreUserAccountStore: UserAccountStoring, @unchecked Sendable {
+public final class FirestoreUserAccountStore: UserProfilePort, @unchecked Sendable {
 	private let firestore: Firestore
 	private let authSessionProvider: any AuthSessionProviding
 	private let defaultUsernameProvider: @Sendable () -> String
 
-	init(
-		firestore: Firestore = Firestore.firestore(),
+	public convenience init(
+		authSessionProvider: any AuthSessionProviding,
+		defaultUsernameProvider: @escaping @Sendable () -> String
+	) {
+		self.init(
+			firestore: Firestore.firestore(),
+			authSessionProvider: authSessionProvider,
+			defaultUsernameProvider: defaultUsernameProvider
+		)
+	}
+
+	internal init(
+		firestore: Firestore,
 		authSessionProvider: any AuthSessionProviding,
 		defaultUsernameProvider: @escaping @Sendable () -> String
 	) {
@@ -70,7 +81,7 @@ final class FirestoreUserAccountStore: UserAccountStoring, @unchecked Sendable {
 		self.defaultUsernameProvider = defaultUsernameProvider
 	}
 
-	func fetchCurrentProfile() async throws -> UserAccountProfile {
+	public func fetchCurrentProfile() async throws -> UserAccountProfile {
 		do {
 			let account = try requireSignedInAccount()
 			let snapshot = try await userDocument(for: account.uid).getDocument()
@@ -87,7 +98,7 @@ final class FirestoreUserAccountStore: UserAccountStoring, @unchecked Sendable {
 		}
 	}
 
-	func updateUsername(_ updatedUsername: String) async throws -> UserAccountProfile {
+	public func updateUsername(_ updatedUsername: String) async throws -> UserAccountProfile {
 		do {
 			let account = try requireSignedInAccount()
 			let validated = try validateAccountUsername(updatedUsername).get()
@@ -106,7 +117,7 @@ final class FirestoreUserAccountStore: UserAccountStoring, @unchecked Sendable {
 		}
 	}
 
-	func updateAvatarEmoji(_ updatedEmoji: String) async throws -> UserAccountProfile {
+	public func updateAvatarEmoji(_ updatedEmoji: String) async throws -> UserAccountProfile {
 		do {
 			let account = try requireSignedInAccount()
 			let validated = try validateAvatarEmoji(updatedEmoji).get()
@@ -121,7 +132,7 @@ final class FirestoreUserAccountStore: UserAccountStoring, @unchecked Sendable {
 		}
 	}
 
-	func deleteAccount() async throws {
+	public func deleteAccount() async throws {
 		do {
 			let account = try requireSignedInAccount()
 			try await userDocument(for: account.uid).delete()

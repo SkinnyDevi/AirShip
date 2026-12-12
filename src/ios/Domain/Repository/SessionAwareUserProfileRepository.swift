@@ -1,13 +1,15 @@
 import Foundation
 
-public final class SessionAwareUserAccountStore: UserAccountStoring, Sendable {
-	private let localStore: any UserAccountStoring
-	private let cloudStore: any UserAccountStoring
+public typealias SessionAwareUserAccountStore = SessionAwareUserProfileRepository
+
+public final class SessionAwareUserProfileRepository: UserProfilePort, Sendable {
+	private let localStore: any UserProfilePort
+	private let cloudStore: any UserProfilePort
 	private let authSessionProvider: any AuthSessionProviding
 
 	public init(
-		localStore: any UserAccountStoring,
-		cloudStore: any UserAccountStoring,
+		localStore: any UserProfilePort,
+		cloudStore: any UserProfilePort,
 		authSessionProvider: any AuthSessionProviding
 	) {
 		self.localStore = localStore
@@ -26,7 +28,6 @@ public final class SessionAwareUserAccountStore: UserAccountStoring, Sendable {
 
 		let updated = try await cloudStore.updateUsername(updatedUsername)
 		_ = try? await localStore.updateUsername(updated.username)
-
 		return updated
 	}
 
@@ -37,7 +38,6 @@ public final class SessionAwareUserAccountStore: UserAccountStoring, Sendable {
 
 		let updated = try await cloudStore.updateAvatarEmoji(updatedEmoji)
 		_ = try? await localStore.updateAvatarEmoji(updated.avatarEmoji)
-
 		return updated
 	}
 
@@ -51,7 +51,7 @@ public final class SessionAwareUserAccountStore: UserAccountStoring, Sendable {
 		try await localStore.deleteAccount()
 	}
 
-	private func activeStore() -> any UserAccountStoring {
+	private func activeStore() -> any UserProfilePort {
 		authSessionProvider.currentSession().isAuthenticated ? cloudStore : localStore
 	}
 }
