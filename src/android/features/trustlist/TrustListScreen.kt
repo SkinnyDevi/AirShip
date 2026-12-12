@@ -78,6 +78,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.annotation.StringRes
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -118,8 +119,8 @@ private object TrustListMetrics {
     val PeerAvatarSize = 32.dp
     val RowActionButtonSize = 38.dp
     val TrustIconSize = 22.dp
-    const val CompactNearbyContainerWidthDp = 350f
-    const val CompactNearbyFontScaleThreshold = 1.3f
+    const val CompactNearbyContainerWidthDp = 430f
+    const val CompactNearbyFontScaleThreshold = 1.15f
 }
 
 fun shouldUseCompactNearbyBadge(
@@ -284,8 +285,8 @@ private fun NearbyPeerBadge(isCompact: Boolean = false) {
     ) {
         Row(
             modifier = Modifier.padding(
-                horizontal = if (isCompact) 7.dp else 9.dp,
-                vertical = 5.dp
+                horizontal = if (isCompact) 6.dp else 9.dp,
+                vertical = if (isCompact) 6.dp else 5.dp
             ),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -447,7 +448,8 @@ private fun PeerList(
 ) {
     val pullToRefreshState = rememberPullToRefreshState()
     val density = LocalDensity.current
-    var containerWidthDp by remember { mutableStateOf(0f) }
+    val initialContainerWidthDp = (LocalConfiguration.current.screenWidthDp - 32).coerceAtLeast(0).toFloat()
+    var containerWidthDp by remember { mutableStateOf(initialContainerWidthDp) }
     val useCompactNearby = shouldUseCompactNearbyBadge(containerWidthDp, density.fontScale)
 
     PullToRefreshBox(

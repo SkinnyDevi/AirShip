@@ -180,8 +180,9 @@ class AirShipViewModelTest {
         assertEquals("USER_NEW_TRUSTED", viewModel.uiState.value.peers[0].displayAlias)
 
         assertTrue(shouldUseCompactNearbyBadge(containerWidthDp = 320f, fontScale = 1.0f))
-        assertFalse(shouldUseCompactNearbyBadge(containerWidthDp = 380f, fontScale = 1.0f))
-        assertTrue(shouldUseCompactNearbyBadge(containerWidthDp = 420f, fontScale = 1.35f))
+        assertTrue(shouldUseCompactNearbyBadge(containerWidthDp = 380f, fontScale = 1.0f))
+        assertFalse(shouldUseCompactNearbyBadge(containerWidthDp = 460f, fontScale = 1.0f))
+        assertTrue(shouldUseCompactNearbyBadge(containerWidthDp = 480f, fontScale = 1.2f))
     }
 
     @Test
