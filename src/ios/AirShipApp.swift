@@ -44,7 +44,7 @@ public struct AirShipApp: App {
 			navigationTabView
 				.environment(\.locale, AirShipLocalization.preferredLocale())
 				.tint(AirShipTheme.accentCyan)
-				.preferredColorScheme(settingsViewModel.preferredColorScheme)
+				.preferredColorScheme(settingsViewModel.selectedAppearanceMode.preferredColorScheme)
 				.task {
 					await container.startNetworkingAndListener()
 				}

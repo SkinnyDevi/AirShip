@@ -1,5 +1,4 @@
 import Foundation
-import SwiftUI
 
 public enum AppearanceMode: String, CaseIterable, Identifiable, Equatable, Sendable {
 	case auto
@@ -29,27 +28,12 @@ public enum AppearanceMode: String, CaseIterable, Identifiable, Equatable, Senda
 			return "moon.fill"
 		}
 	}
-
-	public var preferredColorScheme: ColorScheme? {
-		switch self {
-		case .auto:
-			return nil
-		case .light:
-			return .light
-		case .dark:
-			return .dark
-		}
-	}
 }
 
 public enum ResolvedAppearanceScheme: Equatable, Sendable {
 	case light
 	case dark
 }
-
-// -----------------------------------------------------------------------------
-// 2. Pure Scheme Resolution & Luminance Helpers
-// -----------------------------------------------------------------------------
 
 public func resolvedAppearanceScheme(
 	for mode: AppearanceMode,
@@ -69,12 +53,9 @@ private func linearizedColorChannel(_ channelValue: Double) -> Double {
 	if channelValue <= 0.03928 {
 		return channelValue / 12.92
 	}
+
 	return pow((channelValue + 0.055) / 1.055, 2.4)
 }
-
-// -----------------------------------------------------------------------------
-// 3. Adaptive Color Palette Tokens
-// -----------------------------------------------------------------------------
 
 public struct RGBAColorComponents: Equatable, Sendable {
 	public let red: Double

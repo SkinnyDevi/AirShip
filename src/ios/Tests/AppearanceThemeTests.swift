@@ -16,7 +16,9 @@ private enum AppearanceTestFixtures {
 // 2. Test Doubles (In-Memory Store & Callback Recorder)
 // -----------------------------------------------------------------------------
 
-private final class InMemoryAppearancePreferencesStore: AppearancePreferencesStoring, @unchecked Sendable {
+private final class InMemoryAppearancePreferencesStore: AppearancePreferencesStoring,
+	@unchecked Sendable
+{
 	private let lock = NSLock()
 	private var storedMode: AppearanceMode
 	private var savedModesHistory: [AppearanceMode] = []
@@ -119,7 +121,8 @@ final class LocalAppearancePreferencesStoreTests: XCTestCase {
 	func testCorruptedStoredRawValueFallsBackToAuto() throws {
 		let (store, suiteName) = makeIsolatedStore()
 		let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-		defaults.set(AppearanceTestFixtures.corruptedThemeValue, forKey: AppearanceStorageKeys.appearanceMode)
+		defaults.set(
+			AppearanceTestFixtures.corruptedThemeValue, forKey: AppearanceStorageKeys.appearanceMode)
 
 		XCTAssertEqual(store.loadAppearanceMode(), .auto)
 	}
@@ -152,11 +155,11 @@ final class AppearanceSettingsViewModelTests: XCTestCase {
 	func testInitLoadsStoredModeAndExposesPreferredColorScheme() {
 		let lightContext = makeSystemUnderTest(initialMode: .light)
 		XCTAssertEqual(lightContext.viewModel.selectedMode, .light)
-		XCTAssertEqual(lightContext.viewModel.preferredColorScheme, .light)
+		XCTAssertEqual(lightContext.viewModel.selectedMode.preferredColorScheme, .light)
 
 		let autoContext = makeSystemUnderTest(initialMode: .auto)
 		XCTAssertEqual(autoContext.viewModel.selectedMode, .auto)
-		XCTAssertNil(autoContext.viewModel.preferredColorScheme)
+		XCTAssertNil(autoContext.viewModel.selectedMode.preferredColorScheme)
 	}
 
 	func testSelectModePersistsUpdatesPreferredColorSchemeAndNotifiesCallback() {
@@ -164,15 +167,15 @@ final class AppearanceSettingsViewModelTests: XCTestCase {
 
 		context.viewModel.selectMode(.light)
 		XCTAssertEqual(context.viewModel.selectedMode, .light)
-		XCTAssertEqual(context.viewModel.preferredColorScheme, .light)
+		XCTAssertEqual(context.viewModel.selectedMode.preferredColorScheme, .light)
 
 		context.viewModel.selectMode(.dark)
 		XCTAssertEqual(context.viewModel.selectedMode, .dark)
-		XCTAssertEqual(context.viewModel.preferredColorScheme, .dark)
+		XCTAssertEqual(context.viewModel.selectedMode.preferredColorScheme, .dark)
 
 		context.viewModel.selectMode(.auto)
 		XCTAssertEqual(context.viewModel.selectedMode, .auto)
-		XCTAssertNil(context.viewModel.preferredColorScheme)
+		XCTAssertNil(context.viewModel.selectedMode.preferredColorScheme)
 
 		XCTAssertEqual(context.store.recordedSavedModes(), [.light, .dark, .auto])
 		XCTAssertEqual(context.recorder.recordedModes, [.light, .dark, .auto])
@@ -205,15 +208,15 @@ final class SettingsViewModelAppearanceSyncTests: XCTestCase {
 		)
 
 		XCTAssertEqual(settingsViewModel.selectedAppearanceMode, .light)
-		XCTAssertEqual(settingsViewModel.preferredColorScheme, .light)
+		XCTAssertEqual(settingsViewModel.selectedAppearanceMode.preferredColorScheme, .light)
 
 		settingsViewModel.appearanceViewModel.selectMode(.dark)
 		XCTAssertEqual(settingsViewModel.selectedAppearanceMode, .dark)
-		XCTAssertEqual(settingsViewModel.preferredColorScheme, .dark)
+		XCTAssertEqual(settingsViewModel.selectedAppearanceMode.preferredColorScheme, .dark)
 
 		settingsViewModel.appearanceViewModel.selectMode(.auto)
 		XCTAssertEqual(settingsViewModel.selectedAppearanceMode, .auto)
-		XCTAssertNil(settingsViewModel.preferredColorScheme)
+		XCTAssertNil(settingsViewModel.selectedAppearanceMode.preferredColorScheme)
 		XCTAssertEqual(store.recordedSavedModes(), [.dark, .auto])
 	}
 }

@@ -1,6 +1,5 @@
 import Combine
 import Foundation
-import SwiftUI
 import Synchronization
 
 public enum SettingsAccountDisplayDefaults {
@@ -66,10 +65,6 @@ public final class SettingsViewModel: ObservableObject {
 	@Published public private(set) var isReconnectingInterface: Bool = false
 	@Published public private(set) var networkActionMessage: String?
 	@Published public private(set) var authSessionState: AuthSessionState
-
-	public var preferredColorScheme: ColorScheme? {
-		selectedAppearanceMode.preferredColorScheme
-	}
 
 	public var isAuthenticated: Bool {
 		authSessionState.isAuthenticated

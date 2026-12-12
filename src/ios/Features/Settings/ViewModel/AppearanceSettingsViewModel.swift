@@ -1,13 +1,9 @@
 import Combine
-import SwiftUI
+import Foundation
 
 @MainActor
 public final class AppearanceSettingsViewModel: ObservableObject {
 	@Published public private(set) var selectedMode: AppearanceMode
-
-	public var preferredColorScheme: ColorScheme? {
-		selectedMode.preferredColorScheme
-	}
 
 	private let preferencesStore: any AppearancePreferencesStoring
 	private let onModeChanged: @MainActor (AppearanceMode) -> Void

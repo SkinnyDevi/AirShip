@@ -1,7 +1,5 @@
 import Combine
 import Foundation
-import PhotosUI
-import SwiftUI
 import UniformTypeIdentifiers
 
 @MainActor
@@ -86,13 +84,20 @@ public final class SendViewModel: ObservableObject {
 		}
 	}
 
-	public func importPhotoPickerItems(_ pickerItems: [PhotosPickerItem]) async {
-		guard !pickerItems.isEmpty else { return }
+	public func importAttachmentInputs(
+		using loader: @Sendable () async -> [Result<StagedAttachmentInput, Error>]
+	) async {
 		isStagingAttachments = true
 		defer { isStagingAttachments = false }
 
-		for pickerItem in pickerItems {
-			await stageSinglePhotoPickerItem(pickerItem)
+		let results = await loader()
+		stageAttachmentInputs(results)
+	}
+
+	public func stageAttachmentInputs(_ results: [Result<StagedAttachmentInput, Error>]) {
+		guard !results.isEmpty else { return }
+		for result in results {
+			stageSingleAttachmentResult(result)
 		}
 	}
 
@@ -228,28 +233,32 @@ public final class SendViewModel: ObservableObject {
 		)
 	}
 
-	private func stageSinglePhotoPickerItem(_ pickerItem: PhotosPickerItem) async {
-		do {
-			guard
-				let importedPhoto = try await pickerItem.loadTransferable(
-					type: ImportedPhotoTransferable.self
-				)
-			else {
-				reportAttachmentError(AttachmentStagingError.photoLoadFailed("Unsupported media item"))
-				return
-			}
-			let incomingDirectory = importedPhoto.temporaryFileURL.deletingLastPathComponent()
-			defer { try? FileManager.default.removeItem(at: incomingDirectory) }
+	private func stageSingleAttachmentResult(_ result: Result<StagedAttachmentInput, Error>) {
+		switch result {
+		case .failure(let loadError):
+			reportAttachmentError(loadError)
+		case .success(let input):
+			stageSingleAttachmentInput(input)
+		}
+	}
 
-			let fallbackContentType = pickerItem.supportedContentTypes.first
+	private func stageSingleAttachmentInput(_ input: StagedAttachmentInput) {
+		defer {
+			if input.cleanupParentDirectory {
+				let parentDirectory = input.temporaryFileURL.deletingLastPathComponent()
+				try? FileManager.default.removeItem(at: parentDirectory)
+			}
+		}
+
+		do {
 			let stagedItem = try stagingService.stageFileCopy(
-				from: importedPhoto.temporaryFileURL,
-				sourceKind: .photoLibrary,
-				fallbackContentType: fallbackContentType
+				from: input.temporaryFileURL,
+				sourceKind: input.sourceKind,
+				fallbackContentType: input.fallbackContentType
 			)
 			appendStagedItem(stagedItem)
 		} catch {
-			reportAttachmentError(AttachmentStagingError.photoLoadFailed(error.localizedDescription))
+			reportAttachmentError(error)
 		}
 	}
 

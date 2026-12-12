@@ -304,7 +304,9 @@ public struct SendView: View {
 		let selectionToImport = updatedSelection
 		selectedPhotoPickerItems = []
 		Task {
-			await viewModel.importPhotoPickerItems(selectionToImport)
+			await viewModel.importAttachmentInputs {
+				await PhotosPickerAdapter.loadAttachmentInputs(from: selectionToImport)
+			}
 		}
 	}
 
