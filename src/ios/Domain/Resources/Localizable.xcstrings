@@ -2939,6 +2939,23 @@
         }
       }
     },
+    "Sender: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sender: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remitente: %@"
+          }
+        }
+      }
+    },
     "Sending %lld%%..." : {
       "extractionState" : "manual",
       "localizations" : {

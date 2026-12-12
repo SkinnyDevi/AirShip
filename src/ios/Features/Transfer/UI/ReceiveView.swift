@@ -301,6 +301,11 @@ public struct ReceiveView: View {
 			Text(airshipLocalized: "All Items Saved!")
 				.font(.title2.bold())
 				.foregroundStyle(AirShipTheme.textPrimary)
+			if let senderAlias = viewModel.senderAlias, !senderAlias.isEmpty {
+				Text(airshipLocalized: "Sender: \(senderAlias)")
+					.font(.subheadline)
+					.foregroundStyle(AirShipTheme.accentCyan)
+			}
 			Text(airshipLocalized: "Saved to Files › AirShip › Received")
 				.font(.caption)
 				.foregroundStyle(AirShipTheme.textSecondary)
