@@ -5,8 +5,7 @@ import SwiftUI
 public struct AuthFlowSheetView: View {
 	@Environment(\.dismiss) private var dismiss
 	@ObservedObject public var viewModel: AuthViewModel
-	@State private var isForgotPasswordPresented = false
-	@State private var forgotPasswordViewModel: ForgotPasswordViewModel?
+	@State private var forgotPasswordPresentation: ForgotPasswordSheetPresentation?
 	private let onDismiss: (() -> Void)?
 
 	public init(
@@ -39,8 +38,10 @@ public struct AuthFlowSheetView: View {
 				closeSheet()
 			}
 		}
-		.sheet(isPresented: $isForgotPasswordPresented) {
-			forgotPasswordSheetContent
+		.sheet(item: $forgotPasswordPresentation) { presentation in
+			ForgotPasswordSheet(viewModel: presentation.viewModel) {
+				forgotPasswordPresentation = nil
+			}
 		}
 	}
 
@@ -225,18 +226,10 @@ public struct AuthFlowSheetView: View {
 		}
 	}
 
-	@ViewBuilder
-	private var forgotPasswordSheetContent: some View {
-		if let forgotPasswordViewModel {
-			ForgotPasswordSheet(viewModel: forgotPasswordViewModel) {
-				isForgotPasswordPresented = false
-			}
-		}
-	}
-
 	private func presentForgotPasswordSheet() {
-		forgotPasswordViewModel = viewModel.makeForgotPasswordViewModel()
-		isForgotPasswordPresented = true
+		forgotPasswordPresentation = ForgotPasswordSheetPresentation(
+			viewModel: viewModel.makeForgotPasswordViewModel()
+		)
 	}
 
 	private func closeSheet() {
@@ -246,4 +239,9 @@ public struct AuthFlowSheetView: View {
 			dismiss()
 		}
 	}
+}
+
+private struct ForgotPasswordSheetPresentation: Identifiable {
+	let id = UUID()
+	let viewModel: ForgotPasswordViewModel
 }
