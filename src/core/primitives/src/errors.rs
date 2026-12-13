@@ -27,9 +27,6 @@ pub enum AirShipError {
     NetworkFailure {
         message: String,
     },
-    TlsHandshakeFailed {
-        message: String,
-    },
     TransferRejected {
         reason: String,
     },
@@ -51,9 +48,6 @@ fn format_network_or_transfer_error(
 ) -> FmtResult {
     match error {
         AirShipError::NetworkFailure { message } => write!(formatter, "Network error: {message}"),
-        AirShipError::TlsHandshakeFailed { message } => {
-            write!(formatter, "mTLS handshake failed: {message}")
-        }
         AirShipError::TransferRejected { reason } => {
             write!(formatter, "Transfer rejected: {reason}")
         }

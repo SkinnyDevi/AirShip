@@ -1,6 +1,5 @@
 import AirShipDomain
 import AVFoundation
-import CoreBluetooth
 import Foundation
 
 #if canImport(UIKit)
@@ -24,65 +23,6 @@ private func mapCameraAuthorizationStatus(_ authorizationStatus: AVAuthorization
 	}
 }
 
-private func mapBluetoothAuthorizationStatus(_ authorizationStatus: CBManagerAuthorization)
-	-> AppPermissionStatus
-{
-	switch authorizationStatus {
-	case .allowedAlways:
-		return .authorized
-	case .notDetermined:
-		return .notDetermined
-	case .denied:
-		return .denied
-	case .restricted:
-		return .restricted
-	@unknown default:
-		return .denied
-	}
-}
-
-private final class BluetoothAccessRequester: NSObject, CBCentralManagerDelegate,
-	@unchecked Sendable
-{
-	private let lock = NSLock()
-	private let delegateQueue = DispatchQueue(label: "com.skdvcsm.airship.bluetooth.permission")
-	private var continuation: CheckedContinuation<AppPermissionStatus, Never>?
-	private var centralClient: CBCentralManager?
-
-	func requestAuthorization() async -> AppPermissionStatus {
-		await withCheckedContinuation { continuation in
-			storeContinuationAndStart(continuation)
-		}
-	}
-
-	func centralManagerDidUpdateState(_ central: CBCentralManager) {
-		finishRequest(with: mapBluetoothAuthorizationStatus(CBManager.authorization))
-	}
-
-	private func storeContinuationAndStart(
-		_ pendingContinuation: CheckedContinuation<AppPermissionStatus, Never>
-	) {
-		lock.withLock {
-			continuation = pendingContinuation
-			centralClient = CBCentralManager(
-				delegate: self,
-				queue: delegateQueue,
-				options: [CBCentralManagerOptionShowPowerAlertKey: false]
-			)
-		}
-	}
-
-	private func finishRequest(with resolvedStatus: AppPermissionStatus) {
-		let pendingContinuation: CheckedContinuation<AppPermissionStatus, Never>? = lock.withLock {
-			let activeContinuation = continuation
-			continuation = nil
-			centralClient = nil
-			return activeContinuation
-		}
-		pendingContinuation?.resume(returning: resolvedStatus)
-	}
-}
-
 public final class SystemPermissionInspector: PermissionStatusInspecting, @unchecked Sendable {
 	private let localNetworkStatusProvider: @Sendable () -> NetworkInterfaceState
 
@@ -98,8 +38,6 @@ public final class SystemPermissionInspector: PermissionStatusInspecting, @unche
 			return await currentCameraStatus()
 		case .files, .language:
 			return .authorized
-		case .bluetooth:
-			return mapBluetoothAuthorizationStatus(CBManager.authorization)
 		case .localNetworkDiscovery:
 			return mapLocalNetworkStateToPermissionStatus(localNetworkStatusProvider())
 		}
@@ -109,8 +47,6 @@ public final class SystemPermissionInspector: PermissionStatusInspecting, @unche
 		switch kind {
 		case .camera:
 			return await requestCameraAuthorization()
-		case .bluetooth:
-			return await requestBluetoothAuthorization()
 		case .files, .localNetworkDiscovery, .language:
 			return await currentStatus(for: kind)
 		}
@@ -133,12 +69,5 @@ public final class SystemPermissionInspector: PermissionStatusInspecting, @unche
 		guard current == .notDetermined else { return current }
 		let isGranted = await AVCaptureDevice.requestAccess(for: .video)
 		return isGranted ? .authorized : .denied
-	}
-
-	private func requestBluetoothAuthorization() async -> AppPermissionStatus {
-		let current = mapBluetoothAuthorizationStatus(CBManager.authorization)
-		guard current == .notDetermined else { return current }
-		let requester = BluetoothAccessRequester()
-		return await requester.requestAuthorization()
 	}
 }

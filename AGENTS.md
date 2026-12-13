@@ -2,7 +2,7 @@
 
 AirShip is a native cross-platform peer-to-peer (P2P) local file and text sharing application for iOS and Android with a cryptographic trust-list permission layer.
 
-* **Core Engine (`src/core` — Rust + UniFFI)**: Handles Ed25519 identity keys, atomic JSON persistence, trust evaluation, canonical `0x01`–`0x09` framed TCP streaming, and chunked file I/O without garbage-collection pauses (mTLS 1.3 and UDP fallback discovery are planned extensions on top of the active TCP transport).
+* **Core Engine (`src/core` — Rust + UniFFI)**: Handles Ed25519 identity keys, atomic JSON persistence, trust evaluation, canonical `0x01`–`0x09` framed TCP streaming, and chunked file I/O without garbage-collection pauses.
 * **iOS Client (`src/ios` — Swift 6 + SwiftUI)**: Implements native iOS UI, platform permissions, Bonjour discovery (`Network`/`dnssd`), background task assertions, and lifecycle hooks consuming `AirShipCoreFFI.xcframework` via `AirShipCoreBridge` (`RustAirShipCoreFacade`).
 * **Android Client (`src/android` — Kotlin 2 + Jetpack Compose)**: Implements Material 3 / custom Compose UI, `NsdManager` discovery, `MulticastLock`, foreground transfer services, and scoped storage APIs (`MediaStore` / SAF) consuming `libairship_ffi.so` via `:core:bridge` (`RustAirShipCoreFacade`).
 
@@ -12,7 +12,7 @@ AirShip is a native cross-platform peer-to-peer (P2P) local file and text sharin
 | iOS Native | Swift 6, SwiftUI | UI Rendering, Bonjour (`dnssd`), File Picker, Lifecycle | `AirShipCoreFFI.xcframework` + `AirShipCoreBindings` (`airship_ffi.swift`) |
 | Android Native | Kotlin 2, Compose | UI Rendering, `NsdManager`, `MulticastLock`, Scoped Storage | JNI (`libairship_ffi.so`) + JNA AAR (`airship_ffi.kt`) |
 
-Rust outperforms Kotlin Multiplatform (KMP) and C++ for AirShip because P2P file transfer requires identical low-level TCP/QUIC socket behavior, raw multicast UDP packet handling, and zero-copy byte streaming across both OS kernels.
+Rust outperforms Kotlin Multiplatform (KMP) and C++ for AirShip because P2P file transfer requires identical low-level TCP socket behavior and zero-copy byte streaming across both OS kernels.
 
 ## 2. Symmetric Multi-Module Architecture & Repository Structure
 
@@ -63,8 +63,8 @@ All code must strictly follow this three-folder root architecture under `src`:
 * **`src/core`**: Rust workspace containing domain logic, networking, persistence, and FFI definitions:
   * `src/core/primitives`: Byte buffers, SHA-256 byte/file hashing, cryptographic hash wrappers, peer IDs, and error types.
   * `src/core/domain`: Peer entities, trust-list models, package manifests, trust evaluation rules, sender-trust matching (`isTrustedSender`), and peer metadata merge / placeholder-fingerprint reconciliation rules. *(Shared domain rules must live here rather than being duplicated in Swift or Kotlin ViewModels.)*
-  * `src/core/crypto`: Ed25519 keypair generation (`Ed25519IdentityGenerator`), persistent `FileDeviceIdentityStore` (`identity.json`), and certificate pin models.
-  * `src/core/network`: Canonical `0x01`–`0x09` JSON wire codec, `TcpTransferClient`, and `TcpPackageReceiver` (binding TCP and returning the assigned port to OS-native discovery; mTLS 1.3 and UDP fallback beacons planned).
+  * `src/core/crypto`: Ed25519 keypair generation (`Ed25519IdentityGenerator`) and persistent `FileDeviceIdentityStore` (`identity.json`).
+  * `src/core/network`: Canonical `0x01`–`0x09` JSON wire codec, `TcpTransferClient`, and `TcpPackageReceiver` (binding TCP and returning the assigned port to OS-native discovery).
   * `src/core/storage`: Atomic file-backed persistence (`FileStorageEngine` for `peers.json` and `transfer_logs.json`) and in-memory test stores.
   * `src/core/ffi`: Thin UniFFI (`0.28`) boundary (`AirShipCoreController`, callback interfaces, and optional `bindgen-cli` binary) exposing thread-safe operations to Swift and Kotlin.
 
@@ -158,11 +158,11 @@ AirShip operates entirely offline over local area networks (Wi-Fi LAN, Hotspot, 
 
 1. **Identity Generation**: On first launch, **src/core** generates a persistent Ed25519 keypair and derives a human-readable user identifier (`USER_NAME_ID`) alongside a SHA-256 public key fingerprint.
 2. **Service Broadcast**: The device registers an mDNS service (`_airship._tcp.local.`) advertising its port, alias, protocol version, and public key fingerprint.
-3. **Fallback Discovery**: If multicast DNS is blocked by router client isolation, **src/core** broadcasts periodic UDP beacons on port 53317 and allows direct lookup via the Trust List search bar.
+3. **Direct Lookup**: If multicast DNS discovery is unavailable, users can look up peers directly by `USER_NAME_ID` via the Trust List search bar.
 
 **Trust List & Permission Evaluation Flow**
 
-1. **Handshake & Verification (Target mTLS Spec)**: Target protocol upgrades connections to mutual TLS (mTLS) 1.3 where both peers validate Ed25519-signed X.509 certificates against local storage. *(Current wire status: `src/core/network` and `src/android` use framed TCP with `0x01`–`0x09` headers and camelCase JSON payloads; mTLS 1.3 upgrade and UDP 53317 fallback beacons are pending.)*
+1. **Framed TCP Connection**: `src/core/network` establishes a framed TCP session using `0x01`–`0x09` frame headers and camelCase JSON payloads.
 2. **Manifest Exchange**: The sender transmits a JSON package manifest (`WirePackageManifest`, frame `0x01`) listing file names, byte sizes, MIME types (Photos, Camera media, Files, or Pasted Text), and SHA-256 checksums.
 3. **Trusted Peer Fast-Path (Auto-Download)**: If the local user has an active authenticated Firebase session and the sender's verified public key fingerprint has an active trust flag (solid heart icon in the Trust List), `AirShipCoreController::evaluate_sender_trust` authorizes `HTTP 200 OK` fast-path streaming directly to local storage *(note: `TcpPackageReceiver` currently emits `ManifestPending { status: 202 }` for explicit receiver approval while fast-path auto-accept wiring is finalized)*.
 4. **Untrusted / Unauthenticated Gatekeeping (Manual Approval)**: If the local user is not signed in with Firebase, or if the sender is not trusted (outlined heart icon or unknown peer), **src/core** returns `HTTP 202 Accepted (Pending Approval)` and pauses the stream. Adding trusted peers and authorizing automatic downloads are strictly gated behind an authenticated Firebase account.
@@ -424,5 +424,5 @@ firestore-root/
   * `peerDirectory/{userNameId}` allows `get` for signed-in users (`request.auth != null`), explicitly denies `list` (`allow list: if false;` to prevent user enumeration/scraping), allows `create, update` only when `request.resource.data.ownerUid == request.auth.uid`, and allows `delete` only when `resource.data.ownerUid == request.auth.uid`.
 * **Never Store in Firestore**:
   * Ed25519 **private keys** (must remain local on-device).
-  * Ephemeral LAN IP addresses or socket ports (discovered dynamically via mDNS / UDP port 53317).
+  * Ephemeral LAN IP addresses or socket ports (discovered dynamically via mDNS/Bonjour/NSD).
   * Transferred file bytes or pasted text payloads (always streamed directly P2P over LAN).

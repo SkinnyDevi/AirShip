@@ -378,7 +378,6 @@ final class AirShipLocalizationTests: XCTestCase {
 		let catalogURL = iosSourceRootURL().appendingPathComponent("InfoPlist.xcstrings")
 		let catalog = try loadStringCatalog(at: catalogURL)
 		let requiredKeys = [
-			"NSBluetoothAlwaysUsageDescription",
 			"NSCameraUsageDescription",
 			"NSLocalNetworkUsageDescription",
 			"NSPhotoLibraryUsageDescription",

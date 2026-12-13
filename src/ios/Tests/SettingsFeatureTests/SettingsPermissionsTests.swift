@@ -31,7 +31,6 @@ private final class StubPermissionInspector: PermissionStatusInspecting, @unchec
 		statusesByKind: [AppPermissionKind: AppPermissionStatus] = [
 			.camera: .authorized,
 			.files: .authorized,
-			.bluetooth: .notDetermined,
 			.localNetworkDiscovery: .authorized,
 			.language: .authorized,
 		],
@@ -231,7 +230,7 @@ final class AppPermissionModelTests: XCTestCase {
 	func testPermissionKindsOrderAndMetadata() {
 		XCTAssertEqual(
 			AppPermissionKind.allCases,
-			[.camera, .files, .bluetooth, .localNetworkDiscovery, .language]
+			[.camera, .files, .localNetworkDiscovery, .language]
 		)
 		for kind in AppPermissionKind.allCases {
 			XCTAssertFalse(kind.title.isEmpty)
@@ -270,11 +269,9 @@ final class AppPermissionModelTests: XCTestCase {
 
 		XCTAssertEqual(resolvedPermissionAction(for: .camera, status: .notDetermined), .requestAccess)
 		XCTAssertEqual(resolvedPermissionAction(for: .camera, status: .denied), .openSystemSettings)
+		XCTAssertEqual(resolvedPermissionAction(for: .camera, status: .restricted), .none)
+		XCTAssertEqual(resolvedPermissionAction(for: .camera, status: .unavailable), .none)
 		XCTAssertEqual(resolvedPermissionAction(for: .camera, status: .authorized), .none)
-		XCTAssertEqual(resolvedPermissionAction(for: .bluetooth, status: .notDetermined), .requestAccess)
-		XCTAssertEqual(resolvedPermissionAction(for: .bluetooth, status: .denied), .openSystemSettings)
-		XCTAssertEqual(resolvedPermissionAction(for: .bluetooth, status: .restricted), .none)
-		XCTAssertEqual(resolvedPermissionAction(for: .bluetooth, status: .unavailable), .none)
 	}
 }
 
@@ -308,7 +305,7 @@ final class PermissionsViewModelTests: XCTestCase {
 		XCTAssertFalse(context.viewModel.isRefreshing)
 		XCTAssertEqual(context.viewModel.permissionItems.map(\.kind), AppPermissionKind.allCases)
 		XCTAssertEqual(context.viewModel.permissionItems[0].status, .authorized)
-		XCTAssertEqual(context.viewModel.permissionItems[2].status, .notDetermined)
+		XCTAssertEqual(context.viewModel.permissionItems[2].status, .authorized)
 
 		let filesItem = try XCTUnwrap(
 			context.viewModel.permissionItems.first(where: { $0.kind == .files })
@@ -321,7 +318,6 @@ final class PermissionsViewModelTests: XCTestCase {
 			statusesByKind: [
 				.camera: .notDetermined,
 				.files: .authorized,
-				.bluetooth: .authorized,
 				.localNetworkDiscovery: .authorized,
 			],
 			requestResultsByKind: [.camera: .authorized]
@@ -343,23 +339,22 @@ final class PermissionsViewModelTests: XCTestCase {
 	func testHandlePrimaryActionRecordsGuidanceWhenPermissionDeniedAfterRequest() async throws {
 		let inspector = StubPermissionInspector(
 			statusesByKind: [
-				.camera: .authorized,
+				.camera: .notDetermined,
 				.files: .authorized,
-				.bluetooth: .notDetermined,
 				.localNetworkDiscovery: .authorized,
 			],
-			requestResultsByKind: [.bluetooth: .denied]
+			requestResultsByKind: [.camera: .denied]
 		)
 		let context = makeSystemUnderTest(inspector: inspector)
 		await context.viewModel.refreshPermissions()
 
-		let bluetoothItem = try XCTUnwrap(
-			context.viewModel.permissionItems.first(where: { $0.kind == .bluetooth })
+		let cameraItem = try XCTUnwrap(
+			context.viewModel.permissionItems.first(where: { $0.kind == .camera })
 		)
-		await context.viewModel.handlePrimaryAction(for: bluetoothItem)
+		await context.viewModel.handlePrimaryAction(for: cameraItem)
 
 		let updatedItem = try XCTUnwrap(
-			context.viewModel.permissionItems.first(where: { $0.kind == .bluetooth })
+			context.viewModel.permissionItems.first(where: { $0.kind == .camera })
 		)
 		XCTAssertEqual(updatedItem.status, .denied)
 		XCTAssertEqual(updatedItem.primaryAction, .openSystemSettings)
@@ -370,7 +365,6 @@ final class PermissionsViewModelTests: XCTestCase {
 		let inspector = StubPermissionInspector(statusesByKind: [
 			.camera: .denied,
 			.files: .authorized,
-			.bluetooth: .authorized,
 			.localNetworkDiscovery: .authorized,
 		])
 		let context = makeSystemUnderTest(inspector: inspector)

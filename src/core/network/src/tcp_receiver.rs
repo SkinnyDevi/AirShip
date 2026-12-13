@@ -9,7 +9,6 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use airship_crypto::identity::TlsConfiguration;
 use airship_primitives::cryptohash::encode_lowercase_hex;
 use airship_primitives::errors::AirShipError;
 
@@ -736,11 +735,7 @@ impl TcpPackageReceiver {
 }
 
 impl PackageReceiver for TcpPackageReceiver {
-    fn bind_and_listen(
-        &self,
-        port: u16,
-        _tls_config: &TlsConfiguration,
-    ) -> Result<(), AirShipError> {
+    fn bind_and_listen(&self, port: u16) -> Result<(), AirShipError> {
         let socket_address = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port);
         let _assigned_port = self.bind_socket_address(socket_address)?;
         Ok(())

@@ -15,10 +15,6 @@ private func permissionDetailSummary(
 		)
 	case .files:
 		return AirShipLocalization.string("Saved downloads path: \(downloadDestinationPath)")
-	case .bluetooth:
-		return AirShipLocalization.string(
-			"Assists nearby peer discovery diagnostics (\(status.displayLabel))."
-		)
 	case .localNetworkDiscovery:
 		return latestNetworkState?.statusDescription
 			?? AirShipLocalization.string(

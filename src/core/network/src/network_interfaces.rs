@@ -1,4 +1,3 @@
-use airship_crypto::identity::TlsConfiguration;
 use airship_domain::{manifest::PackageManifest, peer_entity::PeerEntity};
 use airship_primitives::{bytebuffer::ByteBuffer, errors::AirShipError};
 
@@ -16,10 +15,6 @@ pub trait MdnsBrowser: Send + Sync {
     fn get_discovered_peers(&self) -> Result<Vec<DiscoveredServiceInfo>, AirShipError>;
 }
 
-pub trait UdpBeaconBroadcaster: Send + Sync {
-    fn broadcast_beacon(&self, service_info: &DiscoveredServiceInfo) -> Result<(), AirShipError>;
-}
-
 pub trait PackageSender: Send + Sync {
     fn send_package(
         &self,
@@ -30,8 +25,7 @@ pub trait PackageSender: Send + Sync {
 }
 
 pub trait PackageReceiver: Send + Sync {
-    fn bind_and_listen(&self, port: u16, tls_config: &TlsConfiguration)
-    -> Result<(), AirShipError>;
+    fn bind_and_listen(&self, port: u16) -> Result<(), AirShipError>;
 
     fn stop_listening(&self) -> Result<(), AirShipError>;
 }

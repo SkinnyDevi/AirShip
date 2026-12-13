@@ -70,7 +70,7 @@ AirShip supports **English (`en`)** and **Spanish (`es`)** natively via Apple St
 
 - **`src/ios/Localization/AirShipLocalization.swift`**: Provides `Bundle.module`-safe helpers (`AirShipLocalization.string(...)`, `AirShipLocalization.resource(...)`, and `Text(airshipLocalized:)`). Always use these inside `AirShipKit` instead of bare `Text("...")` so strings resolve from `Bundle.module` rather than `Bundle.main`.
 - **`src/ios/Resources/Localizable.xcstrings`**: Houses all `AirShipKit` UI copy, ViewModel status messages, plural rules, and `CoreBridgeError` / feature `LocalizedError` translations.
-- **`src/ios/InfoPlist.xcstrings`**: Localizes iOS system permission usage descriptions (`NSBluetoothAlwaysUsageDescription`, `NSCameraUsageDescription`, `NSLocalNetworkUsageDescription`, `NSPhotoLibraryUsageDescription`).
+- **`src/ios/InfoPlist.xcstrings`**: Localizes iOS system permission usage descriptions (`NSCameraUsageDescription`, `NSLocalNetworkUsageDescription`, `NSPhotoLibraryUsageDescription`).
 - **Per-App Language & Firebase**: **Settings → Permissions → Language** opens iOS App Settings so users can switch AirShip's language independently, and `FirebaseAuthAdapter` calls `auth.useAppLanguage()` so Firebase Auth emails match the active locale.
 
 ### Adding a New Language (e.g., `fr`, `de`, `ja`)

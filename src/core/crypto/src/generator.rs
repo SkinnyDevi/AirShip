@@ -1,5 +1,3 @@
-use airship_domain::peer_entity::PeerEntity;
-use airship_primitives::bytebuffer::ByteBuffer;
 use airship_primitives::constants::ED25519_PUBLIC_KEY_LENGTH;
 use airship_primitives::cryptohash::{CryptoHash, compute_bytes_sha256_hex};
 use airship_primitives::errors::AirShipError;
@@ -9,7 +7,7 @@ use ed25519_dalek::SigningKey;
 use rand::rngs::OsRng;
 
 use crate::constants::ED25519_SECRET_KEY_LENGTH;
-use crate::identity::{IdentityKeypair, TlsCertificatePin};
+use crate::identity::IdentityKeypair;
 
 fn derive_peer_id_from_fingerprint(fingerprint_hex: &str) -> Result<PeerId, AirShipError> {
     let prefix = fingerprint_hex
@@ -63,14 +61,6 @@ pub trait IdentityKeyGenerator: Send + Sync {
     ) -> Result<IdentityKeypair, AirShipError>;
 }
 
-pub trait CertificateValidator: Send + Sync {
-    fn validate_peer_certificate(
-        &self,
-        peer: &PeerEntity,
-        presented_certificate_bytes: &ByteBuffer,
-    ) -> Result<bool, AirShipError>;
-}
-
 #[derive(Debug, Default)]
 pub struct Ed25519IdentityGenerator;
 
@@ -112,28 +102,5 @@ impl IdentityKeyGenerator for MockIdentityKeyGenerator {
         let fingerprint = CryptoHash::from_hex(hex_string)?;
 
         IdentityKeypair::new(public_bytes, secret_bytes, peer_id, fingerprint)
-    }
-}
-
-#[derive(Debug, Default)]
-pub struct MockCertificateValidator;
-impl MockCertificateValidator {
-    pub fn new() -> Self {
-        Self
-    }
-}
-
-impl CertificateValidator for MockCertificateValidator {
-    fn validate_peer_certificate(
-        &self,
-        peer: &PeerEntity,
-        presented_certificate_bytes: &ByteBuffer,
-    ) -> Result<bool, AirShipError> {
-        if presented_certificate_bytes.is_empty() {
-            return Err(AirShipError::EmptyPayload);
-        }
-
-        let pin = TlsCertificatePin::new(peer.fingerprint().clone());
-        Ok(pin.verify_fingerprint(peer.fingerprint()))
     }
 }

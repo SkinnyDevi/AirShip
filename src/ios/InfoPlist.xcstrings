@@ -18,23 +18,6 @@
         }
       }
     },
-    "NSBluetoothAlwaysUsageDescription" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AirShip uses Bluetooth to assist with nearby peer discovery and connectivity diagnostics."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AirShip utiliza Bluetooth para ayudar en el descubrimiento de dispositivos cercanos y el diagnóstico de conectividad."
-          }
-        }
-      }
-    },
     "NSCameraUsageDescription" : {
       "extractionState" : "manual",
       "localizations" : {

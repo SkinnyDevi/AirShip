@@ -1,4 +1,4 @@
-//! Networking primitives, mDNS discovery, UDP fallback beacons, and peer stream abstractions.
+//! Networking primitives, mDNS discovery abstractions, and framed TCP transfer streams.
 
 pub mod constants;
 pub mod discover_service_info;

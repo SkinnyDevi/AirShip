@@ -4,7 +4,6 @@ import Foundation
 public enum AppPermissionKind: String, CaseIterable, Identifiable, Equatable, Sendable {
 	case camera
 	case files
-	case bluetooth
 	case localNetworkDiscovery
 	case language
 
@@ -16,8 +15,6 @@ public enum AppPermissionKind: String, CaseIterable, Identifiable, Equatable, Se
 			return AirShipLocalization.string("Camera")
 		case .files:
 			return AirShipLocalization.string("Files")
-		case .bluetooth:
-			return AirShipLocalization.string("Bluetooth")
 		case .localNetworkDiscovery:
 			return AirShipLocalization.string("Local Network Discovery")
 		case .language:
@@ -31,8 +28,6 @@ public enum AppPermissionKind: String, CaseIterable, Identifiable, Equatable, Se
 			return "camera.fill"
 		case .files:
 			return "folder.fill"
-		case .bluetooth:
-			return "dot.radiowaves.left.and.right"
 		case .localNetworkDiscovery:
 			return "wifi"
 		case .language:

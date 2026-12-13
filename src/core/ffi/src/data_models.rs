@@ -61,8 +61,7 @@ impl From<AirShipError> for FfiAirShipError {
             AirShipError::StorageFailure { message } => {
                 Self::InitializationFailed { detail: message }
             }
-            AirShipError::NetworkFailure { message }
-            | AirShipError::TlsHandshakeFailed { message } => {
+            AirShipError::NetworkFailure { message } => {
                 Self::NetworkUnavailable { detail: message }
             }
             AirShipError::TransferRejected { reason } => Self::TransferRejected { reason },
