@@ -15,7 +15,6 @@ private func networkStateIndicatorColor(for state: NetworkInterfaceState) -> Col
 
 public struct LocalNetworkDiscoveryView: View {
 	@ObservedObject public var viewModel: LocalNetworkDiscoveryViewModel
-	@State private var isResetIdentityConfirmationPresented = false
 
 	public init(viewModel: LocalNetworkDiscoveryViewModel) {
 		self.viewModel = viewModel
@@ -33,21 +32,6 @@ public struct LocalNetworkDiscoveryView: View {
 		.onAppear {
 			viewModel.refreshNetworkStatus()
 			viewModel.refreshFingerprint()
-		}
-		.confirmationDialog(
-			AirShipLocalization.string(
-				"localNetwork.resetIdentity.dialogTitle",
-				defaultValue: "Reset Identity Certificate?"
-			),
-			isPresented: $isResetIdentityConfirmationPresented,
-			titleVisibility: .visible
-		) {
-			resetConfirmationButtons
-		} message: {
-			Text(
-				airshipLocalized:
-					"Peers that previously trusted this device will need to verify your new fingerprint."
-			)
 		}
 	}
 
@@ -150,8 +134,6 @@ public struct LocalNetworkDiscoveryView: View {
 					.font(.caption)
 					.foregroundStyle(AirShipTheme.textSecondary)
 			}
-
-			resetIdentityButton
 		}
 		.padding()
 		.glassEffect(.regular, in: .rect(cornerRadius: AirShipTheme.cardCornerRadius))
@@ -166,26 +148,5 @@ public struct LocalNetworkDiscoveryView: View {
 				.font(.system(size: 11, design: .monospaced))
 				.foregroundStyle(AirShipTheme.textPrimary)
 		}
-	}
-
-	private var resetIdentityButton: some View {
-		Button(role: .destructive) {
-			isResetIdentityConfirmationPresented = true
-		} label: {
-			Text(airshipLocalized: "Reset Identity Certificate")
-				.font(.subheadline.weight(.semibold))
-				.foregroundStyle(.red)
-				.frame(maxWidth: .infinity, alignment: .leading)
-				.padding(.top, 4)
-		}
-		.buttonStyle(.plain)
-	}
-
-	@ViewBuilder
-	private var resetConfirmationButtons: some View {
-		Button(AirShipLocalization.string("Reset Certificate"), role: .destructive) {
-			viewModel.resetCertificateIdentity()
-		}
-		Button(AirShipLocalization.string("Cancel"), role: .cancel) {}
 	}
 }
