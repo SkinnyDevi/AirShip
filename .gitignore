@@ -38,3 +38,15 @@ src/android/app/google-services.json
 .DS_Store
 Thumbs.db
 
+# LaTeX build artifacts (doc/)
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.lof
+*.lot
+*.out
+*.toc
+*.log
+doc/main.pdf
