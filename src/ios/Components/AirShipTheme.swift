@@ -68,4 +68,5 @@ public enum AirShipTheme {
 	)
 	public static let pillCornerRadius: CGFloat = 28.0
 	public static let cardCornerRadius: CGFloat = 16.0
+	public static let feedbackCardAutoDismissDelay: Duration = .seconds(2)
 }

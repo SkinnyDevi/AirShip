@@ -70,26 +70,14 @@ public struct PermissionsView: View {
 	@ViewBuilder
 	private var feedbackBannerIfPresent: some View {
 		if let errorMessage = viewModel.errorMessage {
-			feedbackCard(message: errorMessage, color: .red)
-		} else if let statusMessage = viewModel.statusBannerMessage {
-			feedbackCard(message: statusMessage, color: AirShipTheme.accentCyan)
-		}
-	}
-
-	private func feedbackCard(message: String, color: Color) -> some View {
-		HStack {
-			Text(message)
-				.font(.caption)
-				.foregroundStyle(color)
-			Spacer()
-			Button(AirShipLocalization.string("Dismiss")) {
+			AirShipFeedbackCard(message: errorMessage, color: .red) {
 				viewModel.dismissFeedback()
 			}
-			.font(.caption.weight(.semibold))
-			.foregroundStyle(AirShipTheme.textSecondary)
+		} else if let statusMessage = viewModel.statusBannerMessage {
+			AirShipFeedbackCard(message: statusMessage, color: AirShipTheme.accentCyan) {
+				viewModel.dismissFeedback()
+			}
 		}
-		.padding()
-		.glassEffect(.regular, in: .rect(cornerRadius: AirShipTheme.cardCornerRadius))
 	}
 
 	@ViewBuilder

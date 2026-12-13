@@ -94,24 +94,14 @@ public struct AuthFlowSheetView: View {
 	@ViewBuilder
 	private var feedbackBannerIfPresent: some View {
 		if let errorMessage = viewModel.errorMessage {
-			feedbackCard(text: errorMessage, color: .red)
+			AirShipFeedbackCard(message: errorMessage, color: .red) {
+				viewModel.dismissFeedback()
+			}
 		} else if let statusMessage = viewModel.statusMessage {
-			feedbackCard(text: statusMessage, color: AirShipTheme.accentCyan)
+			AirShipFeedbackCard(message: statusMessage, color: AirShipTheme.accentCyan) {
+				viewModel.dismissFeedback()
+			}
 		}
-	}
-
-	private func feedbackCard(text: String, color: Color) -> some View {
-		HStack {
-			Text(text)
-				.font(.caption)
-				.foregroundStyle(color)
-			Spacer()
-			Button(AirShipLocalization.string("Dismiss")) { viewModel.dismissFeedback() }
-				.font(.caption.weight(.semibold))
-				.foregroundStyle(AirShipTheme.textSecondary)
-		}
-		.padding()
-		.glassEffect(.regular, in: .rect(cornerRadius: AirShipTheme.cardCornerRadius))
 	}
 
 	private var credentialsCard: some View {

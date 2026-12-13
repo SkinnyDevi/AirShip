@@ -160,4 +160,11 @@ final class AuthSheetPresentationTests: XCTestCase {
 		XCTAssertTrue(settingsView.viewModel.showsGuestSignInPrompt)
 		XCTAssertFalse(userSettingsView.viewModel.showsCloudAccountControls)
 	}
+
+	func testFeedbackCardUsesGlobalTwoSecondAutoDismissDelay() {
+		XCTAssertEqual(AirShipTheme.feedbackCardAutoDismissDelay, .seconds(2))
+
+		let card = AirShipFeedbackCard(message: "Test", color: .red)
+		XCTAssertEqual(card.autoDismissDelay, AirShipTheme.feedbackCardAutoDismissDelay)
+	}
 }

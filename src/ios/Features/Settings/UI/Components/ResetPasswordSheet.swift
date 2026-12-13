@@ -11,6 +11,7 @@ public struct ResetPasswordSheet: View {
 	public let isSubmitting: Bool
 	public let canSubmit: Bool
 	public let errorMessage: String?
+	public let onDismissError: (() -> Void)?
 	public let onConfirmReset: () -> Void
 	public let onSendResetEmail: (() -> Void)?
 	public let onCancel: () -> Void
@@ -24,6 +25,7 @@ public struct ResetPasswordSheet: View {
 		isSubmitting: Bool,
 		canSubmit: Bool,
 		errorMessage: String?,
+		onDismissError: (() -> Void)? = nil,
 		onConfirmReset: @escaping () -> Void,
 		onSendResetEmail: (() -> Void)? = nil,
 		onCancel: @escaping () -> Void
@@ -36,6 +38,7 @@ public struct ResetPasswordSheet: View {
 		self.isSubmitting = isSubmitting
 		self.canSubmit = canSubmit
 		self.errorMessage = errorMessage
+		self.onDismissError = onDismissError
 		self.onConfirmReset = onConfirmReset
 		self.onSendResetEmail = onSendResetEmail
 		self.onCancel = onCancel
@@ -92,12 +95,11 @@ public struct ResetPasswordSheet: View {
 	@ViewBuilder
 	private var errorBannerIfNeeded: some View {
 		if let errorMessage {
-			Text(errorMessage)
-				.font(.caption)
-				.foregroundStyle(.red)
-				.frame(maxWidth: .infinity, alignment: .leading)
-				.padding()
-				.glassEffect(.regular, in: .rect(cornerRadius: AirShipTheme.cardCornerRadius))
+			AirShipFeedbackCard(
+				message: errorMessage,
+				color: .red,
+				onDismiss: onDismissError
+			)
 		}
 	}
 

@@ -179,7 +179,8 @@ public struct SettingsView: View {
 	private var emojiPickerSheet: some View {
 		EmojiAvatarPickerSheet(
 			currentEmoji: viewModel.avatarEmoji,
-			errorMessage: viewModel.userSettingsViewModel.errorMessage
+			errorMessage: viewModel.userSettingsViewModel.errorMessage,
+			onDismissError: { viewModel.userSettingsViewModel.dismissFeedback() }
 		) { selectedEmoji in
 			await viewModel.userSettingsViewModel.selectAvatarEmoji(selectedEmoji)
 			return viewModel.userSettingsViewModel.errorMessage == nil

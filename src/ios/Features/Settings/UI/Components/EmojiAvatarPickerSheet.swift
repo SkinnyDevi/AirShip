@@ -15,6 +15,7 @@ public struct EmojiAvatarPickerSheet: View {
 
 	public let currentEmoji: String
 	public let errorMessage: String?
+	public let onDismissError: (() -> Void)?
 	public let onSelectEmoji: @MainActor (String) async -> Bool
 
 	@State private var customEmojiInput: String = ""
@@ -23,10 +24,12 @@ public struct EmojiAvatarPickerSheet: View {
 	public init(
 		currentEmoji: String,
 		errorMessage: String?,
+		onDismissError: (() -> Void)? = nil,
 		onSelectEmoji: @escaping @MainActor (String) async -> Bool
 	) {
 		self.currentEmoji = currentEmoji
 		self.errorMessage = errorMessage
+		self.onDismissError = onDismissError
 		self.onSelectEmoji = onSelectEmoji
 	}
 
@@ -59,7 +62,11 @@ public struct EmojiAvatarPickerSheet: View {
 				curatedEmojiGridCard
 				customEmojiInputCard
 				if let errorMessage {
-					feedbackBanner(errorMessage)
+					AirShipFeedbackCard(
+						message: errorMessage,
+						color: .red,
+						onDismiss: onDismissError
+					)
 				}
 			}
 			.padding()
@@ -141,14 +148,6 @@ public struct EmojiAvatarPickerSheet: View {
 		.glassEffect(.regular.tint(AirShipTheme.accentCyan).interactive(), in: .capsule)
 		.buttonStyle(.plain)
 		.disabled(isSubmitting)
-	}
-
-	private func feedbackBanner(_ message: String) -> some View {
-		Text(message)
-			.font(.caption)
-			.foregroundStyle(.red)
-			.frame(maxWidth: .infinity, alignment: .leading)
-			.padding(.horizontal, 4)
 	}
 
 	private func submitEmojiSelection(_ emoji: String) {

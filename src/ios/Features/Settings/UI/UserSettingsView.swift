@@ -93,26 +93,14 @@ public struct UserSettingsView: View {
 	@ViewBuilder
 	private var feedbackBannerIfPresent: some View {
 		if let errorMessage = viewModel.errorMessage {
-			feedbackCard(text: errorMessage, color: .red)
-		} else if let statusMessage = viewModel.statusMessage {
-			feedbackCard(text: statusMessage, color: AirShipTheme.accentCyan)
-		}
-	}
-
-	private func feedbackCard(text: String, color: Color) -> some View {
-		HStack {
-			Text(text)
-				.font(.caption)
-				.foregroundStyle(color)
-			Spacer()
-			Button(AirShipLocalization.string("Dismiss")) {
+			AirShipFeedbackCard(message: errorMessage, color: .red) {
 				viewModel.dismissFeedback()
 			}
-			.font(.caption.weight(.semibold))
-			.foregroundStyle(AirShipTheme.textSecondary)
+		} else if let statusMessage = viewModel.statusMessage {
+			AirShipFeedbackCard(message: statusMessage, color: AirShipTheme.accentCyan) {
+				viewModel.dismissFeedback()
+			}
 		}
-		.padding()
-		.glassEffect(.regular, in: .rect(cornerRadius: AirShipTheme.cardCornerRadius))
 	}
 
 	private var usernameCard: some View {
@@ -250,7 +238,8 @@ public struct UserSettingsView: View {
 	private var emojiPickerSheet: some View {
 		EmojiAvatarPickerSheet(
 			currentEmoji: viewModel.profile.avatarEmoji,
-			errorMessage: viewModel.errorMessage
+			errorMessage: viewModel.errorMessage,
+			onDismissError: { viewModel.dismissFeedback() }
 		) { selectedEmoji in
 			await viewModel.selectAvatarEmoji(selectedEmoji)
 			return viewModel.errorMessage == nil
@@ -267,6 +256,7 @@ public struct UserSettingsView: View {
 			isSubmitting: viewModel.isSaving,
 			canSubmit: viewModel.canSubmitPasswordChange,
 			errorMessage: viewModel.errorMessage,
+			onDismissError: { viewModel.dismissFeedback() },
 			onConfirmReset: {
 				Task { await viewModel.confirmPasswordChange() }
 			},
@@ -286,6 +276,7 @@ public struct UserSettingsView: View {
 			passwordDraft: $viewModel.deleteReauthPasswordDraft,
 			isSubmitting: viewModel.isSaving,
 			errorMessage: viewModel.errorMessage,
+			onDismissError: { viewModel.dismissFeedback() },
 			onConfirmDelete: {
 				Task { await viewModel.confirmDeleteAccount() }
 			},

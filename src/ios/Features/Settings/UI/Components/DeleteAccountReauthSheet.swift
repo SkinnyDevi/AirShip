@@ -6,6 +6,7 @@ public struct DeleteAccountReauthSheet: View {
 	@Binding public var passwordDraft: String
 	public let isSubmitting: Bool
 	public let errorMessage: String?
+	public let onDismissError: (() -> Void)?
 	public let onConfirmDelete: () -> Void
 	public let onCancel: () -> Void
 
@@ -13,12 +14,14 @@ public struct DeleteAccountReauthSheet: View {
 		passwordDraft: Binding<String>,
 		isSubmitting: Bool,
 		errorMessage: String?,
+		onDismissError: (() -> Void)? = nil,
 		onConfirmDelete: @escaping () -> Void,
 		onCancel: @escaping () -> Void
 	) {
 		self._passwordDraft = passwordDraft
 		self.isSubmitting = isSubmitting
 		self.errorMessage = errorMessage
+		self.onDismissError = onDismissError
 		self.onConfirmDelete = onConfirmDelete
 		self.onCancel = onCancel
 	}
@@ -76,12 +79,11 @@ public struct DeleteAccountReauthSheet: View {
 	@ViewBuilder
 	private var errorBannerIfNeeded: some View {
 		if let errorMessage {
-			Text(errorMessage)
-				.font(.caption)
-				.foregroundStyle(.red)
-				.frame(maxWidth: .infinity, alignment: .leading)
-				.padding()
-				.glassEffect(.regular, in: .rect(cornerRadius: AirShipTheme.cardCornerRadius))
+			AirShipFeedbackCard(
+				message: errorMessage,
+				color: .red,
+				onDismiss: onDismissError
+			)
 		}
 	}
 
