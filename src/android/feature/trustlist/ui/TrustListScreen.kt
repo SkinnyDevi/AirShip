@@ -33,13 +33,14 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -75,6 +76,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.annotation.StringRes
@@ -85,6 +87,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -659,47 +662,106 @@ private fun confirmationFeedbackMessage(context: Context, action: TrustListConfi
 }
 
 @Composable
+private fun TrustListAuthBenefitRow(
+    icon: ImageVector,
+    iconTint: Color,
+    description: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier.size(22.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Text(
+            text = description,
+            color = AirShipColors.TextPrimary,
+            fontSize = 13.sp
+        )
+    }
+}
+
+@Composable
 private fun TrustListAuthGateCard(
     onRequestSignIn: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .airShipGlassSurface(shape = RoundedCornerShape(AirShipDimens.CardCornerRadius))
-            .padding(24.dp),
+        modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center
     ) {
         Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .airShipGlassSurface(shape = RoundedCornerShape(AirShipDimens.CardCornerRadius))
+                .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Lock,
-                contentDescription = stringResource(R.string.airship_sign_in_required),
-                tint = AirShipColors.AccentCyan,
-                modifier = Modifier.size(36.dp)
-            )
-            Text(
-                text = stringResource(R.string.airship_sign_in_to_manage_trusted_users),
-                color = AirShipColors.TextPrimary,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = stringResource(R.string.airship_adding_trusted_peers_and_enabling_automatic_down),
-                color = AirShipColors.TextSecondary,
-                fontSize = 13.sp
-            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Security,
+                    contentDescription = stringResource(R.string.airship_sign_in_required),
+                    tint = AirShipColors.AccentCyan,
+                    modifier = Modifier.size(42.dp)
+                )
+                Text(
+                    text = stringResource(R.string.airship_sign_in_to_use_trust_list),
+                    color = AirShipColors.TextPrimary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = stringResource(R.string.airship_offline_lan_guest_mode_description),
+                    color = AirShipColors.TextSecondary,
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TrustListAuthBenefitRow(
+                    icon = Icons.Rounded.Favorite,
+                    iconTint = AirShipColors.AccentHeart,
+                    description = stringResource(R.string.airship_benefit_auto_download_trusted_peers)
+                )
+                TrustListAuthBenefitRow(
+                    icon = Icons.Rounded.Cloud,
+                    iconTint = AirShipColors.AccentCyan,
+                    description = stringResource(R.string.airship_benefit_sync_trust_list_devices)
+                )
+            }
             Button(
                 onClick = onRequestSignIn,
+                modifier = Modifier.fillMaxWidth(),
                 shape = CircleShape,
+                contentPadding = PaddingValues(vertical = 12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = AirShipColors.AccentCyan,
                     contentColor = AirShipColors.OnAccentForeground
                 )
             ) {
-                Text(text = stringResource(R.string.airship_sign_in), fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = stringResource(R.string.airship_sign_in_or_create_account),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     }
@@ -768,29 +830,29 @@ fun TrustListScreen(
             verticalArrangement = Arrangement.spacedBy(TrustListMetrics.SectionSpacing),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (uiState.localSocialId.isNotBlank()) {
-                LocalSocialIdCard(
-                    socialId = uiState.localSocialId,
-                    isCopied = isSocialIdCopied,
-                    onCopy = {
-                        copySocialIdToClipboard(context, uiState.localSocialId)
-                        isSocialIdCopied = true
-                        coroutineScope.launch {
-                            snackbarHostState.showAirShipSnackbar(
-                                message = context.getString(R.string.airship_social_id_copied_to_clipboard),
-                                tone = AirShipSnackbarTone.Success,
-                                duration = SnackbarDuration.Short
-                            )
-                        }
-                    }
-                )
-            }
             if (!uiState.isAuthenticated) {
                 TrustListAuthGateCard(
                     onRequestSignIn = onRequestSignIn,
                     modifier = Modifier.weight(1f)
                 )
             } else {
+                if (uiState.localSocialId.isNotBlank()) {
+                    LocalSocialIdCard(
+                        socialId = uiState.localSocialId,
+                        isCopied = isSocialIdCopied,
+                        onCopy = {
+                            copySocialIdToClipboard(context, uiState.localSocialId)
+                            isSocialIdCopied = true
+                            coroutineScope.launch {
+                                snackbarHostState.showAirShipSnackbar(
+                                    message = context.getString(R.string.airship_social_id_copied_to_clipboard),
+                                    tone = AirShipSnackbarTone.Success,
+                                    duration = SnackbarDuration.Short
+                                )
+                            }
+                        }
+                    )
+                }
                 SearchAndAddBar(
                     searchQuery = uiState.searchQuery,
                     isExpanded = uiState.isAddDrawerExpanded,

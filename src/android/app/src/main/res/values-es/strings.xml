@@ -213,6 +213,11 @@
     <string name="airship_identity_certificate_regenerated">Certificado de identidad regenerado</string>
     <string name="airship_sign_in_to_manage_trusted_users">Inicia sesión para gestionar usuarios de confianza</string>
     <string name="airship_adding_trusted_peers_and_enabling_automatic_down">Añadir contactos de confianza y activar descargas automáticas requiere una cuenta de AirShip. Puedes seguir enviando y recibiendo manualmente sin iniciar sesión.</string>
+    <string name="airship_sign_in_to_use_trust_list">Inicia sesión para usar la Lista de confianza</string>
+    <string name="airship_offline_lan_guest_mode_description">El envío y recepción en red local sin conexión sigue disponible en modo invitado con aprobación manual en cada transferencia entrante.</string>
+    <string name="airship_benefit_auto_download_trusted_peers">Activar descarga automática de dispositivos de confianza</string>
+    <string name="airship_benefit_sync_trust_list_devices">Sincroniza tu Lista de confianza entre tus dispositivos</string>
+    <string name="airship_sign_in_or_create_account">Iniciar sesión o crear cuenta</string>
     <string name="airship_social_id_copied_to_clipboard">ID social copiado al portapapeles</string>
     <string name="airship_str_added_to_trusted_list">%s añadido a la lista de confianza</string>
     <string name="airship_str_removed_from_trusted_list">%s quitado de la lista de confianza</string>
