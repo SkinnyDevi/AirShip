@@ -179,7 +179,7 @@ Las decisiones de interacción buscan minimizar la fricción en transferencias l
 \begin{itemize}
   \item \textbf{Recepción lista desde el arranque:} abrir directamente la vista de recepción permite que, cuando una persona abre la app para recibir un archivo de otro usuario, el dispositivo esté escuchando sin pasos previos.
   \item \textbf{Control granular en recepción:} cuando el remitente no es de confianza o no hay sesión activa, cada elemento del manifiesto dispone de su propio botón de descarga junto a la acción global \textit{Descargar todo} y el rechazo del paquete.
-  \item \textbf{Retroalimentación clara y no intrusiva:} las acciones de copia de \texttt{USER\_\allowbreak NAME\_\allowbreak ID}, los errores de validación y el progreso de transferencia utilizan tarjetas de estado con autocierre, \textit{snackbars} adaptados al teclado virtual y respuesta háptica en iOS al recibir paquetes.
+  \item \textbf{Retroalimentación clara y no intrusiva:} las acciones de copia de \texttt{USER\_\allowbreak NAME\_\allowbreak ID}, los errores de validación y el progreso de transferencia utilizan tarjetas de estado con autocierre, \textit{snackbars} adaptados al teclado virtual en Android y respuesta háptica en ambas plataformas (mediante \texttt{System\allowbreak Haptic\allowbreak Feedback\allowbreak Player} en iOS y \texttt{Android\allowbreak Transfer\allowbreak Vibrator} junto a \texttt{Local\allowbreak Haptic\allowbreak Feedback} en Android).
   \item \textbf{Reenvío rápido:} tras completar un envío, la pantalla conserva los elementos preparados y ofrece la acción de volver a enviar sin tener que seleccionar los archivos nuevamente.
 \end{itemize}
 
