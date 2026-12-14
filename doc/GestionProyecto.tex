@@ -1,0 +1,136 @@
+% Proceso de desarrollo y gestión del proyecto
+\begingroup
+\setlength{\emergencystretch}{3em}
+\label{sec:gestion}
+
+En el desarrollo y la organización de AirShip se utilizaron herramientas colaborativas
+ (Trello, Figma y canales de comunicación), los imprevistos y cambios de planificación surgidos durante el proceso,
+  y el flujo de integración en GitHub junto con una selección de cambios representativos en la rama \texttt{develop}.
+
+\section{Etapas del proyecto}
+\label{sec:gestion-etapas}
+
+El desarrollo se llevó a cabo entre noviembre y diciembre de 2026 siguiendo un enfoque iterativo organizado en cuatro etapas principales (tabla~\ref{tab:gestion-etapas}): creación de la idea general, diseño, implementación junto con pruebas (\textit{testing}) y refinamiento continuo.
+
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{3.2cm} >{\raggedright\arraybackslash}p{6.6cm} >{\raggedright\arraybackslash}p{4.8cm}@{}}
+  \caption{Etapas del proyecto y principales hitos alcanzados.}\label{tab:gestion-etapas}\\
+  \toprule
+  \textbf{Etapa} & \textbf{Actividades principales} & \textbf{Resultado clave} \\
+  \midrule
+  \endfirsthead
+  \multicolumn{3}{c}{\tablename\ \thetable\ (continuación)} \\
+  \addlinespace[4pt]
+  \toprule
+  \textbf{Etapa} & \textbf{Actividades principales} & \textbf{Resultado clave} \\
+  \midrule
+  \endhead
+  \midrule
+  \multicolumn{3}{r}{\footnotesize\textit{Continúa en la página siguiente\ldots}} \\
+  \endfoot
+  \bottomrule
+  \endlastfoot
+  \textbf{1. Creación de la idea general} & Definición del problema (intercambio directo de archivos y texto entre dispositivos iOS y Android conectados a la misma red local), delimitación del alcance, elección del núcleo compartido en Rust con UniFFI y definición del modelo de lista de confianza. & Propuesta técnica, estructura del repositorio y flujos iniciales de CI. \\
+  \addlinespace
+  \textbf{2. Diseño} & Elaboración de prototipos y \textit{mockups} iniciales en Figma, definición de las tres pestañas principales, los flujos de envío/recepción, la lista de confianza, los ajustes y el esquema de datos local y en la nube. & Prototipo visual de referencia y especificación de pantallas y arquitectura. \\
+  \addlinespace
+  \textbf{3. Implementación y pruebas (\textit{testing})} & Desarrollo incremental en paralelo del núcleo Rust (\texttt{src/\allowbreak core}) y los clientes nativos de iOS y Android: descubrimiento mDNS, transferencia TCP en tramas, adjuntos, Firebase, localización y pruebas unitarias en GitHub Actions. & Aplicación funcional en ambas plataformas con pruebas automatizadas. \\
+  \addlinespace
+  \textbf{4. Refinamiento continuo} & Pruebas cruzadas en dispositivos físicos, registro y corrección de incidencias en Trello, refactorización a arquitectura limpia de cinco capas, mejoras de UX (avisos, respuesta háptica, reenvío rápido) y redacción de la memoria. & Versión estable en \texttt{develop}/\texttt{master} y documentación completa. \\
+\end{longtable}
+}
+
+\section{Organización del trabajo, herramientas y comunicación}
+\label{sec:gestion-organizacion}
+
+Para coordinar el trabajo del equipo de forma ágil sin perder trazabilidad sobre las dos plataformas nativas, se combinaron herramientas de seguimiento visual, diseño colaborativo y comunicación directa:
+
+\begin{itemize}
+  \item \textbf{Seguimiento de tareas e incidencias en Trello:} la planificación de funcionalidades y el registro de errores (\textit{issues}) se gestionaron en un tablero Kanban compartido en Trello. Las tarjetas se clasificaron mediante etiquetas (\texttt{Common}, \texttt{IOS}, \texttt{Android}, \texttt{Bugs} y \texttt{Docs}) e incorporaron listas de verificación (\textit{checklists}) diferenciadas para \texttt{iOS} y \texttt{Android} en las tareas comunes, garantizando que cada requisito quedara cerrado en ambas plataformas antes de darse por terminado.
+  \item \textbf{Prototipado en Figma:} se utilizó Figma durante la fase de diseño para construir los \textit{mockups} iniciales (mostrados en la figura~\ref{fig:diseno-prototipos}), validar la distribución de pantallas y servir de referencia al rediseño posterior de la interfaz.
+  \item \textbf{Comunicación del equipo:} la coordinación diaria, la revisión de dudas técnicas y la organización de pruebas conjuntas entre dispositivos se llevaron a cabo mediante \textbf{Discord} y \textbf{WhatsApp}, complementadas con reuniones presenciales durante las \textbf{clases de prácticas} de la asignatura.
+\end{itemize}
+
+La estructura del tablero de Trello se organizó en seis columnas que reflejan el ciclo de vida de cada tarea e incidencia (tabla~\ref{tab:gestion-trello}).
+
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{11.6cm}@{}}
+  \caption{Columnas del tablero de Trello y función dentro del flujo de trabajo.}\label{tab:gestion-trello}\\
+  \toprule
+  \textbf{Columna} & \textbf{Uso dentro de la gestión del proyecto} \\
+  \midrule
+  \endfirsthead
+  \multicolumn{2}{c}{\tablename\ \thetable\ (continuación)} \\
+  \addlinespace[4pt]
+  \toprule
+  \textbf{Columna} & \textbf{Uso dentro de la gestión del proyecto} \\
+  \midrule
+  \endhead
+  \midrule
+  \multicolumn{2}{r}{\footnotesize\textit{Continúa en la página siguiente\ldots}} \\
+  \endfoot
+  \bottomrule
+  \endlastfoot
+  \textbf{To-Do} & Tareas planificadas y funcionalidades pendientes de abordar en iteraciones siguientes. \\
+  \addlinespace
+  \textbf{Current} & Tareas en curso en las que estaba trabajando el equipo; en tareas comunes se marcaba progresivamente el avance de cada plataforma en su \textit{checklist}. \\
+  \addlinespace
+  \textbf{Revision} & Tareas implementadas pendientes de verificación adicional (por ejemplo, comprobación en un segundo dispositivo físico) antes de su cierre definitivo. \\
+  \addlinespace
+  \textbf{Completed} & Funcionalidades, vistas, refactorizaciones y entregables de documentación finalizados y validados. \\
+  \addlinespace
+  \textbf{Bugs} & Incidencias y comportamientos anómalos detectados durante el desarrollo o las pruebas cruzadas entre iOS y Android. \\
+  \addlinespace
+  \textbf{Fixed} & Incidencias ya resueltas y comprobadas; esta columna se incorporó durante el refinamiento para separar visualmente los errores corregidos de las funcionalidades terminadas. \\
+\end{longtable}
+}
+
+\section{Imprevistos y cambios de planificación}
+\label{sec:gestion-cambios}
+
+A lo largo de las fases de implementación y refinamiento surgieron imprevistos técnicos y ajustes de alcance que obligaron a adaptar la planificación inicial:
+
+\begin{itemize}
+  \item \textbf{Estabilidad del descubrimiento en red local:} durante las pruebas iniciales se detectó que una pérdida puntual de conectividad podía dejar la aplicación sin descubrimiento TCP/mDNS. Se priorizó añadir un monitor de estado de interfaz y un cierre limpio del ciclo de vida de Bonjour/\texttt{NsdManager} para recuperar el servicio automáticamente.
+  \item \textbf{Incidencias detectadas en pruebas multidispositivo:} las pruebas cruzadas en ambas plataformas sacaron a la luz casos límite que se registraron y corrigieron mediante la columna \texttt{Bugs} de Trello, como la permanencia de la lista de paquete en el receptor cuando el emisor cancelaba el envío, el mantenimiento de la sesión en un segundo dispositivo tras eliminar la cuenta desde otro, ajustes de márgenes y detección de pérdida de Wi-Fi en Android, o el renderizado en blanco del modal de recuperación de contraseña al primer toque en iOS.
+  \item \textbf{Limpieza arquitectónica y simplificación de interfaz:} para mejorar la mantenibilidad y las pruebas unitarias se dedicó una iteración específica a refactorizar ambos clientes hacia una arquitectura limpia simétrica de cinco capas. Paralelamente, se simplificó la experiencia eliminando la pantalla intermedia de bienvenida (\texttt{HomeView}/\texttt{HomeScreen}), el permiso no utilizado de Bluetooth y el botón de rotación manual de certificado en ajustes.
+  \item \textbf{Control de red en operaciones con Firebase:} se incorporaron guardas de conectividad y tiempos de espera en los adaptadores de Firebase, exigiendo sincronización previa con la nube antes de modificar localmente el perfil o la lista de confianza.
+\end{itemize}
+
+\section{Flujo de trabajo en GitHub y cambios representativos}
+\label{sec:gestion-github}
+
+El control de versiones se alojó en GitHub empleando una estrategia de ramificación con una rama estable (\texttt{master}), una rama de integración (\texttt{develop}) y ramas de trabajo individuales para desarrollar cambios de forma aislada antes de integrarlos en \texttt{develop}. La calidad de cada cambio se respalda con tres flujos de integración continua en \texttt{.github/\allowbreak workflows/} (\texttt{core-\allowbreak test.yml}, \texttt{ios-\allowbreak test.yml} y \texttt{android-\allowbreak test.yml}).
+
+La tabla~\ref{tab:gestion-commits} destaca tres \textit{commits} representativos integrados en la rama \texttt{develop} que introducen cambios estructurales y funcionales clave en la aplicación.
+
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.2cm} >{\raggedright\arraybackslash}p{4.3cm} >{\raggedright\arraybackslash}p{8.1cm}@{}}
+  \caption{Commits representativos integrados en la rama \texttt{develop}.}\label{tab:gestion-commits}\\
+  \toprule
+  \textbf{Commit} & \textbf{Área} & \textbf{Cambio introducido y relevancia} \\
+  \midrule
+  \endfirsthead
+  \multicolumn{3}{c}{\tablename\ \thetable\ (continuación)} \\
+  \addlinespace[4pt]
+  \toprule
+  \textbf{Commit} & \textbf{Área} & \textbf{Cambio introducido y relevancia} \\
+  \midrule
+  \endhead
+  \midrule
+  \multicolumn{3}{r}{\footnotesize\textit{Continúa en la página siguiente\ldots}} \\
+  \endfoot
+  \bottomrule
+  \endlastfoot
+  \texttt{1ec67f9} & Recepción y confianza & Mejora \texttt{ReceiveViewModel} para autorizar la descarga automática de paquetes procedentes de remitentes de confianza y actualiza la vista de recepción para mostrar el alias del remitente. \\
+  \addlinespace
+  \texttt{333e987} & Autenticación y dominio & Refactoriza los protocolos de autenticación y registro de dispositivos e incorpora la validación del dominio de correo electrónico en el flujo de cuenta. \\
+  \addlinespace
+  \texttt{b4c7b09} & Infraestructura Firebase & Añade el adaptador de guarda de red para Firebase, evitando mutaciones inconsistentes y gestionando de forma controlada la ausencia de conexión a internet en operaciones de cuenta y lista de confianza. \\
+\end{longtable}
+}
+
+\endgroup
