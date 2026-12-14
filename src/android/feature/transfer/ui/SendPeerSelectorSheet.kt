@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -66,7 +67,6 @@ import com.airship.corebridge.TransferProgressUpdate
 import com.airship.corebridge.formattedPeerSubtitle
 import com.airship.designsystem.AirShipColors
 import com.airship.designsystem.AirShipDimens
-import com.airship.designsystem.AirShipIcon
 import com.airship.designsystem.BlimpLogo
 import com.airship.designsystem.PeerEmojiAvatar
 import com.airship.designsystem.PeerRadarView
@@ -357,7 +357,7 @@ private fun NearbyPeerOptionRow(
             )
         }
         Icon(
-            imageVector = AirShipIcon,
+            imageVector = Icons.AutoMirrored.Rounded.Send,
             contentDescription = stringResource(R.string.airship_send_to_str, displayLabel),
             tint = AirShipColors.AccentCyan,
             modifier = Modifier.size(22.dp)

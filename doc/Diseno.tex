@@ -80,13 +80,13 @@ Las pantallas de envío y recepción en iOS y Android se presentaron en las figu
   \end{subfigure}\hfill
   \begin{subfigure}[t]{0.31\textwidth}
     \centering
-    \includegraphics[width=\linewidth,height=0.35\textheight,keepaspectratio]{transfer_selector_pares_android_view_radar.jpeg}
+    \includegraphics[width=\linewidth,height=0.35\textheight,keepaspectratio]{airship_android_transfer_selector_pares_view_radar.jpeg}
     \caption{Selector (vista radar).}
     \label{fig:diseno-transfer-selector-radar}
   \end{subfigure}\hfill
   \begin{subfigure}[t]{0.31\textwidth}
     \centering
-    \includegraphics[width=\linewidth,height=0.35\textheight,keepaspectratio]{transfer_selector_pares_android_list.jpeg}
+    \includegraphics[width=\linewidth,height=0.35\textheight,keepaspectratio]{airship_android_transfer_selector_pares_list.jpeg}
     \caption{Selector (vista lista).}
     \label{fig:diseno-transfer-selector-lista}
   \end{subfigure}
@@ -96,16 +96,22 @@ Las pantallas de envío y recepción en iOS y Android se presentaron en las figu
 
 \begin{figure}[H]
   \centering
-  \begin{subfigure}[t]{0.47\textwidth}
+  \begin{subfigure}[t]{0.31\textwidth}
     \centering
-    \includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{trustlist_android.jpeg}
-    \caption{Lista de confianza con contactos y cajón de alta \texttt{+}.}
+    \includegraphics[width=\linewidth,height=0.35\textheight,keepaspectratio]{airship_android_gated_social_login.jpeg}
+    \caption{Puerta de acceso sin sesión.}
+    \label{fig:diseno-trustlist-gate}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.31\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.35\textheight,keepaspectratio]{airship_android_trustlist.jpeg}
+    \caption{Lista de confianza y cajón \texttt{+}.}
     \label{fig:diseno-trustlist}
   \end{subfigure}\hfill
-  \begin{subfigure}[t]{0.47\textwidth}
+  \begin{subfigure}[t]{0.31\textwidth}
     \centering
-    \includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{auth_modal_android.jpeg}
-    \caption{Modal de inicio de sesión y registro.}
+    \includegraphics[width=\linewidth,height=0.35\textheight,keepaspectratio]{airship_android_auth_modal.jpeg}
+    \caption{Modal de autenticación.}
     \label{fig:diseno-auth}
   \end{subfigure}
   \caption{Pantallas de Lista de confianza y flujo de autenticación en Android.}
@@ -116,13 +122,13 @@ Las pantallas de envío y recepción en iOS y Android se presentaron en las figu
   \centering
   \begin{subfigure}[t]{0.47\textwidth}
     \centering
-    \includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{settings_android.jpeg}
+    \includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{airship_android_settings.jpeg}
     \caption{Menú principal de Ajustes.}
     \label{fig:diseno-ajustes-menu}
   \end{subfigure}\hfill
   \begin{subfigure}[t]{0.47\textwidth}
     \centering
-    \includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{settings_permission_android.jpeg}
+    \includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{airship_android_settings_permission.jpeg}
     \caption{Subpantalla de Permisos.}
     \label{fig:diseno-ajustes-sub}
   \end{subfigure}
@@ -245,7 +251,7 @@ Las decisiones de interacción buscan minimizar la fricción en transferencias l
 \begin{itemize}
   \item \textbf{Recepción lista desde el arranque:} abrir directamente la vista de recepción permite que, cuando una persona abre la app para recibir un archivo de otro usuario, el dispositivo esté escuchando sin pasos previos.
   \item \textbf{Control granular en recepción:} cuando el remitente no es de confianza o no hay sesión activa, cada elemento del manifiesto dispone de su propio botón de descarga junto a la acción global \textit{Descargar todo} y el rechazo del paquete.
-  \item \textbf{Retroalimentación clara y no intrusiva:} las acciones de copia de \texttt{USER\_\allowbreak NAME\_\allowbreak ID}, los errores de validación y el progreso de transferencia utilizan tarjetas de estado con autocierre, \textit{snackbars} adaptados al teclado virtual y respuesta háptica en iOS al recibir paquetes.
+  \item \textbf{Retroalimentación clara y no intrusiva:} las acciones de copia de \texttt{USER\_\allowbreak NAME\_\allowbreak ID}, los errores de validación y el progreso de transferencia utilizan tarjetas de estado con autocierre, \textit{snackbars} adaptados al teclado virtual en Android y respuesta háptica en ambas plataformas (mediante \texttt{System\allowbreak Haptic\allowbreak Feedback\allowbreak Player} en iOS y \texttt{Android\allowbreak Transfer\allowbreak Vibrator} junto a \texttt{Local\allowbreak Haptic\allowbreak Feedback} en Android).
   \item \textbf{Reenvío rápido:} tras completar un envío, la pantalla conserva los elementos preparados y ofrece la acción de volver a enviar sin tener que seleccionar los archivos nuevamente.
 \end{itemize}
 

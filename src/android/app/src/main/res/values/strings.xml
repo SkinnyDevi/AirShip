@@ -213,6 +213,11 @@
     <string name="airship_identity_certificate_regenerated">Identity certificate regenerated</string>
     <string name="airship_sign_in_to_manage_trusted_users">Sign in to manage Trusted Users</string>
     <string name="airship_adding_trusted_peers_and_enabling_automatic_down">Adding trusted peers and enabling automatic downloads requires an AirShip account. You can still send and receive manually without signing in.</string>
+    <string name="airship_sign_in_to_use_trust_list">Sign In to Use Trust List</string>
+    <string name="airship_offline_lan_guest_mode_description">Offline LAN Send &amp; Receive remains available in guest mode with manual approval on every incoming transfer.</string>
+    <string name="airship_benefit_auto_download_trusted_peers">Enable auto-download from trusted peers</string>
+    <string name="airship_benefit_sync_trust_list_devices">Sync your Trust List across your devices</string>
+    <string name="airship_sign_in_or_create_account">Sign In or Create Account</string>
     <string name="airship_social_id_copied_to_clipboard">Social ID copied to clipboard</string>
     <string name="airship_str_added_to_trusted_list">%s added to trusted list</string>
     <string name="airship_str_removed_from_trusted_list">%s removed from trusted list</string>

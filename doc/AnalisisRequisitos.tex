@@ -175,7 +175,7 @@ Para concretar cómo se articulan los requisitos anteriores en recorridos reales
   \endlastfoot
   \textbf{CU-01} & Preparar y enviar un paquete en red local & Usuario local o autenticado & El usuario abre la vista de envío, adjunta fotos, capturas de cámara, archivos o texto, elige un dispositivo cercano descubierto por mDNS y lanza la transferencia observando el progreso hasta su finalización o cancelación. & RF-02, RF-03, RF-04, RF-05, RF-06 \\
   \addlinespace
-  \textbf{CU-02} & Recibir un paquete con aprobación manual & Usuario local o autenticado & El dispositivo escucha en la vista de recepción. Al llegar un manifiesto de un remitente que no es de confianza o sin sesión activa, la app muestra el listado de elementos; el receptor descarga elementos concretos, pulsa \textit{Descargar todo} o rechaza el envío, verificando la integridad SHA-256. & RF-07, RF-08, RF-09, RF-10 \\
+  \textbf{CU-02} & Recibir un paquete con aprobación manual & Usuario local o autenticado & El dispositivo escucha en la vista de recepción. Al llegar un manifiesto de un remitente que no es de confianza o sin sesión activa, la app muestra el listado de elementos; el receptor descarga elementos concretos, pulsa \textit{Descargar todo} o rechaza el envío, verificando la integridad SHA-256. & RF-07, RF-09, RF-10 \\
   \addlinespace
   \textbf{CU-03} & Evaluar remitente de confianza en recepción & Usuario autenticado & Al recibirse un manifiesto, el núcleo verifica la sesión activa, el estado de confianza y la huella Ed25519 del remitente. Si coincide con un contacto de confianza, autoriza la descarga automática sin requerir confirmación manual. & RF-01, RF-08, RF-10, RF-15 \\
   \addlinespace
