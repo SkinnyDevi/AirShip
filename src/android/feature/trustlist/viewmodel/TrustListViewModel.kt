@@ -393,12 +393,15 @@ class TrustListViewModel(
     fun toggleTrust(peer: PeerBridgeModel) {
         if (!isSessionAuthenticated()) return
         viewModelScope.launch {
-            val syncResult = if (peer.isTrusted) {
+            if (peer.isTrusted) {
+                val syncResult = trustedContactsCoordinator?.syncDeleteContact(peer.identifier)
+                if (syncResult is TrustedContactsResult.Failure) {
+                    _uiState.update { it.copy(errorMessage = syncResult.uiText) }
+                    return@launch
+                }
                 coreBridge.removePeer(peer.identifier)
-                trustedContactsCoordinator?.syncDeleteContact(peer.identifier)
             } else {
-                coreBridge.setPeerTrust(peer.identifier, true)
-                trustedContactsCoordinator?.syncUpsertContact(
+                val syncResult = trustedContactsCoordinator?.syncUpsertContact(
                     TrustedContactRecord(
                         peerIdentifier = peer.identifier,
                         displayAlias = peer.displayAlias,
@@ -408,9 +411,11 @@ class TrustListViewModel(
                         isTrusted = true
                     )
                 )
-            }
-            if (syncResult is TrustedContactsResult.Failure) {
-                _uiState.update { it.copy(errorMessage = syncResult.uiText) }
+                if (syncResult is TrustedContactsResult.Failure) {
+                    _uiState.update { it.copy(errorMessage = syncResult.uiText) }
+                    return@launch
+                }
+                coreBridge.setPeerTrust(peer.identifier, true)
             }
             loadPeers()
         }
@@ -425,11 +430,12 @@ class TrustListViewModel(
             }
             is TrustListConfirmationAction.AddUser -> {
                 viewModelScope.launch {
-                    coreBridge.removePeer(action.identifier)
                     val syncResult = trustedContactsCoordinator?.syncDeleteContact(action.identifier)
                     if (syncResult is TrustedContactsResult.Failure) {
                         _uiState.update { it.copy(errorMessage = syncResult.uiText) }
+                        return@launch
                     }
+                    coreBridge.removePeer(action.identifier)
                     loadPeers()
                 }
             }
@@ -454,24 +460,33 @@ class TrustListViewModel(
             val directoryEntry = when (val lookupResult = peerDirectoryLookup?.lookupPeer(trimmedId)) {
                 is DeviceRegistryResult.Success -> lookupResult.value
                 is DeviceRegistryResult.Failure -> {
-                    if (existingPeer == null) {
-                        _uiState.update { it.copy(errorMessage = lookupResult.uiText) }
-                        return@launch
-                    }
-                    null
+                    _uiState.update { it.copy(errorMessage = lookupResult.uiText) }
+                    return@launch
                 }
                 null -> null
             }
 
             val contactRecord = when {
-                directoryEntry != null -> addDirectoryPeer(directoryEntry, existingPeer)
-                existingPeer != null -> addExistingPeer(existingPeer)
-                else -> addPlaceholderPeer(trimmedId)
+                directoryEntry != null -> buildDirectoryContactRecord(directoryEntry, existingPeer)
+                existingPeer != null -> buildExistingContactRecord(existingPeer)
+                else -> buildPlaceholderContactRecord(trimmedId)
             }
             val syncResult = trustedContactsCoordinator?.syncUpsertContact(contactRecord)
             if (syncResult is TrustedContactsResult.Failure) {
                 _uiState.update { it.copy(errorMessage = syncResult.uiText) }
+                return@launch
             }
+            if (directoryEntry != null) {
+                directoryRefreshedPeerIds.add(directoryEntry.userNameId)
+            }
+            coreBridge.addPeer(
+                identifier = contactRecord.peerIdentifier,
+                alias = contactRecord.displayAlias,
+                fingerprintHex = contactRecord.fingerprintHex,
+                isTrusted = true,
+                avatarEmoji = contactRecord.avatarEmoji,
+                deviceName = contactRecord.deviceName
+            )
             _uiState.value = _uiState.value.copy(
                 newUserIdInput = "",
                 isAddDrawerExpanded = false
@@ -480,7 +495,7 @@ class TrustListViewModel(
         }
     }
 
-    private suspend fun addDirectoryPeer(
+    private fun buildDirectoryContactRecord(
         entry: PeerDirectoryEntry,
         existingPeer: PeerBridgeModel?
     ): TrustedContactRecord {
@@ -490,15 +505,6 @@ class TrustListViewModel(
         val resolvedFingerprint = entry.fingerprintHex.takeIf { it.length == 64 }
             ?: existingPeer?.fingerprintHex?.takeIf { it.length == 64 }
             ?: "0".repeat(64)
-        directoryRefreshedPeerIds.add(entry.userNameId)
-        coreBridge.addPeer(
-            identifier = entry.userNameId,
-            alias = resolvedAlias,
-            fingerprintHex = resolvedFingerprint,
-            isTrusted = true,
-            avatarEmoji = resolvedEmoji,
-            deviceName = resolvedDeviceName
-        )
         return TrustedContactRecord(
             peerIdentifier = entry.userNameId,
             displayAlias = resolvedAlias,
@@ -510,16 +516,8 @@ class TrustListViewModel(
         )
     }
 
-    private suspend fun addExistingPeer(existingPeer: PeerBridgeModel): TrustedContactRecord {
+    private fun buildExistingContactRecord(existingPeer: PeerBridgeModel): TrustedContactRecord {
         val resolvedFingerprint = existingPeer.fingerprintHex.ifBlank { "0".repeat(64) }
-        coreBridge.addPeer(
-            identifier = existingPeer.identifier,
-            alias = existingPeer.displayAlias,
-            fingerprintHex = resolvedFingerprint,
-            isTrusted = true,
-            avatarEmoji = existingPeer.avatarEmoji,
-            deviceName = existingPeer.deviceName
-        )
         return TrustedContactRecord(
             peerIdentifier = existingPeer.identifier,
             displayAlias = existingPeer.displayAlias,
@@ -530,19 +528,11 @@ class TrustListViewModel(
         )
     }
 
-    private suspend fun addPlaceholderPeer(identifier: String): TrustedContactRecord {
-        val placeholderFingerprint = "0".repeat(64)
-        coreBridge.addPeer(
-            identifier = identifier,
-            alias = identifier,
-            fingerprintHex = placeholderFingerprint,
-            isTrusted = true
-        )
-        return TrustedContactRecord(
+    private fun buildPlaceholderContactRecord(identifier: String): TrustedContactRecord =
+        TrustedContactRecord(
             peerIdentifier = identifier,
             displayAlias = identifier,
-            fingerprintHex = placeholderFingerprint,
+            fingerprintHex = "0".repeat(64),
             isTrusted = true
         )
-    }
 }

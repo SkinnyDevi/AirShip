@@ -494,27 +494,31 @@ class SettingsViewModel(
     ) {
         val previousUsername = _uiState.value.profile.username
         val updatedProfile = _uiState.value.profile.copy(username = normalizedUsername)
-        userAccountStore.saveProfile(updatedProfile)
         val undo = if (allowUndo && previousUsername.isNotBlank() && previousUsername != normalizedUsername) {
             SettingsUndoAction.RestoreUsername(previousUsername)
         } else {
             null
         }
-        _uiState.update {
-            it.copy(
-                profile = updatedProfile,
-                feedbackMessage = if (allowUndo) {
-                    UiText.Resource(R.string.airship_username_saved)
-                } else {
-                    UiText.Resource(R.string.airship_change_undone)
-                },
-                feedbackTone = if (allowUndo) AirShipSnackbarTone.Success else AirShipSnackbarTone.Info,
-                undoAction = undo
-            )
-        }
         viewModelScope.launch {
+            val cloudResult = syncCloudUsernameIfAuthenticated(normalizedUsername, updatedProfile.email)
+            if (cloudResult is CloudUserAccountResult.Failure) {
+                emitFeedback(cloudResult.uiText, AirShipSnackbarTone.Error)
+                return@launch
+            }
+            userAccountStore.saveProfile(updatedProfile)
+            _uiState.update {
+                it.copy(
+                    profile = updatedProfile,
+                    feedbackMessage = if (allowUndo) {
+                        UiText.Resource(R.string.airship_username_saved)
+                    } else {
+                        UiText.Resource(R.string.airship_change_undone)
+                    },
+                    feedbackTone = if (allowUndo) AirShipSnackbarTone.Success else AirShipSnackbarTone.Info,
+                    undoAction = undo
+                )
+            }
             coreBridge.updateLocalAlias(normalizedUsername)
-            syncCloudUsernameIfAuthenticated(normalizedUsername, updatedProfile.email)
             syncCurrentDeviceIfAuthenticated()
             onLocalIdentityChanged()
         }
@@ -526,27 +530,31 @@ class SettingsViewModel(
     ) {
         val previousEmoji = _uiState.value.profile.avatarEmoji
         val updatedProfile = _uiState.value.profile.copy(avatarEmoji = normalizedEmoji)
-        userAccountStore.saveProfile(updatedProfile)
         val undo = if (allowUndo && previousEmoji != normalizedEmoji) {
             SettingsUndoAction.RestoreAvatarEmoji(previousEmoji)
         } else {
             null
         }
-        _uiState.update {
-            it.copy(
-                profile = updatedProfile,
-                feedbackMessage = if (allowUndo) {
-                    UiText.Resource(R.string.airship_avatar_updated)
-                } else {
-                    UiText.Resource(R.string.airship_change_undone)
-                },
-                feedbackTone = if (allowUndo) AirShipSnackbarTone.Success else AirShipSnackbarTone.Info,
-                undoAction = undo
-            )
-        }
         viewModelScope.launch {
+            val cloudResult = syncCloudAvatarEmojiIfAuthenticated(normalizedEmoji)
+            if (cloudResult is CloudUserAccountResult.Failure) {
+                emitFeedback(cloudResult.uiText, AirShipSnackbarTone.Error)
+                return@launch
+            }
+            userAccountStore.saveProfile(updatedProfile)
+            _uiState.update {
+                it.copy(
+                    profile = updatedProfile,
+                    feedbackMessage = if (allowUndo) {
+                        UiText.Resource(R.string.airship_avatar_updated)
+                    } else {
+                        UiText.Resource(R.string.airship_change_undone)
+                    },
+                    feedbackTone = if (allowUndo) AirShipSnackbarTone.Success else AirShipSnackbarTone.Info,
+                    undoAction = undo
+                )
+            }
             coreBridge.updateLocalAvatarEmoji(normalizedEmoji)
-            syncCloudAvatarEmojiIfAuthenticated(normalizedEmoji)
             syncCurrentDeviceIfAuthenticated()
             onLocalIdentityChanged()
         }
@@ -574,15 +582,20 @@ class SettingsViewModel(
         onLocalIdentityChanged()
     }
 
-    private suspend fun syncCloudUsernameIfAuthenticated(username: String, fallbackEmail: String) {
-        val account = authService?.currentSession?.currentAccount ?: return
+    private suspend fun syncCloudUsernameIfAuthenticated(
+        username: String,
+        fallbackEmail: String
+    ): CloudUserAccountResult<Unit>? {
+        val account = authService?.currentSession?.currentAccount ?: return null
         val email = account.email.ifBlank { fallbackEmail }
-        cloudUserAccountStore?.updateUsername(account.uid, email, username)
+        return cloudUserAccountStore?.updateUsername(account.uid, email, username)
     }
 
-    private suspend fun syncCloudAvatarEmojiIfAuthenticated(avatarEmoji: String) {
-        val uid = authService?.currentSession?.currentAccount?.uid ?: return
-        cloudUserAccountStore?.updateAvatarEmoji(uid, avatarEmoji)
+    private suspend fun syncCloudAvatarEmojiIfAuthenticated(
+        avatarEmoji: String
+    ): CloudUserAccountResult<Unit>? {
+        val uid = authService?.currentSession?.currentAccount?.uid ?: return null
+        return cloudUserAccountStore?.updateAvatarEmoji(uid, avatarEmoji)
     }
 
     private fun persistUpdatedDeviceName(

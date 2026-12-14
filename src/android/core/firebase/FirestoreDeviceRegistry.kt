@@ -22,7 +22,8 @@ private object FirestoreRegistryCollections {
 }
 
 class FirestoreDeviceRegistry(
-    private val firestore: FirebaseFirestore
+    private val firestore: FirebaseFirestore,
+    private val networkGuard: FirebaseNetworkGuard = FirebaseNetworkGuard()
 ) : DeviceRegistrySyncing, PeerDirectoryLookingUp {
 
     override suspend fun registerDevice(
@@ -52,35 +53,45 @@ class FirestoreDeviceRegistry(
             "updatedAt" to FieldValue.serverTimestamp()
         )
 
-        val batch = firestore.batch()
-        batch.set(deviceDocument(uid, record.userNameId), devicePayload, SetOptions.merge())
-        batch.set(peerDirectoryDocument(record.userNameId), directoryPayload, SetOptions.merge())
-        batch.commit().await()
+        networkGuard.runRequest {
+            val batch = firestore.batch()
+            batch.set(deviceDocument(uid, record.userNameId), devicePayload, SetOptions.merge())
+            batch.set(peerDirectoryDocument(record.userNameId), directoryPayload, SetOptions.merge())
+            batch.commit().await()
+        }
         DeviceRegistryResult.Success(Unit)
     }.getOrElse { error ->
-        DeviceRegistryResult.Failure(
-            message = error.localizedMessage ?: "Failed to register device",
-            uiText = error.localizedMessage?.let(UiText::Plain) ?: UiText.Resource(R.string.airship_failed_to_register_device)
+        val (message, uiText) = resolveFirebaseFailureMessage(
+            error = error,
+            fallbackMessage = "Failed to register device",
+            fallbackUiText = UiText.Resource(R.string.airship_failed_to_register_device)
         )
+        DeviceRegistryResult.Failure(message = message, uiText = uiText)
     }
 
     override suspend fun unregisterDevice(
         uid: String,
         userNameId: String
     ): DeviceRegistryResult<Unit> = runCatching {
-        deviceDocument(uid, userNameId).delete().await()
+        networkGuard.runRequest {
+            deviceDocument(uid, userNameId).delete().await()
+        }
         deleteOwnedPeerDirectoryEntrySafely(uid, userNameId)
         DeviceRegistryResult.Success(Unit)
     }.getOrElse { error ->
-        DeviceRegistryResult.Failure(
-            message = error.localizedMessage ?: "Failed to unregister device",
-            uiText = error.localizedMessage?.let(UiText::Plain) ?: UiText.Resource(R.string.airship_failed_to_unregister_device)
+        val (message, uiText) = resolveFirebaseFailureMessage(
+            error = error,
+            fallbackMessage = "Failed to unregister device",
+            fallbackUiText = UiText.Resource(R.string.airship_failed_to_unregister_device)
         )
+        DeviceRegistryResult.Failure(message = message, uiText = uiText)
     }
 
     override suspend fun listDevices(uid: String): DeviceRegistryResult<List<RegisteredDeviceRecord>> =
         runCatching {
-            val snapshot = userDevicesCollection(uid).get().await()
+            val snapshot = networkGuard.runRequest {
+                userDevicesCollection(uid).get().await()
+            }
             val records = snapshot.documents.mapNotNull { doc ->
                 val userNameId = doc.getString("userNameId") ?: doc.id
                 val fingerprintHex = doc.getString("fingerprintHex") ?: return@mapNotNull null
@@ -97,37 +108,48 @@ class FirestoreDeviceRegistry(
             }
             DeviceRegistryResult.Success(records)
         }.getOrElse { error ->
-            DeviceRegistryResult.Failure(
-                message = error.localizedMessage ?: "Failed to list devices",
-                uiText = error.localizedMessage?.let(UiText::Plain) ?: UiText.Resource(R.string.airship_failed_to_list_devices)
+            val (message, uiText) = resolveFirebaseFailureMessage(
+                error = error,
+                fallbackMessage = "Failed to list devices",
+                fallbackUiText = UiText.Resource(R.string.airship_failed_to_list_devices)
             )
+            DeviceRegistryResult.Failure(message = message, uiText = uiText)
         }
 
     override suspend fun deleteAllDevicesForAccount(uid: String): DeviceRegistryResult<Unit> =
         runCatching {
-            val snapshot = userDevicesCollection(uid).get().await()
+            val snapshot = networkGuard.runRequest {
+                userDevicesCollection(uid).get().await()
+            }
+            if (snapshot.isEmpty) return DeviceRegistryResult.Success(Unit)
             val userNameIds = snapshot.documents.map { doc ->
                 doc.getString("userNameId")?.takeIf { it.isNotBlank() } ?: doc.id
             }
             userNameIds.forEach { userNameId ->
                 deleteOwnedPeerDirectoryEntrySafely(uid, userNameId)
             }
-            val batch = firestore.batch()
-            snapshot.documents.forEach { doc -> batch.delete(doc.reference) }
-            batch.commit().await()
+            networkGuard.runRequest {
+                val batch = firestore.batch()
+                snapshot.documents.forEach { doc -> batch.delete(doc.reference) }
+                batch.commit().await()
+            }
             DeviceRegistryResult.Success(Unit)
         }.getOrElse { error ->
-            DeviceRegistryResult.Failure(
-                message = error.localizedMessage ?: "Failed to delete account devices",
-                uiText = error.localizedMessage?.let(UiText::Plain) ?: UiText.Resource(R.string.airship_failed_to_delete_account_devices)
+            val (message, uiText) = resolveFirebaseFailureMessage(
+                error = error,
+                fallbackMessage = "Failed to delete account devices",
+                fallbackUiText = UiText.Resource(R.string.airship_failed_to_delete_account_devices)
             )
+            DeviceRegistryResult.Failure(message = message, uiText = uiText)
         }
 
     private suspend fun deleteOwnedPeerDirectoryEntrySafely(uid: String, userNameId: String) {
         runCatching {
-            val directoryDoc = peerDirectoryDocument(userNameId).get().await()
-            if (directoryDoc.exists() && directoryDoc.getString("ownerUid") == uid) {
-                directoryDoc.reference.delete().await()
+            networkGuard.runRequest {
+                val directoryDoc = peerDirectoryDocument(userNameId).get().await()
+                if (directoryDoc.exists() && directoryDoc.getString("ownerUid") == uid) {
+                    directoryDoc.reference.delete().await()
+                }
             }
         }
     }
@@ -136,18 +158,23 @@ class FirestoreDeviceRegistry(
         runCatching {
             val trimmed = userNameId.trim()
             if (trimmed.isEmpty()) return DeviceRegistryResult.Success(null)
-            val exactDoc = peerDirectoryDocument(trimmed).get().await()
-            decodePeerDirectoryEntry(exactDoc)?.let { return DeviceRegistryResult.Success(it) }
+            val entry = networkGuard.runRequest {
+                val exactDoc = peerDirectoryDocument(trimmed).get().await()
+                decodePeerDirectoryEntry(exactDoc)?.let { return@runRequest it }
 
-            val uppercased = trimmed.uppercase()
-            if (uppercased == trimmed) return DeviceRegistryResult.Success(null)
-            val uppercasedDoc = peerDirectoryDocument(uppercased).get().await()
-            DeviceRegistryResult.Success(decodePeerDirectoryEntry(uppercasedDoc))
+                val uppercased = trimmed.uppercase()
+                if (uppercased == trimmed) return@runRequest null
+                val uppercasedDoc = peerDirectoryDocument(uppercased).get().await()
+                decodePeerDirectoryEntry(uppercasedDoc)
+            }
+            DeviceRegistryResult.Success(entry)
         }.getOrElse { error ->
-            DeviceRegistryResult.Failure(
-                message = error.localizedMessage ?: "Failed to lookup peer",
-                uiText = error.localizedMessage?.let(UiText::Plain) ?: UiText.Resource(R.string.airship_failed_to_lookup_peer)
+            val (message, uiText) = resolveFirebaseFailureMessage(
+                error = error,
+                fallbackMessage = "Failed to lookup peer",
+                fallbackUiText = UiText.Resource(R.string.airship_failed_to_lookup_peer)
             )
+            DeviceRegistryResult.Failure(message = message, uiText = uiText)
         }
 
     private fun decodePeerDirectoryEntry(doc: DocumentSnapshot): PeerDirectoryEntry? {

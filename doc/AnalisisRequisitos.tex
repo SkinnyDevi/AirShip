@@ -1,0 +1,199 @@
+% Análisis de requisitos
+\label{sec:req}
+\begingroup
+\setlength{\emergencystretch}{3em}
+
+A continuación se recogen los actores que interactúan con AirShip, los requisitos funcionales y no funcionales identificados para la aplicación, así como los casos de uso e historias de usuario que describen los flujos principales de comportamiento. Todos los requisitos se formulan de manera identificable y verificable para servir de referencia al diseño, la implementación y las pruebas recogidas en el capítulo~\ref{sec:pruebas}.
+
+\section{Actores del sistema}
+\label{sec:req-actores}
+
+El comportamiento de AirShip depende del estado de autenticación del usuario local y de la presencia de otros dispositivos en la red local. La tabla~\ref{tab:req-actores} resume los actores humanos y externos que intervienen en el sistema.
+
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{8.4cm}@{}}
+  \caption{Actores que interactúan con AirShip y su papel en el sistema.}\label{tab:req-actores}\\
+  \toprule
+  \textbf{Actor} & \textbf{Tipo} & \textbf{Descripción y alcance} \\
+  \midrule
+  \endfirsthead
+  \multicolumn{3}{c}{\tablename\ \thetable\ (continuación)} \\
+  \addlinespace[4pt]
+  \toprule
+  \textbf{Actor} & \textbf{Tipo} & \textbf{Descripción y alcance} \\
+  \midrule
+  \endhead
+  \midrule
+  \multicolumn{3}{r}{\footnotesize\textit{Continúa en la página siguiente\ldots}} \\
+  \endfoot
+  \bottomrule
+  \endlastfoot
+  Usuario local (sin sesión) & Humano (primario) & Persona que utiliza la aplicación sin iniciar sesión en Firebase. Puede descubrir dispositivos cercanos, preparar y enviar paquetes en red local, recibir paquetes mediante confirmación manual, configurar el alias, el avatar y la apariencia local, y revisar permisos y estado de red. No puede gestionar la lista de confianza ni habilitar descargas automáticas. \\
+  \addlinespace
+  Usuario autenticado & Humano (primario) & Usuario con sesión activa en Firebase Authentication. Hereda todas las capacidades del usuario local y añade la gestión de la lista de confianza (alta por \texttt{USER\_\allowbreak NAME\_\allowbreak ID}, marcado de confianza y eliminación), la sincronización en la nube de su perfil, sus dispositivos propios y sus contactos de confianza, y la autorización de descargas automáticas para remitentes de confianza. \\
+  \addlinespace
+  Dispositivo par (\textit{peer}) & Sistema externo & Otro equipo que ejecuta AirShip dentro de la misma red local (Wi-Fi o punto de acceso móvil), anunciado mediante mDNS (\texttt{\_airship.\allowbreak\_tcp.\allowbreak local.}) y capaz de intercambiar manifiestos y bloques de datos sobre TCP. \\
+  \addlinespace
+  Servicios de plataforma y nube & Sistema externo & Servicios nativos de descubrimiento y almacenamiento (Bonjour y selectores del sistema en iOS; \texttt{NsdManager}, \texttt{MulticastLock} y \texttt{MediaStore} en Android) y Firebase (Authentication y Cloud Firestore) para cuentas, directorio \texttt{peerDirectory} y lista de confianza. \\
+\end{longtable}
+}
+
+\section{Requisitos funcionales}
+\label{sec:req-funcionales}
+
+Los requisitos funcionales se agrupan en seis bloques acordes con las áreas de la aplicación: identidad y descubrimiento local, preparación y envío de paquetes, recepción y evaluación de confianza, autenticación y cuenta, lista de confianza, y ajustes del sistema. Cada requisito incorpora un identificador único y un criterio concreto de verificación (tabla~\ref{tab:req-funcionales}).
+
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{1.4cm} >{\raggedright\arraybackslash}p{2.9cm} >{\raggedright\arraybackslash}p{5.8cm} >{\raggedright\arraybackslash}p{4.5cm}@{}}
+  \caption{Requisitos funcionales identificados y sus criterios de verificación.}\label{tab:req-funcionales}\\
+  \toprule
+  \textbf{ID} & \textbf{Área} & \textbf{Descripción del requisito} & \textbf{Criterio de verificación} \\
+  \midrule
+  \endfirsthead
+  \multicolumn{4}{c}{\tablename\ \thetable\ (continuación)} \\
+  \addlinespace[4pt]
+  \toprule
+  \textbf{ID} & \textbf{Área} & \textbf{Descripción del requisito} & \textbf{Criterio de verificación} \\
+  \midrule
+  \endhead
+  \midrule
+  \multicolumn{4}{r}{\footnotesize\textit{Continúa en la página siguiente\ldots}} \\
+  \endfoot
+  \bottomrule
+  \endlastfoot
+  \textbf{RF-01} & Identidad local & Generar de forma persistente en el primer arranque un par de claves Ed25519, su huella criptográfica SHA-256 y un identificador legible \texttt{USER\_\allowbreak NAME\_\allowbreak ID}. & Al reiniciar la aplicación, la huella pública y el \texttt{USER\_\allowbreak NAME\_\allowbreak ID} se mantienen idénticos en \texttt{identity.json}. \\
+  \addlinespace
+  \textbf{RF-02} & Descubrimiento & Anunciar el dispositivo en la red local y descubrir equipos cercanos mediante mDNS (\texttt{\_airship.\allowbreak\_tcp.\allowbreak local.}) indicando puerto TCP, alias, versión de protocolo y huella pública. & Dos dispositivos en la misma red Wi-Fi se detectan mutuamente sin introducir direcciones IP manuales. \\
+  \addlinespace
+  \textbf{RF-03} & Descubrimiento & Mostrar los pares detectados en el radar de recepción y en el selector de envío (vista radar y lista), distinguiendo contactos guardados y dispositivos propios de la cuenta. & Los pares activos aparecen y desaparecen de la vista al conectarse o desconectarse de la red local. \\
+  \addlinespace
+  \textbf{RF-04} & Envío & Permitir preparar un paquete adjuntando elementos desde cuatro orígenes: galería de fotos, captura con cámara, selector de archivos del sistema y texto introducido o pegado desde el portapapeles. & Se añaden correctamente elementos de los cuatro tipos a la cola de preparación en iOS y Android. \\
+  \addlinespace
+  \textbf{RF-05} & Envío & Mostrar los elementos preparados con su icono de tipo, nombre y tamaño, permitir eliminar elementos individuales y presentar un estado vacío cuando no haya adjuntos. & Al eliminar un adjunto desaparece de la lista; al vaciar la cola se muestra el estado sin archivos y se deshabilita el envío. \\
+  \addlinespace
+  \textbf{RF-06} & Envío & Enviar el paquete directamente al destinatario seleccionado mediante el protocolo TCP en tramas (\texttt{0x01}--\texttt{0x09}), informando del progreso en tiempo real y permitiendo cancelar el envío en curso. & El progreso avanza durante la transferencia y la cancelación interrumpe el envío notificando al usuario. \\
+  \addlinespace
+  \textbf{RF-07} & Recepción & Abrir la pestaña de transferencias directamente en modo recepción (con conmutador superior \textit{Enviar}/\textit{Recibir}) dejando el dispositivo a la escucha de paquetes entrantes. & Al iniciar la aplicación se muestra la vista de recepción en espera y el servidor TCP queda escuchando. \\
+  \addlinespace
+  \textbf{RF-08} & Recepción y confianza & Evaluar cada manifiesto entrante (\texttt{0x01}) comprobando si existe sesión Firebase activa, si el remitente figura como contacto de confianza y si su huella criptográfica coincide con la registrada. & Las pruebas unitarias del núcleo y del caso de uso autorizan descarga automática solo cuando se cumplen las tres condiciones. \\
+  \addlinespace
+  \textbf{RF-09} & Recepción & Cuando el remitente no es de confianza o no hay sesión iniciada, pausar la transferencia en estado pendiente, mostrar los elementos del manifiesto y permitir descargar elementos individuales (\texttt{0x03}), descargar todos o rechazar el paquete. & El receptor puede descargar un único archivo, pulsar \textit{Descargar todo} o rechazar el paquete sin guardar los elementos omitidos. \\
+  \addlinespace
+  \textbf{RF-10} & Recepción & Verificar el tamaño en bytes y la suma SHA-256 de cada elemento recibido antes de exportarlo al almacenamiento local, mostrando al finalizar el resumen de elementos guardados junto con el alias del remitente. & Un archivo íntegro se guarda y aparece en el resumen con el alias del emisor; una suma errónea dispara un error de transferencia. \\
+  \addlinespace
+  \textbf{RF-11} & Autenticación & Permitir registrar una cuenta, iniciar sesión y solicitar el restablecimiento de contraseña mediante correo y contraseña con Firebase Authentication, validando el formato y el dominio del correo. & Se completan el registro, el inicio de sesión y el envío de correo de recuperación; los correos inválidos muestran error antes de enviar. \\
+  \addlinespace
+  \textbf{RF-12} & Cuenta & Permitir cerrar sesión (revocando localmente la confianza sincronizada) y eliminar definitivamente la cuenta junto con sus datos en Cloud Firestore. & Tras cerrar sesión se bloquean las acciones de confianza; tras eliminar la cuenta se borran sus documentos y se cierra la sesión. \\
+  \addlinespace
+  \textbf{RF-13} & Lista de confianza & Restringir el alta y la modificación de contactos de confianza a usuarios autenticados, mostrando un aviso de inicio de sesión cuando no exista sesión activa. & Sin sesión iniciada, la pestaña de lista de confianza muestra la pantalla de acceso y oculta los controles de modificación. \\
+  \addlinespace
+  \textbf{RF-14} & Lista de confianza & Permitir copiar el \texttt{USER\_\allowbreak NAME\_\allowbreak ID} propio al portapapeles, filtrar contactos existentes y añadir contactos remotos buscándolos por \texttt{USER\_\allowbreak NAME\_\allowbreak ID} en \texttt{peerDirectory}. & Al introducir un \texttt{USER\_\allowbreak NAME\_\allowbreak ID} válido el contacto se resuelve y se añade a la lista; si no existe se informa al usuario. \\
+  \addlinespace
+  \textbf{RF-15} & Lista de confianza & Permitir activar o desactivar la marca de confianza (icono de corazón) y eliminar contactos, sincronizando los cambios entre el almacenamiento local y Cloud Firestore. & Los cambios en la marca de confianza o borrados persisten tras reiniciar la app y se reflejan en otro dispositivo con la misma cuenta. \\
+  \addlinespace
+  \textbf{RF-16} & Ajustes & Permitir modificar el alias, el emoji de avatar y el nombre del dispositivo, propagando los cambios de forma reactiva al resto de pantallas, así como restablecer la identidad local. & Al cambiar el alias o el emoji, la insignia de identidad en recepción y ajustes se actualiza sin reiniciar la aplicación. \\
+  \addlinespace
+  \textbf{RF-17} & Ajustes & Mostrar el estado actual de los permisos relevantes del sistema (red local, cámara, galería/almacenamiento y notificaciones) y ofrecer acceso directo a los ajustes del sistema operativo. & Cada permiso refleja su estado real y el botón de configuración abre la pantalla de ajustes de la aplicación en el sistema. \\
+  \addlinespace
+  \textbf{RF-18} & Ajustes & Mostrar información de diagnóstico de la interfaz de red local y permitir reiniciar manualmente el servicio de descubrimiento y transporte. & Al pulsar el reinicio, el transporte detiene y vuelve a levantar el oyente TCP y el anuncio mDNS actualizando el estado en pantalla. \\
+  \addlinespace
+  \textbf{RF-19} & Ajustes & Permitir elegir el modo de apariencia de la interfaz (sistema, claro u oscuro) y conservar la preferencia entre ejecuciones. & El tema visual cambia inmediatamente y se mantiene al cerrar y volver a abrir la aplicación. \\
+\end{longtable}
+}
+
+\section{Requisitos no funcionales}
+\label{sec:req-no-funcionales}
+
+Los requisitos no funcionales establecen las garantías de privacidad, rendimiento, portabilidad, mantenibilidad, arquitectura y calidad que condicionan el diseño técnico de AirShip (tabla~\ref{tab:req-no-funcionales}).
+
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{1.5cm} >{\raggedright\arraybackslash}p{2.8cm} >{\raggedright\arraybackslash}p{5.7cm} >{\raggedright\arraybackslash}p{4.5cm}@{}}
+  \caption{Requisitos no funcionales identificados y sus criterios de verificación.}\label{tab:req-no-funcionales}\\
+  \toprule
+  \textbf{ID} & \textbf{Categoría} & \textbf{Descripción del requisito} & \textbf{Criterio de verificación} \\
+  \midrule
+  \endfirsthead
+  \multicolumn{4}{c}{\tablename\ \thetable\ (continuación)} \\
+  \addlinespace[4pt]
+  \toprule
+  \textbf{ID} & \textbf{Categoría} & \textbf{Descripción del requisito} & \textbf{Criterio de verificación} \\
+  \midrule
+  \endhead
+  \midrule
+  \multicolumn{4}{r}{\footnotesize\textit{Continúa en la página siguiente\ldots}} \\
+  \endfoot
+  \bottomrule
+  \endlastfoot
+  \textbf{RNF-01} & Operación local & Las transferencias de archivos y texto deben realizarse íntegramente en la red local sin conexión a internet ni servidores intermedios de relé. & Una transferencia completa entre dos dispositivos funciona en una red Wi-Fi aislada sin salida a internet. \\
+  \addlinespace
+  \textbf{RNF-02} & Seguridad y privacidad & La clave privada Ed25519 nunca debe salir del dispositivo. El acceso a \texttt{users/\{uid\}} en Cloud Firestore debe limitarse al propietario autenticado y el listado global de \texttt{peerDirectory} debe permanecer denegado. & Inspección del código del núcleo y validación de las reglas declaradas en \texttt{firestore.rules}. \\
+  \addlinespace
+  \textbf{RNF-03} & Rendimiento y fluidez & Todas las operaciones de red, FFI, cálculo SHA-256 y entrada/salida de archivos deben ejecutarse fuera del hilo principal mediante transmisión en bloques de 64\,KiB, evitando bloqueos de la interfaz. & La interfaz permanece interactiva durante el envío y la recepción de archivos de varios megabytes en ambas plataformas. \\
+  \addlinespace
+  \textbf{RNF-04} & Ciclo de vida y segundo plano & Las transferencias activas deben resistir cambios de configuración y transiciones breves a segundo plano mediante aserciones de tarea en iOS y un servicio en primer plano con \texttt{MulticastLock} y contenedor a nivel de aplicación en Android. & Al rotar la pantalla en Android o cambiar brevemente de aplicación durante un envío, el transporte y la transferencia no se pierden. \\
+  \addlinespace
+  \textbf{RNF-05} & Portabilidad y compatibilidad & La solución debe ofrecer clientes nativos en Swift~6/SwiftUI (iOS) y Kotlin~2/Jetpack Compose (Android~8.0 / API~26 o superior), compartiendo un núcleo único en Rust (edición 2024) enlazado con UniFFI~0.28. & Ambas aplicaciones compilan con sus cadenas de herramientas nativas y comparten exactamente la misma especificación de protocolo. \\
+  \addlinespace
+  \textbf{RNF-06} & Fiabilidad de persistencia & La escritura de los archivos locales de identidad, pares y registros (\texttt{identity.json}, \texttt{peers.json} y \texttt{transfer\_\allowbreak logs.json}) debe realizarse de forma atómica para evitar corrupción ante cierres inesperados. & Pruebas del crate \texttt{storage} verifican escritura atómica y recuperación íntegra tras lecturas sucesivas. \\
+  \addlinespace
+  \textbf{RNF-07} & Mantenibilidad & El código debe respetar una arquitectura limpia simétrica por capas donde el dominio puro no importe frameworks de interfaz, SDK de la nube ni APIs del sistema operativo. & El objetivo \texttt{AirShipDomain} compila con cero dependencias externas y la estructura de capas coincide en iOS y Android. \\
+  \addlinespace
+  \textbf{RNF-08} & Usabilidad & La interfaz debe mantener una barra de navegación inferior persistente de tres pestañas, retroalimentación clara de estados (escucha, carga, error, vacío) y coherencia visual entre iOS y Android en modo claro y oscuro. & Revisión de todas las pantallas principales en ambos sistemas operativos verificando legibilidad y respuesta a cada acción. \\
+  \addlinespace
+  \textbf{RNF-09} & Tolerancia a fallos & La aplicación debe detectar pérdidas o cambios de interfaz de red, ofrecer recuperación automática o manual y presentar errores tipados comprensibles sin cierres inesperados. & Desconectar la red Wi-Fi durante el uso o una transferencia muestra un aviso controlado y permite reanudar al recuperar la red. \\
+  \addlinespace
+  \textbf{RNF-10} & Verificabilidad & El núcleo compartido y los clientes nativos deben contar con pruebas automatizadas ejecutadas en flujos de integración continua (GitHub Actions). & Los flujos \texttt{core-test.yml}, \texttt{ios-test.yml} y \texttt{android-test.yml} ejecutan las pruebas unitarias y de compilación sin errores. \\
+\end{longtable}
+}
+
+\section{Casos de uso e historias de usuario}
+\label{sec:req-casos-uso}
+
+Para concretar cómo se articulan los requisitos anteriores en recorridos reales de uso, la tabla~\ref{tab:req-casos-uso} sintetiza los seis casos de uso principales del sistema y su trazabilidad con los requisitos funcionales.
+
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{1.3cm} >{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{5.4cm} >{\raggedright\arraybackslash}p{2.2cm}@{}}
+  \caption{Casos de uso principales de AirShip y trazabilidad con requisitos funcionales.}\label{tab:req-casos-uso}\\
+  \toprule
+  \textbf{ID} & \textbf{Caso de uso} & \textbf{Actor} & \textbf{Flujo principal resumido} & \textbf{Requisitos} \\
+  \midrule
+  \endfirsthead
+  \multicolumn{5}{c}{\tablename\ \thetable\ (continuación)} \\
+  \addlinespace[4pt]
+  \toprule
+  \textbf{ID} & \textbf{Caso de uso} & \textbf{Actor} & \textbf{Flujo principal resumido} & \textbf{Requisitos} \\
+  \midrule
+  \endhead
+  \midrule
+  \multicolumn{5}{r}{\footnotesize\textit{Continúa en la página siguiente\ldots}} \\
+  \endfoot
+  \bottomrule
+  \endlastfoot
+  \textbf{CU-01} & Preparar y enviar un paquete en red local & Usuario local o autenticado & El usuario abre la vista de envío, adjunta fotos, capturas de cámara, archivos o texto, elige un dispositivo cercano descubierto por mDNS y lanza la transferencia observando el progreso hasta su finalización o cancelación. & RF-02, RF-03, RF-04, RF-05, RF-06 \\
+  \addlinespace
+  \textbf{CU-02} & Recibir un paquete con aprobación manual & Usuario local o autenticado & El dispositivo escucha en la vista de recepción. Al llegar un manifiesto de un remitente que no es de confianza o sin sesión activa, la app muestra el listado de elementos; el receptor descarga elementos concretos, pulsa \textit{Descargar todo} o rechaza el envío, verificando la integridad SHA-256. & RF-07, RF-08, RF-09, RF-10 \\
+  \addlinespace
+  \textbf{CU-03} & Evaluar remitente de confianza en recepción & Usuario autenticado & Al recibirse un manifiesto, el núcleo verifica la sesión activa, el estado de confianza y la huella Ed25519 del remitente. Si coincide con un contacto de confianza, autoriza la descarga automática sin requerir confirmación manual. & RF-01, RF-08, RF-10, RF-15 \\
+  \addlinespace
+  \textbf{CU-04} & Gestionar la lista de confianza & Usuario autenticado & Desde la segunda pestaña, el usuario copia su \texttt{USER\_\allowbreak NAME\_\allowbreak ID}, busca e incorpora un contacto remoto por \texttt{USER\_\allowbreak NAME\_\allowbreak ID} mediante \texttt{peerDirectory}, activa o desactiva su estado de confianza o lo elimina de la lista. & RF-13, RF-14, RF-15 \\
+  \addlinespace
+  \textbf{CU-05} & Autenticarse y gestionar la cuenta & Usuario local o autenticado & El usuario se registra, inicia sesión o recupera su contraseña mediante Firebase Authentication. Una vez autenticado, puede cerrar sesión revocando la confianza local o eliminar definitivamente su cuenta y sus datos en la nube. & RF-11, RF-12, RF-13 \\
+  \addlinespace
+  \textbf{CU-06} & Configurar identidad, permisos y red & Usuario local o autenticado & Desde la pestaña de ajustes, el usuario edita su alias, emoji o nombre de dispositivo, cambia el tema visual, revisa el estado de permisos del sistema o reinicia el servicio de descubrimiento de red local. & RF-01, RF-16, RF-17, RF-18, RF-19 \\
+\end{longtable}
+}
+
+De forma complementaria, las siguientes historias de usuario resumen las necesidades prioritarias desde la perspectiva del usuario final:
+
+\begin{itemize}
+  \item \textbf{HU-01 (Envío multiplataforma sin internet):} \textit{Como} usuario con dispositivos iOS y Android en una misma red Wi-Fi, \textit{quiero} seleccionar varias fotografías, archivos o un fragmento de texto y enviarlos directamente a un equipo cercano, \textit{para} compartir contenido sin depender de internet ni de servicios externos.
+  \item \textbf{HU-02 (Control selectivo de recepción):} \textit{Como} receptor de un paquete enviado por un desconocido o sin haber iniciado sesión, \textit{quiero} revisar el listado de elementos antes de guardarlos y elegir cuáles descargar o rechazar el envío, \textit{para} evitar almacenar archivos no deseados.
+  \item \textbf{HU-03 (Descarga automática para contactos de confianza):} \textit{Como} usuario autenticado que comparte archivos habitualmente con personas conocidas o con mis propios dispositivos, \textit{quiero} marcar determinados contactos en mi lista de confianza mediante su \texttt{USER\_\allowbreak NAME\_\allowbreak ID}, \textit{para} autorizar la recepción automática de sus paquetes verificando su identidad criptográfica.
+  \item \textbf{HU-04 (Diagnóstico y control de red local):} \textit{Como} usuario en una red cambiante, \textit{quiero} consultar el estado de los permisos y de la interfaz de red local y poder reiniciar el descubrimiento desde ajustes, \textit{para} resolver rápidamente problemas de visibilidad entre dispositivos.
+\end{itemize}
+
+\endgroup

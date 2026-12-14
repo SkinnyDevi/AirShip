@@ -9,7 +9,7 @@ import android.net.NetworkRequest
 import java.net.Inet4Address
 import java.net.NetworkInterface
 
-private val LocalLanInterfacePrefixes = listOf("wlan", "ap", "swlan", "softap", "p2p", "eth")
+private val LocalHotspotInterfacePrefixes = listOf("ap", "swlan", "softap")
 
 interface WifiConnectivityMonitoring {
     fun hasActiveWifi(): Boolean
@@ -17,12 +17,12 @@ interface WifiConnectivityMonitoring {
     fun stopObserving()
 }
 
-internal fun hasActiveLocalLanOrHotspotInterface(): Boolean = runCatching {
+internal fun hasActiveLocalHotspotInterface(): Boolean = runCatching {
     val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching false
     interfaces.toList().any { iface ->
         val name = iface.name.lowercase()
-        val isLanInterface = LocalLanInterfacePrefixes.any { name.startsWith(it) }
-        if (!isLanInterface || !iface.isUp || iface.isLoopback) return@any false
+        val isHotspotInterface = LocalHotspotInterfacePrefixes.any { name.startsWith(it) }
+        if (!isHotspotInterface || !iface.isUp || iface.isLoopback) return@any false
         iface.inetAddresses.toList().any { address ->
             address is Inet4Address && address.isSiteLocalAddress
         }
@@ -40,12 +40,25 @@ class AndroidWifiConnectivityMonitor(
     private var registeredCallback: ConnectivityManager.NetworkCallback? = null
     private var lastKnownAddressSignature: String? = null
 
-    override fun hasActiveWifi(): Boolean {
+    override fun hasActiveWifi(): Boolean = hasActiveWifi(excludingNetwork = null)
+
+    @Suppress("DEPRECATION")
+    private fun hasActiveWifi(excludingNetwork: Network?): Boolean {
         val manager = connectivityManager ?: return true
         val activeNetwork = manager.activeNetwork
-        val capabilities = activeNetwork?.let { manager.getNetworkCapabilities(it) }
-        if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) return true
-        return hasActiveLocalLanOrHotspotInterface()
+        if (activeNetwork != null && activeNetwork != excludingNetwork) {
+            val capabilities = manager.getNetworkCapabilities(activeNetwork)
+            if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) return true
+        }
+        val hasOtherWifi = runCatching {
+            manager.allNetworks.any { network ->
+                network != excludingNetwork &&
+                    manager.getNetworkCapabilities(network)
+                        ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+            }
+        }.getOrDefault(false)
+        if (hasOtherWifi) return true
+        return excludingNetwork == null && hasActiveLocalHotspotInterface()
     }
 
     override fun startObserving() {
@@ -72,7 +85,7 @@ class AndroidWifiConnectivityMonitor(
             override fun onAvailable(network: Network) = onWifiAvailable()
 
             override fun onLost(network: Network) {
-                if (hasActiveWifi()) return
+                if (hasActiveWifi(excludingNetwork = network)) return
                 lastKnownAddressSignature = null
                 onWifiLost()
             }

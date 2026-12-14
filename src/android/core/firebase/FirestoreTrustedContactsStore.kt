@@ -20,6 +20,7 @@ import kotlinx.coroutines.tasks.await
 private object FirestoreTrustedContactsCollections {
     const val Users = "users"
     const val TrustedContacts = "trustedContacts"
+    const val MaxBatchDeleteCount = 450
 }
 
 private fun DocumentSnapshot.toTrustedContactRecord(): TrustedContactRecord? {
@@ -37,7 +38,8 @@ private fun DocumentSnapshot.toTrustedContactRecord(): TrustedContactRecord? {
 }
 
 class FirestoreTrustedContactsStore(
-    private val firestore: FirebaseFirestore
+    private val firestore: FirebaseFirestore,
+    private val networkGuard: FirebaseNetworkGuard = FirebaseNetworkGuard()
 ) : TrustedContactsSyncing {
 
     override fun observeTrustedContacts(uid: String): Flow<List<TrustedContactRecord>> = callbackFlow {
@@ -74,16 +76,20 @@ class FirestoreTrustedContactsStore(
             put("updatedAt", FieldValue.serverTimestamp())
             normalized.linkedUid?.takeIf { it.isNotBlank() }?.let { put("linkedUid", it) }
         }
-        trustedContactDocument(uid, normalized.peerIdentifier)
-            .set(payload, SetOptions.merge())
-            .await()
+        networkGuard.runRequest {
+            trustedContactDocument(uid, normalized.peerIdentifier)
+                .set(payload, SetOptions.merge())
+                .await()
+        }
         TrustedContactsResult.Success(Unit)
     }.getOrElse { error ->
         Log.e("AirShipFirestore", "upsertTrustedContact failed for uid=$uid peer=${contact.peerIdentifier}", error)
-        TrustedContactsResult.Failure(
-            message = error.localizedMessage ?: "Failed to save trusted contact",
-            uiText = error.localizedMessage?.let(UiText::Plain) ?: UiText.Resource(R.string.airship_failed_to_save_trusted_contact)
+        val (message, uiText) = resolveFirebaseFailureMessage(
+            error = error,
+            fallbackMessage = "Failed to save trusted contact",
+            fallbackUiText = UiText.Resource(R.string.airship_failed_to_save_trusted_contact)
         )
+        TrustedContactsResult.Failure(message = message, uiText = uiText)
     }
 
     override suspend fun deleteTrustedContact(
@@ -92,29 +98,42 @@ class FirestoreTrustedContactsStore(
     ): TrustedContactsResult<Unit> = runCatching {
         val trimmedId = peerIdentifier.trim()
         if (trimmedId.isEmpty()) return TrustedContactsResult.Success(Unit)
-        trustedContactDocument(uid, trimmedId).delete().await()
+        networkGuard.runRequest {
+            trustedContactDocument(uid, trimmedId).delete().await()
+        }
         TrustedContactsResult.Success(Unit)
     }.getOrElse { error ->
         Log.e("AirShipFirestore", "deleteTrustedContact failed for uid=$uid peer=$peerIdentifier", error)
-        TrustedContactsResult.Failure(
-            message = error.localizedMessage ?: "Failed to delete trusted contact",
-            uiText = error.localizedMessage?.let(UiText::Plain) ?: UiText.Resource(R.string.airship_failed_to_delete_trusted_contact)
+        val (message, uiText) = resolveFirebaseFailureMessage(
+            error = error,
+            fallbackMessage = "Failed to delete trusted contact",
+            fallbackUiText = UiText.Resource(R.string.airship_failed_to_delete_trusted_contact)
         )
+        TrustedContactsResult.Failure(message = message, uiText = uiText)
     }
 
     override suspend fun deleteAllTrustedContacts(uid: String): TrustedContactsResult<Unit> =
         runCatching {
-            val snapshot = trustedContactsCollection(uid).get().await()
-            if (snapshot.isEmpty) return TrustedContactsResult.Success(Unit)
-            val batch = firestore.batch()
-            snapshot.documents.forEach { doc -> batch.delete(doc.reference) }
-            batch.commit().await()
+            val collection = trustedContactsCollection(uid)
+            val documentIds = networkGuard.runRequest {
+                collection.get().await().documents.map { it.id }
+            }
+            if (documentIds.isEmpty()) return TrustedContactsResult.Success(Unit)
+            documentIds.chunked(FirestoreTrustedContactsCollections.MaxBatchDeleteCount).forEach { chunk ->
+                networkGuard.runRequest {
+                    val batch = firestore.batch()
+                    chunk.forEach { docId -> batch.delete(collection.document(docId)) }
+                    batch.commit().await()
+                }
+            }
             TrustedContactsResult.Success(Unit)
         }.getOrElse { error ->
-            TrustedContactsResult.Failure(
-                message = error.localizedMessage ?: "Failed to clear trusted contacts",
-                uiText = error.localizedMessage?.let(UiText::Plain) ?: UiText.Resource(R.string.airship_failed_to_clear_trusted_contacts)
+            val (message, uiText) = resolveFirebaseFailureMessage(
+                error = error,
+                fallbackMessage = "Failed to clear trusted contacts",
+                fallbackUiText = UiText.Resource(R.string.airship_failed_to_clear_trusted_contacts)
             )
+            TrustedContactsResult.Failure(message = message, uiText = uiText)
         }
 
     private fun trustedContactsCollection(uid: String) = firestore

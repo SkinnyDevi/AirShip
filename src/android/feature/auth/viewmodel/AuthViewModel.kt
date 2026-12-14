@@ -79,6 +79,10 @@ class AuthViewModel(
         _uiState.value = AuthFormUiState()
     }
 
+    fun dismissFeedback() {
+        _uiState.update { it.copy(errorMessage = null, infoMessage = null) }
+    }
+
     fun makeForgotPasswordViewModel(): ForgotPasswordViewModel =
         ForgotPasswordViewModel(
             authService = authService,

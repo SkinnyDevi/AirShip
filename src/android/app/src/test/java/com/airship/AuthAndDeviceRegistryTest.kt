@@ -2,6 +2,7 @@ package com.airship
 
 import com.airship.corebridge.MockCoreBridge
 import com.airship.corebridge.PeerBridgeModel
+import com.airship.designsystem.AirShipFeedbackDefaults
 import com.airship.designsystem.UiText
 import com.skdvcsm.airship.R
 import com.airship.features.auth.AccountDeviceRegistryCoordinator
@@ -253,6 +254,30 @@ class AuthAndDeviceRegistryTest {
         assertEquals(AuthResult.Failure(AuthError.AccountNotFound), signInMissingAccount)
         val resetMissingAccount = authService.sendPasswordReset("missing@example.com")
         assertEquals(AuthResult.Failure(AuthError.AccountNotFound), resetMissingAccount)
+    }
+
+    @Test
+    fun testAuthAndForgotPasswordDismissFeedbackAndDefaultDelay() = runTest {
+        assertEquals(2_000L, AirShipFeedbackDefaults.AutoDismissDelayMs)
+
+        val authService = InMemoryAuthService()
+        val authViewModel = AuthViewModel(authService = authService)
+        authViewModel.updateEmail("not-an-email")
+        authViewModel.updatePassword("StrongPass1!")
+        authViewModel.submit()
+        assertNotNull(authViewModel.uiState.value.errorMessage)
+
+        authViewModel.dismissFeedback()
+        assertNull(authViewModel.uiState.value.errorMessage)
+        assertNull(authViewModel.uiState.value.infoMessage)
+
+        val forgotViewModel = authViewModel.makeForgotPasswordViewModel()
+        forgotViewModel.sendResetEmail()
+        assertNotNull(forgotViewModel.uiState.value.errorMessage)
+
+        forgotViewModel.dismissFeedback()
+        assertNull(forgotViewModel.uiState.value.errorMessage)
+        assertNull(forgotViewModel.uiState.value.statusMessage)
     }
 
     @Test
