@@ -28,6 +28,8 @@ Para garantizar un comportamiento idéntico en ambas plataformas sin duplicar l�
 
 ## Funcionalidades
 
+- [Tabla Kanban de tareas en Trello](https://trello.com/b/vSa7EgmV/airship)
+
 - **Transferencia directa en red local**: envío y recepción por TCP sin servidores de relé, con fragmentación en bloques y verificación de tamaño y suma **SHA-256** por elemento.
 - **Paquetes multi-origen**: preparación de envíos con archivos del sistema, fotografías de la galería, capturas de cámara y texto pegado.
 - **Descubrimiento automático y búsqueda directa**: anuncio y detección local mediante mDNS (`_airship._tcp.local.`), además de búsqueda de contactos por `USER_NAME_ID`.
