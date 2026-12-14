@@ -28,7 +28,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -39,8 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
@@ -51,39 +48,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airship.designsystem.AirShipColors
+import com.airship.designsystem.AirShipFeedbackCard
 import com.skdvcsm.airship.R
-
-@Composable
-private fun ForgotPasswordFeedbackBanner(
-    text: String,
-    accentColor: Color,
-    icon: ImageVector
-) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = accentColor.copy(alpha = 0.14f),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                text = text,
-                color = accentColor,
-                fontSize = 13.sp,
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -156,16 +122,18 @@ fun ForgotPasswordSheet(
             )
 
             uiState.errorMessage?.let { error ->
-                ForgotPasswordFeedbackBanner(
-                    text = error.asString(),
+                AirShipFeedbackCard(
+                    message = error.asString(),
                     accentColor = AirShipColors.DestructiveRed,
-                    icon = Icons.Rounded.ErrorOutline
+                    icon = Icons.Rounded.ErrorOutline,
+                    onDismiss = viewModel::dismissFeedback
                 )
             } ?: uiState.statusMessage?.let { status ->
-                ForgotPasswordFeedbackBanner(
-                    text = status.asString(),
+                AirShipFeedbackCard(
+                    message = status.asString(),
                     accentColor = AirShipColors.StatusGreen,
-                    icon = Icons.Rounded.CheckCircle
+                    icon = Icons.Rounded.CheckCircle,
+                    onDismiss = viewModel::dismissFeedback
                 )
             }
 

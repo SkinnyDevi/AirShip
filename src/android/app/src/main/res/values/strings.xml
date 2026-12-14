@@ -179,11 +179,8 @@
     <string name="airship_access_photos_videos_and_files_to_share_with_nea">Access photos, videos, and files to share with nearby peers.</string>
     <string name="airship_open_str">Open %s</string>
     <string name="airship_interface_status">Interface Status</string>
-    <string name="airship_save_location">Save Location</string>
     <string name="airship_certificate_fingerprint">Certificate Fingerprint</string>
     <string name="airship_restart_local_network">Restart Local Network</string>
-    <string name="airship_reset_identity_certificate">Reset Identity Certificate</string>
-    <string name="airship_reset_identity_certificate_2">Reset Identity Certificate?</string>
     <string name="airship_reset">Reset</string>
     <string name="airship_payload_cannot_be_empty">Payload cannot be empty.</string>
     <string name="airship_peer_str_is_not_reachable_on_wi_fi">Peer \'%s\' is not reachable on Wi-Fi</string>
@@ -222,7 +219,6 @@
     <string name="airship_shown_alongside_your_name_to_nearby_airship_devi">Shown alongside your name to nearby AirShip devices.</string>
     <string name="airship_synced_with_your_airship_account_device_identity">Synced with your AirShip account. Device identity keys stay stored locally on this device.</string>
     <string name="airship_device_identity_keys_stay_stored_locally_on_this">Device identity keys stay stored locally on this device. LAN transfers never leave your Wi-Fi network.</string>
-    <string name="airship_peers_that_previously_trusted_this_device_will_n">Peers that previously trusted this device will need to verify your new fingerprint.</string>
     <string name="airship_account_deleted">Account deleted</string>
     <string name="airship_airship_blimp_logo">AirShip Blimp Logo</string>
     <string name="airship_trusted_str">Trusted %s</string>
@@ -257,7 +253,7 @@
     <string name="airship_photo">Photo</string>
     <string name="airship_file">File</string>
     <string name="airship_starting_local_network">Starting Local Network...</string>
-    <string name="airship_wi_fi_hotspot_lan_active">Wi-Fi / Hotspot LAN Active</string>
+    <string name="airship_wi_fi_hotspot_lan_active">Local Wi-Fi</string>
     <string name="airship_waiting_for_wi_fi_or_hotspot">Waiting for Wi-Fi or Hotspot</string>
     <string name="airship_reconnecting_local_network_attempt_num">Reconnecting Local Network (Attempt %d)...</string>
     <string name="airship_network_error_str">Network Error: %s</string>

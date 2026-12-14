@@ -275,8 +275,7 @@ fun SettingsScreen(
                     SettingsDestination.LocalNetworkDiscovery -> LocalNetworkDiscoverySubScreen(
                         uiState = uiState,
                         onBack = viewModel::navigateBack,
-                        onRestartNetwork = viewModel::restartLocalNetwork,
-                        onResetCertificate = viewModel::resetCertificate
+                        onRestartNetwork = viewModel::restartLocalNetwork
                     )
                 }
             }

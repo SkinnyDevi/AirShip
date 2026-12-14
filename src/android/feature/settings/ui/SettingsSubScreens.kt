@@ -83,6 +83,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airship.corebridge.NetworkInterfaceState
@@ -950,39 +951,8 @@ internal fun LocalNetworkDiscoverySubScreen(
     uiState: SettingsUiState,
     onBack: () -> Unit,
     onRestartNetwork: () -> Unit,
-    onResetCertificate: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var isResetConfirmVisible by remember { mutableStateOf(false) }
-
-    if (isResetConfirmVisible) {
-        AlertDialog(
-            onDismissRequest = { isResetConfirmVisible = false },
-            shape = RoundedCornerShape(28.dp),
-            containerColor = AirShipColors.SecondaryCardBackground,
-            title = { Text(stringResource(R.string.airship_reset_identity_certificate_2), color = AirShipColors.TextPrimary, fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    stringResource(R.string.airship_peers_that_previously_trusted_this_device_will_n),
-                    color = AirShipColors.TextSecondary
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    isResetConfirmVisible = false
-                    onResetCertificate()
-                }) {
-                    Text(stringResource(R.string.airship_reset), color = AirShipColors.DestructiveRed, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { isResetConfirmVisible = false }) {
-                    Text(stringResource(R.string.airship_cancel), color = AirShipColors.TextSecondary)
-                }
-            }
-        )
-    }
-
     Column(
         modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -1000,18 +970,29 @@ internal fun LocalNetworkDiscoverySubScreen(
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(text = stringResource(R.string.airship_interface_status), color = AirShipColors.TextPrimary, fontWeight = FontWeight.Medium)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.airship_interface_status),
+                        color = AirShipColors.TextPrimary,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
                     val statusColor = when (uiState.networkState) {
                         is NetworkInterfaceState.Active -> AirShipColors.StatusGreen
                         is NetworkInterfaceState.Failed, is NetworkInterfaceState.Stopped -> AirShipColors.DestructiveRed
                         else -> Color(0xFFFF9500)
                     }
-                    Text(text = uiState.networkStatus.asString(), color = statusColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(text = stringResource(R.string.airship_save_location), color = AirShipColors.TextPrimary, fontWeight = FontWeight.Medium)
-                    Text(text = uiState.destinationFolderPath, color = AirShipColors.TextSecondary, fontSize = 13.sp)
+                    Text(
+                        text = uiState.networkStatus.asString(),
+                        color = statusColor,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.End
+                    )
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(text = stringResource(R.string.airship_certificate_fingerprint), color = AirShipColors.TextSecondary, fontSize = 12.sp)
@@ -1041,15 +1022,6 @@ internal fun LocalNetworkDiscoverySubScreen(
                 Spacer(modifier = Modifier.size(8.dp))
                 Text(text = stringResource(R.string.airship_restart_local_network), fontWeight = FontWeight.SemiBold)
             }
-        }
-        OutlinedButton(
-            onClick = { isResetConfirmVisible = true },
-            modifier = Modifier.fillMaxWidth(),
-            shape = CircleShape,
-            border = BorderStroke(1.dp, AirShipColors.DestructiveRed.copy(alpha = 0.6f)),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = AirShipColors.DestructiveRed)
-        ) {
-            Text(text = stringResource(R.string.airship_reset_identity_certificate), fontWeight = FontWeight.SemiBold)
         }
     }
 }

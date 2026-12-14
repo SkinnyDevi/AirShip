@@ -179,11 +179,8 @@
     <string name="airship_access_photos_videos_and_files_to_share_with_nea">Accede a fotos, vídeos y archivos para compartir con dispositivos cercanos.</string>
     <string name="airship_open_str">Abrir %s</string>
     <string name="airship_interface_status">Estado de la interfaz</string>
-    <string name="airship_save_location">Ubicación de guardado</string>
     <string name="airship_certificate_fingerprint">Huella del certificado</string>
     <string name="airship_restart_local_network">Reiniciar red local</string>
-    <string name="airship_reset_identity_certificate">Restablecer certificado de identidad</string>
-    <string name="airship_reset_identity_certificate_2">¿Restablecer certificado de identidad?</string>
     <string name="airship_reset">Restablecer</string>
     <string name="airship_payload_cannot_be_empty">El contenido no puede estar vacío.</string>
     <string name="airship_peer_str_is_not_reachable_on_wi_fi">El dispositivo \'%s\' no es accesible por Wi-Fi</string>
@@ -222,7 +219,6 @@
     <string name="airship_shown_alongside_your_name_to_nearby_airship_devi">Se muestra junto a tu nombre en dispositivos AirShip cercanos.</string>
     <string name="airship_synced_with_your_airship_account_device_identity">Sincronizado con tu cuenta de AirShip. Las claves de identidad permanecen almacenadas localmente en este dispositivo.</string>
     <string name="airship_device_identity_keys_stay_stored_locally_on_this">Las claves de identidad permanecen almacenadas localmente en este dispositivo. Las transferencias LAN nunca salen de tu red Wi-Fi.</string>
-    <string name="airship_peers_that_previously_trusted_this_device_will_n">Los dispositivos que confiaban anteriormente en este dispositivo deberán verificar tu nueva huella.</string>
     <string name="airship_account_deleted">Cuenta eliminada</string>
     <string name="airship_airship_blimp_logo">Logo de AirShip</string>
     <string name="airship_trusted_str">De confianza %s</string>
@@ -257,7 +253,7 @@
     <string name="airship_photo">Foto</string>
     <string name="airship_file">Archivo</string>
     <string name="airship_starting_local_network">Iniciando red local...</string>
-    <string name="airship_wi_fi_hotspot_lan_active">Red local Wi-Fi / Zona Wi-Fi activa</string>
+    <string name="airship_wi_fi_hotspot_lan_active">Red local Wi-Fi</string>
     <string name="airship_waiting_for_wi_fi_or_hotspot">Esperando Wi-Fi o Zona Wi-Fi</string>
     <string name="airship_reconnecting_local_network_attempt_num">Reconectando red local (intento %d)...</string>
     <string name="airship_network_error_str">Error de red: %s</string>

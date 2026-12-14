@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -60,6 +61,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airship.designsystem.AirShipColors
+import com.airship.designsystem.AirShipFeedbackCard
 import com.skdvcsm.airship.R
 
 @Composable
@@ -287,10 +289,19 @@ fun AuthFlowSheet(
                 PasswordRequirementsChecklist(status = uiState.passwordRequirements)
             }
             uiState.errorMessage?.let { error ->
-                Text(text = error.asString(), color = AirShipColors.DestructiveRed, fontSize = 13.sp)
-            }
-            uiState.infoMessage?.let { info ->
-                Text(text = info.asString(), color = AirShipColors.StatusGreen, fontSize = 13.sp)
+                AirShipFeedbackCard(
+                    message = error.asString(),
+                    accentColor = AirShipColors.DestructiveRed,
+                    icon = Icons.Rounded.ErrorOutline,
+                    onDismiss = viewModel::dismissFeedback
+                )
+            } ?: uiState.infoMessage?.let { info ->
+                AirShipFeedbackCard(
+                    message = info.asString(),
+                    accentColor = AirShipColors.StatusGreen,
+                    icon = Icons.Rounded.CheckCircle,
+                    onDismiss = viewModel::dismissFeedback
+                )
             }
             val submitButtonContainerColor by animateColorAsState(
                 targetValue = if (uiState.canSubmit) {
