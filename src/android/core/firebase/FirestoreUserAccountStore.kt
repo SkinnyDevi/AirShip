@@ -81,14 +81,17 @@ private fun buildAvatarEmojiUpdatePayload(avatarEmoji: String): Map<String, Any>
 // -----------------------------------------------------------------------------
 
 class FirestoreUserAccountStore(
-    private val firestore: FirebaseFirestore
+    private val firestore: FirebaseFirestore,
+    private val networkGuard: FirebaseNetworkGuard = FirebaseNetworkGuard()
 ) : CloudUserAccountStore {
 
     override suspend fun fetchOrBootstrapProfile(
         account: AuthenticatedAccount,
         fallbackUsername: String
     ): CloudUserAccountResult<UserAccountProfile> = runCatching {
-        val snapshot = userDocument(account.uid).get().await()
+        val snapshot = networkGuard.runRequest {
+            userDocument(account.uid).get().await()
+        }
         val profile = if (snapshot.exists()) {
             decodeCloudUserProfile(snapshot, account, fallbackUsername)
         } else {
@@ -97,10 +100,12 @@ class FirestoreUserAccountStore(
         CloudUserAccountResult.Success(profile)
     }.getOrElse { error ->
         Log.e("AirShipFirestore", "fetchOrBootstrapProfile failed for uid=${account.uid}", error)
-        CloudUserAccountResult.Failure(
-            message = error.localizedMessage ?: "Failed to load user profile",
-            uiText = error.localizedMessage?.let(UiText::Plain) ?: UiText.Resource(R.string.airship_failed_to_load_user_profile)
+        val (message, uiText) = resolveFirebaseFailureMessage(
+            error = error,
+            fallbackMessage = "Failed to load user profile",
+            fallbackUiText = UiText.Resource(R.string.airship_failed_to_load_user_profile)
         )
+        CloudUserAccountResult.Failure(message = message, uiText = uiText)
     }
 
     override suspend fun updateUsername(
@@ -109,14 +114,18 @@ class FirestoreUserAccountStore(
         username: String
     ): CloudUserAccountResult<Unit> = runCatching {
         val payload = buildUsernameUpdatePayload(username = username, email = email)
-        userDocument(uid).set(payload, SetOptions.merge()).await()
+        networkGuard.runRequest {
+            userDocument(uid).set(payload, SetOptions.merge()).await()
+        }
         CloudUserAccountResult.Success(Unit)
     }.getOrElse { error ->
         Log.e("AirShipFirestore", "updateUsername failed for uid=$uid", error)
-        CloudUserAccountResult.Failure(
-            message = error.localizedMessage ?: "Failed to update username",
-            uiText = error.localizedMessage?.let(UiText::Plain) ?: UiText.Resource(R.string.airship_failed_to_update_username)
+        val (message, uiText) = resolveFirebaseFailureMessage(
+            error = error,
+            fallbackMessage = "Failed to update username",
+            fallbackUiText = UiText.Resource(R.string.airship_failed_to_update_username)
         )
+        CloudUserAccountResult.Failure(message = message, uiText = uiText)
     }
 
     override suspend fun updateAvatarEmoji(
@@ -124,25 +133,33 @@ class FirestoreUserAccountStore(
         avatarEmoji: String
     ): CloudUserAccountResult<Unit> = runCatching {
         val payload = buildAvatarEmojiUpdatePayload(avatarEmoji)
-        userDocument(uid).set(payload, SetOptions.merge()).await()
+        networkGuard.runRequest {
+            userDocument(uid).set(payload, SetOptions.merge()).await()
+        }
         CloudUserAccountResult.Success(Unit)
     }.getOrElse { error ->
         Log.e("AirShipFirestore", "updateAvatarEmoji failed for uid=$uid", error)
-        CloudUserAccountResult.Failure(
-            message = error.localizedMessage ?: "Failed to update avatar emoji",
-            uiText = error.localizedMessage?.let(UiText::Plain) ?: UiText.Resource(R.string.airship_failed_to_update_avatar_emoji)
+        val (message, uiText) = resolveFirebaseFailureMessage(
+            error = error,
+            fallbackMessage = "Failed to update avatar emoji",
+            fallbackUiText = UiText.Resource(R.string.airship_failed_to_update_avatar_emoji)
         )
+        CloudUserAccountResult.Failure(message = message, uiText = uiText)
     }
 
     override suspend fun deleteAccountDocument(uid: String): CloudUserAccountResult<Unit> = runCatching {
-        userDocument(uid).delete().await()
+        networkGuard.runRequest {
+            userDocument(uid).delete().await()
+        }
         CloudUserAccountResult.Success(Unit)
     }.getOrElse { error ->
         Log.e("AirShipFirestore", "deleteAccountDocument failed for uid=$uid", error)
-        CloudUserAccountResult.Failure(
-            message = error.localizedMessage ?: "Failed to delete user document",
-            uiText = error.localizedMessage?.let(UiText::Plain) ?: UiText.Resource(R.string.airship_failed_to_delete_user_document)
+        val (message, uiText) = resolveFirebaseFailureMessage(
+            error = error,
+            fallbackMessage = "Failed to delete user document",
+            fallbackUiText = UiText.Resource(R.string.airship_failed_to_delete_user_document)
         )
+        CloudUserAccountResult.Failure(message = message, uiText = uiText)
     }
 
     override fun observeAccountDeleted(uid: String): Flow<Unit> = callbackFlow {
@@ -176,9 +193,11 @@ class FirestoreUserAccountStore(
             email = normalizeCloudEmail(account.email),
             avatarEmoji = CloudUserAccountDefaults.DefaultAvatarEmoji
         )
-        userDocument(account.uid)
-            .set(buildBootstrapUserPayload(initialProfile), SetOptions.merge())
-            .await()
+        networkGuard.runRequest {
+            userDocument(account.uid)
+                .set(buildBootstrapUserPayload(initialProfile), SetOptions.merge())
+                .await()
+        }
         return initialProfile
     }
 

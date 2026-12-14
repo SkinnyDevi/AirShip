@@ -42,13 +42,14 @@ object FirebaseAppBootstrap {
         }
 
         val firestore = FirebaseFirestore.getInstance()
-        val firestoreRegistry = FirestoreDeviceRegistry(firestore)
+        val networkGuard = FirebaseNetworkGuard(context)
+        val firestoreRegistry = FirestoreDeviceRegistry(firestore, networkGuard)
         return CloudServicesBundle(
-            authService = FirebaseAuthAdapter(FirebaseAuth.getInstance()),
-            cloudUserAccountStore = FirestoreUserAccountStore(firestore),
+            authService = FirebaseAuthAdapter(FirebaseAuth.getInstance(), networkGuard),
+            cloudUserAccountStore = FirestoreUserAccountStore(firestore, networkGuard),
             deviceRegistry = firestoreRegistry,
             peerDirectoryLookup = firestoreRegistry,
-            trustedContactsStore = FirestoreTrustedContactsStore(firestore),
+            trustedContactsStore = FirestoreTrustedContactsStore(firestore, networkGuard),
             isLiveFirebaseActive = true
         )
     }

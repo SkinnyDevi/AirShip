@@ -51,33 +51,39 @@ internal fun mapFirebaseAuthErrorCode(errorCode: String, fallbackUiText: UiText)
         else -> AuthError.OperationFailed(fallbackUiText)
     }
 
-private fun mapFirebaseAuthError(error: Throwable): AuthError = when (error) {
-    is FirebaseNetworkException -> AuthError.NetworkUnavailable
-    is FirebaseTooManyRequestsException -> AuthError.TooManyRequests
-    is FirebaseAuthInvalidUserException -> AuthError.AccountNotFound
-    is FirebaseAuthRecentLoginRequiredException -> AuthError.RequiresRecentLogin
-    is FirebaseAuthUserCollisionException -> AuthError.EmailAlreadyInUse
-    is FirebaseAuthWeakPasswordException ->
-        AuthError.WeakPassword(AuthValidationDefaults.MinimumPasswordLength)
-    is FirebaseAuthInvalidCredentialsException ->
-        mapFirebaseAuthErrorCode(
-            errorCode = error.errorCode,
-            fallbackUiText = AuthError.InvalidCredentials.uiText
-        )
-    is FirebaseAuthException ->
-        mapFirebaseAuthErrorCode(
-            errorCode = error.errorCode,
-            fallbackUiText = error.localizedMessage?.let(UiText::Plain)
+private fun mapFirebaseAuthError(error: Throwable): AuthError {
+    if (isFirebaseNetworkError(error)) {
+        return AuthError.NetworkUnavailable
+    }
+    return when (error) {
+        is FirebaseNetworkException -> AuthError.NetworkUnavailable
+        is FirebaseTooManyRequestsException -> AuthError.TooManyRequests
+        is FirebaseAuthInvalidUserException -> AuthError.AccountNotFound
+        is FirebaseAuthRecentLoginRequiredException -> AuthError.RequiresRecentLogin
+        is FirebaseAuthUserCollisionException -> AuthError.EmailAlreadyInUse
+        is FirebaseAuthWeakPasswordException ->
+            AuthError.WeakPassword(AuthValidationDefaults.MinimumPasswordLength)
+        is FirebaseAuthInvalidCredentialsException ->
+            mapFirebaseAuthErrorCode(
+                errorCode = error.errorCode,
+                fallbackUiText = AuthError.InvalidCredentials.uiText
+            )
+        is FirebaseAuthException ->
+            mapFirebaseAuthErrorCode(
+                errorCode = error.errorCode,
+                fallbackUiText = error.localizedMessage?.let(UiText::Plain)
+                    ?: UiText.Resource(R.string.airship_authentication_failed)
+            )
+        else -> AuthError.OperationFailed(
+            error.localizedMessage?.let(UiText::Plain)
                 ?: UiText.Resource(R.string.airship_authentication_failed)
         )
-    else -> AuthError.OperationFailed(
-        error.localizedMessage?.let(UiText::Plain)
-            ?: UiText.Resource(R.string.airship_authentication_failed)
-    )
+    }
 }
 
 class FirebaseAuthAdapter(
-    private val firebaseAuth: FirebaseAuth
+    private val firebaseAuth: FirebaseAuth,
+    private val networkGuard: FirebaseNetworkGuard = FirebaseNetworkGuard()
 ) : AuthService {
 
     private val isCreatingAccount = AtomicBoolean(false)
@@ -96,7 +102,9 @@ class FirebaseAuthAdapter(
 
     override suspend fun signIn(email: String, password: String): AuthResult<AuthenticatedAccount> =
         runCatching {
-            val result = firebaseAuth.signInWithEmailAndPassword(email, password).await()
+            val result = networkGuard.runRequest {
+                firebaseAuth.signInWithEmailAndPassword(email, password).await()
+            }
             val account = result.user.toAuthSessionState().currentAccount
                 ?: return AuthResult.Failure(AuthError.OperationFailed(UiText.Resource(R.string.airship_missing_user_session)))
             _sessionFlow.value = AuthSessionState.SignedIn(account)
@@ -110,14 +118,18 @@ class FirebaseAuthAdapter(
     ): AuthResult<AuthenticatedAccount> {
         isCreatingAccount.set(true)
         return try {
-            val result = firebaseAuth.createUserWithEmailAndPassword(email, password).await()
-            val user = result.user
-                ?: return AuthResult.Failure(AuthError.OperationFailed(UiText.Resource(R.string.airship_account_creation_returned_no_user)))
-            val profileUpdate = UserProfileChangeRequest.Builder()
-                .setDisplayName(username)
-                .build()
-            user.updateProfile(profileUpdate).await()
-            val account = AuthenticatedAccount(user.uid, user.email ?: email, username)
+            val account = networkGuard.runRequest {
+                val result = firebaseAuth.createUserWithEmailAndPassword(email, password).await()
+                val user = result.user
+                    ?: return@runRequest null
+                val profileUpdate = UserProfileChangeRequest.Builder()
+                    .setDisplayName(username)
+                    .build()
+                user.updateProfile(profileUpdate).await()
+                AuthenticatedAccount(user.uid, user.email ?: email, username)
+            } ?: return AuthResult.Failure(
+                AuthError.OperationFailed(UiText.Resource(R.string.airship_account_creation_returned_no_user))
+            )
             _sessionFlow.value = AuthSessionState.SignedIn(account)
             AuthResult.Success(account)
         } catch (error: Throwable) {
@@ -138,7 +150,9 @@ class FirebaseAuthAdapter(
 
     override suspend fun sendPasswordReset(email: String): AuthResult<Unit> = runCatching {
         firebaseAuth.useAppLanguage()
-        firebaseAuth.sendPasswordResetEmail(email).await()
+        networkGuard.runRequest {
+            firebaseAuth.sendPasswordResetEmail(email).await()
+        }
         AuthResult.Success(Unit)
     }.getOrElse { AuthResult.Failure(mapFirebaseAuthError(it)) }
 
@@ -148,7 +162,9 @@ class FirebaseAuthAdapter(
     ): AuthResult<Unit> = runCatching {
         val user = reauthenticateCurrentUser(currentPassword)
             ?: return AuthResult.Failure(AuthError.NotAuthenticated)
-        user.updatePassword(newPassword).await()
+        networkGuard.runRequest {
+            user.updatePassword(newPassword).await()
+        }
         AuthResult.Success(Unit)
     }.getOrElse { AuthResult.Failure(mapFirebaseAuthError(it)) }
 
@@ -159,7 +175,9 @@ class FirebaseAuthAdapter(
         val user = reauthenticateCurrentUser(currentPassword)
             ?: return AuthResult.Failure(AuthError.NotAuthenticated)
         onBeforeDelete()
-        user.delete().await()
+        networkGuard.runRequest {
+            user.delete().await()
+        }
         runCatching { firebaseAuth.signOut() }
         _sessionFlow.value = AuthSessionState.SignedOut
         AuthResult.Success(Unit)
@@ -168,8 +186,10 @@ class FirebaseAuthAdapter(
     override suspend fun verifyActiveSession(): AuthResult<Unit> {
         val user = firebaseAuth.currentUser ?: return AuthResult.Success(Unit)
         return try {
-            user.reload().await()
-            user.getIdToken(true).await()
+            networkGuard.runRequest {
+                user.reload().await()
+                user.getIdToken(true).await()
+            }
             AuthResult.Success(Unit)
         } catch (error: FirebaseAuthInvalidUserException) {
             runCatching { firebaseAuth.signOut() }
@@ -196,7 +216,9 @@ class FirebaseAuthAdapter(
         val user = firebaseAuth.currentUser ?: return null
         val email = user.email?.takeIf { it.isNotBlank() } ?: return null
         val credential = EmailAuthProvider.getCredential(email, currentPassword)
-        user.reauthenticate(credential).await()
+        networkGuard.runRequest {
+            user.reauthenticate(credential).await()
+        }
         return user
     }
 }
