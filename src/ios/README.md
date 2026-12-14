@@ -1,85 +1,95 @@
-# AirShip iOS Client (src/ios)
+# Cliente iOS de AirShip (`src/ios`)
 
-Native Swift 6 + SwiftUI client for AirShip consuming compiled Rust XCFrameworks via UniFFI.
+Cliente nativo de AirShip para iOS en **Swift 6.2 + SwiftUI** (paquete SwiftPM `AirShipKit` + proyecto `AirShip.xcodeproj`) orientado a **iOS 26 / macOS 26**, que consume el núcleo compartido en Rust (`AirShipCoreFFI.xcframework`) mediante los enlaces Swift generados con UniFFI (`AirShipCoreBindings`).
 
-## Architecture & Directory Structure
+## Cómo funciona
 
-```
+El cliente iOS implementa una **arquitectura limpia / hexagonal simétrica en 5 capas** con flujo de datos unidireccional (UDF) e inyección de dependencias manual por constructor:
+
+1. **Raíz de composición (`AirShipApp.swift` y `AppContainer.swift`)**: instancia `RustAirShipCoreFacade`, los adaptadores de plataforma, los servicios opcionales de Firebase, los coordinadores, los casos de uso y los ViewModels fuera de las vistas SwiftUI, trasladando los cambios de `scenePhase` a `AppLifecycleCoordinator`.
+2. **Dominio puro (`Domain/` — `AirShipDomain`)**: cero dependencias externas. Define los modelos puros, los 5 puertos principales (`LocalIdentityPort`, `NetworkTransportPort`, `PeerDirectoryPort`, `PackageSenderPort`, `PackageReceiverPort`), puertos en la nube, adaptadores en memoria, casos de uso transversales (`SignOutUseCase`, `DeleteAccountUseCase`, `UpdateUserProfileUseCase`, `ResolveAndAddPeerUseCase`, `EvaluateIncomingPackageUseCase`), coordinadores (`AccountDeviceRegistryCoordinator`, `AccountSessionValidationCoordinator`, `TrustedContactsSyncCoordinator`), `SessionAwareUserProfileRepository` y localización.
+3. **Sistema de diseño (`Components/` — `AirShipDesignSystem`)**: tokens de color para modo claro y oscuro (`AirShipTheme.swift`) y componentes reutilizables (`FloatingBottomBar`, `SegmentedToggleView`, `PeerRadarView`, `PeerEmojiAvatarView`, `AirShipFeedbackCard`, `BlimpLogoView`, `PasswordRequirementsChecklistView`).
+4. **Infraestructura (`CoreBridge/` y `Firebase/`)**:
+   - **`CoreBridge/RustCore/`**: `RustAirShipCoreFacade` despacha las llamadas síncronas al FFI de Rust en una cola concurrente dedicada (`com.skdvcsm.airship.rust.ffi`, `.userInitiated`) y publica el estado mediante `AsyncStream` (`identityStream`, `peersStream`, `networkStateStream`). El actor `NetworkTransportCoordinator` gestiona la escucha en puerto efímero `0` y los reinicios, junto con `PeerDirectorySynchronizer` y `TransferSessionCoordinator`.
+   - **`CoreBridge/Platform/`**: descubrimiento Bonjour/mDNS mediante `dnssd` (`BonjourPortAdvertiser`, `BonjourPeerBrowser`, `BonjourEndpointResolver`), `BackgroundTransferAssertion` (`UIApplication.beginBackgroundTask`) para evitar que el sistema suspenda el socket durante una transferencia, `LiveNetworkPathMonitor` (`NWPathMonitor`), `NetworkInterfaceRecoveryWorker` y resolución del modelo de dispositivo/simulador.
+   - **`Firebase/`**: `FirebaseAuthAdapter`, `FirestoreUserAccountStore`, `FirestoreDeviceRegistry`, `FirestoreTrustedContactsStore`, `FirebaseNetworkGuard` (`NWPathMonitor` + tiempo máximo de espera `CloudRequestTimeout` de 8 s que exige confirmación remota antes de mutar perfil o contactos locales) y `FirebaseAppCheckConfigurator` (proveedor Debug frente a App Attest). Si falta `GoogleService-Info.plist`, `AppContainer` usa adaptadores en memoria para que las transferencias locales sigan funcionando con aprobación manual.
+   - **`CoreBridge/Generated/`** y **`CoreBridge/Native/`**: salida de UniFFI ignorada por Git (`AirShipCoreBindings`, en modo de lenguaje Swift 5) y código legado solo-Swift aislado en `AirShipLegacyNative`.
+5. **Funcionalidades (`Features/`)**: `Transfer`, `TrustList`, `Auth` y `Settings`, divididas cada una en `Model/`, `Port/`, `Adapter/`, `ViewModel/` (`@MainActor ObservableObject`) y `UI/`. La pestaña 1 abre directamente en **Recibir** con conmutador superior `Enviar`/`Recibir`; la pestaña 2 aloja la **Lista de confianza** protegida por sesión; la pestaña 3 agrupa **Ajustes** (perfil/cuenta, permisos, diagnóstico de red local y apariencia).
+
+## Estructura de directorios
+
+```text
 src/ios/
-├── AirShip.xcodeproj/      # Xcode iOS App project (AirShip target + AirShip scheme)
-├── Package.swift           # Swift Package Manager manifest (AirShipKit library + AirShipKitTests)
-├── Info.plist              # Platform permissions (mDNS, Camera, Photos)
-├── AirShipApp.swift        # App entry point with primary tab orchestration
-├── CoreBridge/             # UniFFI Swift bindings & reactive Combine/AsyncStream wrappers
-├── DesignSystem/           # Reusable UI primitives (Blimp logo, segmented toggles, floating bottom bar)
-├── Features/
-│   ├── Home/               # Identity display screen (USER_NAME_ID, primary mode switcher)
-│   ├── Send/               # Package builder (Photos, Camera, Files, Text attachments)
-│   ├── Receive/            # Listener view (waiting states, package queues, batch/individual download)
-│   ├── TrustList/          # Contact management (search, inline drawer, heart trust toggle, delete)
-│   └── Settings/           # Device alias, storage paths, certificate reset
-└── Tests/                  # ViewModel state transition tests with fake UniFFI protocol stubs
+├── AirShip.xcodeproj/       # Proyecto Xcode de la app iOS (target y esquema AirShip)
+├── Package.swift            # Manifiesto SwiftPM (módulos AirShipKit y 6 targets de prueba)
+├── AirShipApp.swift         # Punto de entrada y puente de ciclo de vida (scenePhase)
+├── AppContainer.swift       # Raíz de composición e inyección manual de dependencias
+├── Domain/                  # Modelos puros, puertos, casos de uso, coordinadores y localización
+├── Components/              # Tokens visuales y componentes SwiftUI compartidos
+├── CoreBridge/              # Fachada RustCore, Platform (dnssd/NWPathMonitor), Generated y Mock
+├── Firebase/                # Adaptadores opcionales de Firebase Auth / Firestore / App Check
+├── Features/                # Transfer, TrustList, Auth y Settings (Model/Port/Adapter/ViewModel/UI)
+├── Frameworks/              # Salida de AirShipCoreFFI.xcframework (ignorada por Git)
+├── Info.plist               # Permisos de red local, Bonjour (_airship._tcp), cámara, fotos y segundo plano
+├── InfoPlist.xcstrings      # Descripciones localizadas de permisos del sistema (en / es)
+└── Tests/                   # 6 targets XCTest + AirShipTestSupport (238 pruebas con dobles y TCP loopback)
 ```
 
-## Prerequisites
+## Requisitos
 
-- **macOS with Xcode** (Swift 6 toolchain; targets **iOS 26+** and **macOS 26+** in `Package.swift` for Liquid Glass support).
-- Ensure the active command-line developer tools point to `Xcode.app` (not standalone CommandLineTools) to avoid SDK version mismatches:
+- **macOS con Xcode** compatible con **Swift 6.2** y los SDK de **iOS 26 / macOS 26**.
+- **Toolchain de Rust** con los targets de Apple:
   ```bash
-  sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+  rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin
+  # Opcional para simuladores Intel:
+  # rustup target add x86_64-apple-ios
   ```
+- Asegura que `xcode-select` apunte a `Xcode.app` (o exporta `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`).
 
-## Compiling & Running in Xcode
+## Compilación y ejecución
 
-### 1. Running the iOS App on Simulator or iPhone (`AirShip.xcodeproj`)
+### 1. Generar el XCFramework de Rust y los enlaces Swift
 
-1. Open `src/ios/AirShip.xcodeproj` in Xcode (do **not** open `Package.swift` directly if you want to run the app, because `Package.swift` only exposes the `AirShipKit` library).
-2. Select the **AirShip** scheme and choose your connected **iPhone** or an **iOS Simulator**.
-3. For a physical iPhone, open the **AirShip** target > **Signing & Capabilities**, select your Apple **Team**, and set a unique **Bundle Identifier** if needed.
-4. Press **Product > Run** (`Cmd + R`).
-   > *Note*: `AirShipApp` currently initializes views with `MockCoreBridge` until the compiled Rust XCFramework and generated UniFFI Swift bindings are linked into `CoreBridge/`.
+`src/ios/Frameworks/AirShipCoreFFI.xcframework` y `src/ios/CoreBridge/Generated/` no se versionan en Git. Desde la raíz del repositorio ejecuta:
 
-### 2. Building & Testing `AirShipKit` via Swift Package Manager
+```bash
+./scripts/build-ios-rust.sh
+```
 
-1. Open `src/ios/Package.swift` in Xcode (or run `swift test` from CLI) to run `AirShipKitTests`.
-2. Choose a destination (an **iOS Simulator** or **My Mac**) and run **Product > Test** (`Cmd + U`).
+> **Configuración opcional de Firebase**: coloca tu archivo `GoogleService-Info.plist` dentro de `src/ios/` (ignorado por Git). Sin él, `AppContainer` funciona con adaptadores en memoria; en CI se crea un plist vacío de marcador para compilar el simulador.
 
-## Compiling & Testing via CLI (Swift Package Manager)
+### 2. Ejecutar en Xcode (`AirShip.xcodeproj`)
 
-From inside `src/ios/`:
+1. Abre `src/ios/AirShip.xcodeproj` en Xcode.
+2. Selecciona el esquema **AirShip** y un **Simulador de iOS** o un **iPhone** conectado (configura *Signing & Capabilities* en dispositivo físico).
+3. Compila y ejecuta (`Cmd + R`).
+
+### 3. Compilar y probar desde la terminal (`Package.swift` y `xcodebuild`)
 
 ```bash
 cd src/ios
 
-# Compile the AirShipKit Swift package
+# Compilar el paquete SwiftPM y ejecutar las 238 pruebas XCTest
 swift build
+swift test --no-parallel
 
-# Run AirShipKitTests
-swift test
+# Compilar el target de la app para simulador iOS (arm64, sin firma)
+xcodebuild build \
+  -project AirShip.xcodeproj \
+  -scheme AirShip \
+  -destination 'generic/platform=iOS Simulator' \
+  ARCHS=arm64 \
+  ONLY_ACTIVE_ARCH=YES \
+  CODE_SIGNING_ALLOWED=NO
 ```
 
-## Linking the Rust Core (`src/core`)
+## Localización
 
-1. Compile `airship-ffi` from `src/core` for `aarch64-apple-ios` and `aarch64-apple-ios-sim` and bundle the static libraries into an `.xcframework`.
-2. Generate the Swift UniFFI bindings into `src/ios/CoreBridge/`.
-3. Add the `.xcframework` as a `.binaryTarget` in `Package.swift` (or link it in the Xcode iOS App target) and replace `MockCoreBridge` in `AirShipApp.swift`.
+AirShip ofrece soporte nativo en **inglés (`en`)** y **español (`es`)** mediante *String Catalogs*:
 
-## Localization (Multi-Language Support)
+- [`Domain/Localization/AirShipLocalization.swift`](Domain/Localization/AirShipLocalization.swift): utilidades seguras sobre `Bundle.module` (`AirShipLocalization.string(...)`, `Text(airshipLocalized:)`).
+- [`Domain/Resources/Localizable.xcstrings`](Domain/Resources/Localizable.xcstrings): textos de interfaz, estados de los ViewModels y errores tipados de dominio y puente.
+- [`InfoPlist.xcstrings`](InfoPlist.xcstrings): descripciones de uso de permisos del sistema (`NSCameraUsageDescription`, `NSLocalNetworkUsageDescription`, `NSPhotoLibraryUsageDescription`).
+- **Idioma de la app y Firebase**: **Ajustes → Permisos → Idioma** abre los ajustes de iOS de la aplicación, y `FirebaseAuthAdapter` llama a `auth.useAppLanguage()` para que los correos de Firebase coincidan con el idioma activo.
 
-AirShip supports **English (`en`)** and **Spanish (`es`)** natively via Apple String Catalogs:
-
-- **`src/ios/Localization/AirShipLocalization.swift`**: Provides `Bundle.module`-safe helpers (`AirShipLocalization.string(...)`, `AirShipLocalization.resource(...)`, and `Text(airshipLocalized:)`). Always use these inside `AirShipKit` instead of bare `Text("...")` so strings resolve from `Bundle.module` rather than `Bundle.main`.
-- **`src/ios/Resources/Localizable.xcstrings`**: Houses all `AirShipKit` UI copy, ViewModel status messages, plural rules, and `CoreBridgeError` / feature `LocalizedError` translations.
-- **`src/ios/InfoPlist.xcstrings`**: Localizes iOS system permission usage descriptions (`NSCameraUsageDescription`, `NSLocalNetworkUsageDescription`, `NSPhotoLibraryUsageDescription`).
-- **Per-App Language & Firebase**: **Settings → Permissions → Language** opens iOS App Settings so users can switch AirShip's language independently, and `FirebaseAuthAdapter` calls `auth.useAppLanguage()` so Firebase Auth emails match the active locale.
-
-### Adding a New Language (e.g., `fr`, `de`, `ja`)
-
-1. Add the language code to `knownRegions` in `src/ios/AirShip.xcodeproj/project.pbxproj` (or via Xcode Project **Info → Localizations**) and to `CFBundleLocalizations` in `src/ios/Info.plist`.
-2. Add translations for all keys in `src/ios/Resources/Localizable.xcstrings` and `src/ios/InfoPlist.xcstrings` (using Xcode's String Catalog editor or **Product → Export Localizations...** / **Import Localizations...**).
-3. Add the language code to `supportedCatalogLocales` in `src/ios/Tests/AirShipLocalizationTests.swift` and run `swift test` + `xcodebuild`—zero Swift or Rust source changes are needed.
-
-### Testing Locales in Xcode & CLI
-
-- In Xcode, use **Product → Scheme → Edit Scheme → Run → Options → App Language** to test **Spanish** or **Double-Length Pseudolanguage**.
-- If SwiftPM incremental builds cache an older `.xcstrings` table during `swift test`, remove `src/ios/.build/out/Products/Debug/AirShipKitTests.xctest/Contents/Resources/AirShipKit_AirShipKit.bundle` and re-run `swift test`.
+Para añadir un nuevo idioma, registra el código en `AirShip.xcodeproj/project.pbxproj` e `Info.plist`, traduce ambos catálogos `.xcstrings` y añade el idioma a `supportedCatalogLocales` en [`Tests/DomainTests/AirShipLocalizationTests.swift`](Tests/DomainTests/AirShipLocalizationTests.swift).

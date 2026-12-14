@@ -1,72 +1,90 @@
-# AirShip Android Client (src/android)
+# Cliente Android de AirShip (`src/android`)
 
-Native Kotlin 2 + Jetpack Compose client for AirShip consuming compiled Rust libraries via UniFFI / JNI.
+Cliente nativo de AirShip para Android en **Kotlin 2 (`2.2.10`) + Jetpack Compose (`1.12.1`) / Material 3 (`1.3.1`)** (`minSdk = 26`, `compileSdk = 37`, `targetSdk = 37`, bytecode Java 17, AGP `9.5.1`), que consume el núcleo compartido en Rust (`libairship_ffi.so`) a través de `:core:bindings` (UniFFI + JNA `5.15.0`).
 
-## Architecture & Directory Structure
+## Cómo funciona
 
-```
+El cliente Android replica la **arquitectura limpia / hexagonal simétrica en 5 capas** del cliente iOS, apoyándose en corrutinas de Kotlin (`1.10.1`), `StateFlow` y una raíz de composición vinculada al proceso:
+
+1. **Raíz de composición (`app/src/main/java/com/skdvcsm/airship/`)**: `AirShipApplication` posee la instancia única de `AppContainer` con ámbito de proceso, y `MainActivity` obtiene los ViewModels mediante `AirShipViewModelFactory` (con márgenes seguros *edge-to-edge*) para que los sockets TCP activos, el descubrimiento NSD y el estado de UI sobrevivan a rotaciones y cambios de configuración.
+2. **Dominio puro (`core/domain/`)**: entidades puras, puertos segregados del núcleo y de la nube, adaptadores en memoria, coordinadores (`AccountDeviceRegistryCoordinator`, `TrustedContactsSyncCoordinator`), casos de uso, `SessionAwareUserProfileRepository`, `AppLifecycleCoordinator` y localización.
+3. **Sistema de diseño (`core/designsystem/`)**: tokens compartidos de `AirShipTheme` para modo claro y oscuro, y componentes reutilizables de Compose (`FloatingBottomBar`, `SegmentedToggle`, `PeerRadarView`, `PeerEmojiAvatar`, `AirShipFeedbackCard`, `AirShipSnackbar`, `BlimpLogo`, `UiText`).
+4. **Infraestructura (`core/bridge/`, `core/bindings/`, `core/firebase/`)**:
+   - **`:core:bindings`**: módulo Gradle independiente que reúne los enlaces Kotlin generados por UniFFI (`core/bindings/generated/`, ignorados por Git) y la integración con JNA.
+   - **`core/bridge/rustcore/`**: `RustAirShipCoreBridge` y `RustAirShipCoreFacade` ejecutan las llamadas bloqueantes al FFI de Rust sobre `Dispatchers.IO` (`CoroutineScope(SupervisorJob() + ioDispatcher)`), publican flujos `StateFlow` y devuelven resultados sellados `BridgeResult`, junto a `PeerDirectorySynchronizer` y `TransferSessionCoordinator`.
+   - **`core/bridge/platform/`**: `NsdPortAdvertiser` y `NsdPeerBrowser` (`NsdManager`), `MulticastLockController` (`AirShipMdnsLock`, adquirido solo durante el descubrimiento activo), `AndroidWifiConnectivityMonitor` (detecta pérdida de Wi-Fi e interfaces de punto de acceso), `NetworkInterfaceRecoveryWorker`, `TransferForegroundService` (`connectedDevice` + `dataSync` gestionado por `ForegroundTransferGuard`), `MediaStoreStorageExporter` (staging en `cacheDir` → `MediaStore.Downloads` con `IS_PENDING` en Android 10+ o descargas externas en versiones anteriores), `ContentUriStreamAdapter`, `TransferVibrator` y `AndroidDeviceModelResolver`.
+   - **`core/firebase/`**: `FirebaseAppBootstrap`, `FirebaseAuthAdapter`, `FirestoreUserAccountStore`, `FirestoreDeviceRegistry`, `FirestoreTrustedContactsStore` y `FirebaseNetworkGuard` (`ConnectivityManager` + tiempo límite `withCloudRequestTimeout` de `8000 ms`, exigiendo confirmación remota antes de guardar cambios locales de perfil o contactos). Firebase es opcional: si falta `google-services.json`, `FirebaseAppBootstrap` recurre a adaptadores en memoria.
+5. **Funcionalidades (`feature/transfer`, `feature/trustlist`, `feature/auth`, `feature/settings`)**: cada módulo sigue el reparto `model/`, `port/`, `adapter/`, `viewmodel/` y `ui/` con `UiState` inmutable y flujo de datos unidireccional equivalente al de iOS.
+
+> **Nota sobre Gradle y paquetes**: `settings.gradle.kts` declara `:core:bindings` y `:app`; `app/build.gradle.kts` integra `core/domain`, `core/designsystem`, `core/bridge/*`, `core/firebase` y `feature/*` mediante `sourceSets` para compilar todo bajo un único grafo de dependencias de Android manteniendo la separación por carpetas y paquetes. Además, el `applicationId` / `namespace` es `com.skdvcsm.airship`, mientras que el paquete Kotlin del punto de entrada bajo `app/src/main/java/com/skdvcsm/airship/` es `com.airship`.
+
+## Estructura de directorios
+
+```text
 src/android/
-├── build.gradle.kts           # Root gradle configuration
-├── settings.gradle.kts        # Submodule / repository settings
-├── gradle.properties          # JVM & AndroidX properties
-├── gradlew                    # Unix gradle wrapper
-├── app/                       # Android application module
-│   ├── build.gradle.kts       # Jetpack Compose & dependency definitions
-│   └── src/main/
-│       ├── AndroidManifest.xml # Permissions (mDNS, Multicast, ForegroundService)
-│       └── java/com/airship/MainActivity.kt # Compose entry point & tab orchestration
-├── corebridge/                # UniFFI Kotlin bindings wrapped in Kotlin Coroutines and Flow<T>
-├── designsystem/              # Reusable Compose components (Blimp logo, segmented toggle, floating bottom bar)
-├── features/
-│   ├── home/                  # Identity screen & primary mode entry point
-│   ├── send/                  # Multi-source attachment staging list with item removal controls
-│   ├── receive/               # Active listening screen with individual and batch download controls
-│   ├── trustlist/             # Searchable contact list with inline user addition and trust toggles
-│   └── settings/              # Preferences, background execution, and network diagnostics
-└── service/                   # ForegroundService with MulticastLock & MediaStore streaming
+├── build.gradle.kts            # Configuración raíz de Gradle y catálogo de plugins
+├── settings.gradle.kts         # Incluye :core:bindings y :app
+├── gradle/libs.versions.toml   # Catálogo de versiones de herramientas y dependencias
+├── app/
+│   ├── build.gradle.kts        # Configuración Android (SDK 37, minSdk 26, sourceSets, JaCoCo, R8)
+│   ├── proguard-rules.pro      # Conserva las clases de JNA y UniFFI en builds release con R8
+│   └── src/
+│       ├── main/
+│       │   ├── AndroidManifest.xml  # Permisos Wi-Fi/multicast, Wi-Fi cercano, cámara, medios y foreground service
+│       │   ├── java/com/skdvcsm/airship/  # AirShipApplication, AppContainer, MainActivity, ViewModelFactory
+│       │   └── res/                 # Recursos y cadenas localizadas (en / es)
+│       └── test/java/com/airship/   # 16 archivos JUnit 4 + coroutines-test (100 pruebas unitarias JVM)
+├── core/
+│   ├── bindings/               # Módulo Gradle :core:bindings (Kotlin generado por UniFFI + JNA)
+│   ├── bridge/                 # rustcore/, platform/, port/, adapter/ (MockCoreBridge) y legado native/
+│   ├── designsystem/           # AirShipTheme y componentes Compose compartidos
+│   ├── domain/                 # Modelos puros, puertos, casos de uso, coordinadores y ciclo de vida
+│   └── firebase/               # Adaptadores opcionales Firebase Auth / Firestore y guarda de red
+└── feature/                    # transfer/, trustlist/, auth/, settings/
 ```
 
-## Prerequisites
+## Requisitos
 
-- **Android Studio** supporting AGP `8.8.0` and Kotlin `2.1.0` (e.g., Android Studio Ladybug / Meerkat or newer).
-- **Android SDK Platform 35** (`compileSdk = 35`, `targetSdk = 35`, `minSdk = 26`).
-- **JDK 17+** (Gradle compiles with Java 17 target compatibility; Android Studio's bundled JetBrains Runtime works out of the box).
+- **Android Studio** compatible con **AGP `9.5.1`** y **Kotlin `2.2.10`**.
+- **Android SDK Platform 37** (`compileSdk = 37`, `targetSdk = 37`, `minSdk = 26`).
+- **JDK 17+** (Gradle compila con destino Java 17; en CI se utiliza **JDK 25 Temurin**).
+- **Para compilar las librerías nativas `.so` (opcional para pruebas JVM)**: toolchain de Rust (`aarch64-linux-android`, `armv7-linux-androideabi`, `x86_64-linux-android`), `cargo-ndk` y Android NDK.
 
-## Compiling & Running in Android Studio
+## Compilación y ejecución
 
-1. Open **Android Studio** and choose **File > Open...**, then select the **`src/android/`** directory (not the repository root) so Android Studio loads `settings.gradle.kts` and `build.gradle.kts`.
-2. Wait for **Gradle Sync** to finish resolving dependencies.
-3. Choose an Android Emulator (API 26+) or a physical Android device with USB debugging enabled from the device selector.
-4. Compile the project via **Build > Make Project** (`Cmd + F9` on macOS / `Ctrl + F9` on Linux/Windows).
-5. Launch the app by selecting the **`app`** run configuration and clicking **Run** (`Ctrl + R` on macOS / `Shift + F10` on Linux/Windows).
-   > *Note*: `MainActivity` currently initializes the ViewModels with `MockCoreBridge` until the compiled Rust `.so` libraries and UniFFI Kotlin bindings are wired into `corebridge/`.
-6. To run unit tests in Android Studio, right-click `app/src/test/java/com/airship/AirShipViewModelTest.kt` and select **Run 'AirShipViewModelTest'**.
+### 1. Generar los enlaces UniFFI y las librerías nativas
 
-> **Source-Set Layout Note**: `MainActivity.kt` resides in `app/src/main/java/com/airship/MainActivity.kt`, and `app/build.gradle.kts` `sourceSets` includes `../corebridge`, `../designsystem`, `../features`, `../service`, and `src/main/java`.
+Los enlaces Kotlin generados (`core/bindings/generated/`) y las librerías nativas (`app/src/main/jniLibs/`) no se versionan en Git. Desde la raíz del repositorio:
 
-## Compiling & Testing via Gradle CLI
+```bash
+# Compilación nativa completa (libairship_ffi.so para arm64-v8a, armeabi-v7a, x86_64 + enlaces Kotlin)
+./scripts/build-android-rust.sh
 
-You can run Gradle from the repository root (`AirShip/`) using the delegating `./gradlew` script, or directly inside `src/android/`:
+# Solo enlaces Kotlin (suficiente para pruebas JVM y compilaciones debug sin NDK)
+./scripts/build-android-rust.sh --bindings-only
+```
+
+> **Configuración opcional de Firebase**: coloca tu archivo `google-services.json` en `src/android/app/` (ignorado por Git). `app/build.gradle.kts` aplica el plugin `com.google.gms.google-services` únicamente cuando ese archivo existe.
+
+### 2. Ejecutar en Android Studio
+
+1. Selecciona **File > Open...** y abre el directorio **`src/android/`** (no la raíz del repositorio).
+2. Espera a que finalice **Gradle Sync**.
+3. Elige un emulador (API 26+) o dispositivo físico Android y ejecuta la configuración **`app`**.
+
+### 3. Compilar y probar desde la terminal con Gradle
+
+Desde `src/android/` (o usando el `./gradlew` delegador en la raíz):
 
 ```bash
 cd src/android
 
-# Compile the debug APK
+# Ejecutar las 100 pruebas unitarias JVM (locale en-US fijado en testOptions)
+./gradlew testDebugUnitTest
+
+# Generar el APK de depuración
 ./gradlew assembleDebug
 
-# Run JVM unit tests
-./gradlew testDebugUnitTest
+# Instalar el APK de depuración en un dispositivo o emulador conectado
+./gradlew installDebug
 ```
-
-If `java` is not configured in your shell `PATH` on macOS, export `JAVA_HOME` to Android Studio's bundled JBR first:
-
-```bash
-export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
-./gradlew testDebugUnitTest
-```
-
-## Linking the Rust Core (`src/core`)
-
-1. Cross-compile `airship-ffi` (`cdylib`) from `src/core` for Android ABIs (`arm64-v8a`, `armeabi-v7a`, `x86_64`) using `cargo-ndk` into `src/android/app/src/main/jniLibs/`.
-2. Generate the UniFFI Kotlin bindings into `corebridge/` (and add the JNA dependency if required by the generated bindings).
-3. Replace `MockCoreBridge` in `MainActivity.kt` with the live UniFFI bridge implementation.
