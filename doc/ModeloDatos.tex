@@ -1,21 +1,115 @@
 % Modelo de Datos
-Describa el modelo de datos, entidades y relaciones.
-\section*{Esquemas}
-Incluya diagramas ER o esquemas de base de datos.
+\label{sec:datos}
 
+\section{Enfoque del modelo de datos}\label{sec:datos-enfoque}
 
-% --- Ejemplo de tabla (se puede eliminar) ---
-\begin{table}[H]
-  \centering
-  \caption{Resumen de entidades principales (ejemplo)}
-  \label{tab:entidades}
-  \begin{tabular}{@{}lll@{}}
-    \toprule
-    Entidad & Clave Primaria & Descripción \\
-    \midrule
-    Usuario & id\_usuario & Datos de autenticación y perfil \\
-    Pedido  & id\_pedido  & Encabezado de pedido del usuario \\
-    Línea   & id\_linea   & Ítems de cada pedido \\
-    \bottomrule
-  \end{tabular}
-\end{table}
+AirShip no usa un gestor de bases de datos relacional ni un ORM (mapeo objeto-relacional). El estado de la aplicación se reparte entre tres mecanismos de almacenamiento:
+
+\begin{itemize}
+  \item Ficheros JSON del núcleo compartido en Rust (\texttt{src/\allowbreak core/\allowbreak storage} y \texttt{src/\allowbreak core/\allowbreak crypto}): la identidad del dispositivo, la lista de confianza y el registro de transferencias.
+  \item Preferencias nativas de cada plataforma: UserDefaults en iOS y SharedPreferences en Android, para el perfil local y la apariencia.
+  \item Cloud Firestore para los datos ligados a la cuenta: perfil, registro de dispositivos, directorio público y lista de confianza sincronizada.
+\end{itemize}
+
+La organización responde a la naturaleza de los datos. La identidad criptográfica y la lista de confianza son registros pequeños, propios de cada equipo y necesarios aun sin conexión; el núcleo los persiste en ficheros JSON con escritura atómica, sin dependencias externas. Los archivos transferidos nunca pasan por un servidor: viajan de forma directa entre dispositivos por la red local. La capa en la nube existe solo para lo que requiere cuenta de usuario. La nube está destinada a respaldar el perfil, la lista de confianza sincronizada entre dispositivos y la consulta del directorio público por \texttt{USER\_NAME\_ID}; las transferencias de la red local se mantienen fuera de internet. La distribución de estos componentes por capas y el despliegue se describen en el capítulo~\ref{sec:arq}.
+
+\section{Persistencia local del núcleo}\label{sec:datos-local}
+
+El controlador FFI (interfaz de funciones externas) \texttt{AirShip\allowbreak Core\allowbreak Controller} recibe dos rutas en su constructor: un directorio de almacenamiento y otro de descargas (\texttt{src/\allowbreak core/\allowbreak ffi/\allowbreak src/\allowbreak controller.rs}). Cada plataforma lo construye con directorios propios: en iOS el almacenamiento es \texttt{applicationSupport\allowbreak Directory/\allowbreak AirShip} y las descargas se guardan en \texttt{document\allowbreak Directory/\allowbreak Received}; en Android el almacenamiento es \texttt{filesDir/\allowbreak airship\_core} y las descargas, \texttt{cacheDir/\allowbreak airship\_received\_staging}. El mismo directorio de almacenamiento aloja la identidad: el controlador crea el almacén \texttt{FileDevice\allowbreak Identity\allowbreak Store} sobre la misma ruta que el motor de almacenamiento. En él conviven los tres ficheros de la tabla~\ref{tab:datos-ficheros-locales}.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{3.1cm} >{\raggedright\arraybackslash}p{4.3cm} >{\raggedright\arraybackslash}p{7.6cm}@{}}
+  \caption{Ficheros JSON de persistencia local del núcleo. Todos los campos se serializan en camelCase con \texttt{serde}.}\label{tab:datos-ficheros-locales}\\
+  \toprule
+  \textbf{Fichero} & \textbf{Contenido} & \textbf{Campos de cada registro} \\
+  \midrule
+  \endfirsthead
+  \toprule
+  \textbf{Fichero} & \textbf{Contenido} & \textbf{Campos de cada registro} \\
+  \midrule
+  \endhead
+  \texttt{identity.\allowbreak json} & Identidad del dispositivo: par de claves Ed25519 y datos de presentación. & \texttt{secretKeyHex} (clave privada en hexadecimal), \texttt{displayAlias}, \texttt{avatarEmoji}, \texttt{deviceName}. \\
+  \texttt{peers.\allowbreak json} & Lista de confianza guardada en el equipo. & Array de registros con \texttt{peerIdentifier}, \texttt{displayAlias}, \texttt{fingerprintHex}, \texttt{isTrusted}, \texttt{avatarEmoji} y \texttt{deviceName}. \\
+  \texttt{transfer\_logs.\allowbreak json} & Registro de transferencias. & Array de registros con \texttt{recordIdentifier}, \texttt{packageIdentifier}, \texttt{peerIdentifier}, \texttt{bytesTransferred} y \texttt{success}. \\
+  \bottomrule
+\end{longtable}
+
+El identificador \texttt{USER\_NAME\_ID} del dispositivo se deriva de los ocho primeros dígitos hexadecimales de la huella SHA-256 de la clave pública Ed25519, en mayúsculas. Si no se aporta alias en el primer arranque, el almacén de identidad genera uno con el formato \texttt{AirShip (sufijo)}, donde el sufijo son los cuatro últimos caracteres de ese identificador. Los campos \texttt{avatarEmoji} y \texttt{deviceName} llevan valores por defecto (el emoji predeterminado del núcleo y la cadena vacía), de modo que un fichero anterior a esos campos se lee sin error. Si el fichero no existe, el motor empieza con la colección vacía, y el directorio de almacenamiento se crea al abrir el motor. \newline
+
+La escritura de los ficheros es atómica. El código serializa el contenido completo en memoria con \texttt{serde\_json}, lo escribe en un temporal (\texttt{peers.\allowbreak json.\allowbreak tmp}, \texttt{identity.\allowbreak json.\allowbreak tmp}) y lo renombra al nombre definitivo con \texttt{fs::rename}. Un fallo a mitad de escritura deja solo el temporal y el fichero definitivo conserva el contenido de una operación completa. \newline
+
+En memoria, el motor mantiene un \texttt{HashMap} de pares y un vector de registros de transferencia, cada uno detrás de un \texttt{RwLock}. Cada operación de escritura actualiza la colección en memoria y vuelve a volcar el fichero entero; no hay actualizaciones parciales. Antes de persistir, y también al listar, los pares se ordenan por alias en minúsculas. \newline
+
+La recepción de archivos aplica el mismo criterio de escritura verificada. Cada elemento llega a un temporal \texttt{.airship\_part\_<uuid>} dentro del directorio de descargas y se escribe con \texttt{BufWriter} mientras se actualiza un hash SHA-256 bloque a bloque. Al terminar, el receptor compara el tamaño recibido y la suma con los datos del encabezado del elemento; si algo no coincide, envía un fotograma de error con el motivo y la operación devuelve \texttt{AirShip\allowbreak Error::Checksum\allowbreak Mismatch}. Si la verificación pasa, el temporal se renombra a la ruta definitiva con un nombre único. Si la sesión falla antes de consolidar el archivo, el guardián del temporal lo borra.
+
+\section{Acceso a datos, concurrencia y consistencia}\label{sec:datos-acceso}
+
+El crate \texttt{storage} declara cuatro contratos segregados de persistencia: \texttt{Trust\allowbreak ReadStore}, \texttt{Trust\allowbreak WriteStore}, \texttt{TransferLog\allowbreak ReadStore} y \texttt{TransferLog\allowbreak WriteStore}. Tiene dos implementaciones: \texttt{FileStorage\allowbreak Engine}, usada en producción, e \texttt{InMemory\allowbreak Storage\allowbreak Engine}, usada en pruebas. Los clientes nativos no leen ni escriben directamente los ficheros del núcleo: las operaciones sobre la lista de confianza pasan por el controlador FFI, que traduce las llamadas de las plataformas en métodos del motor. \newline
+
+La decisión de descargar automáticamente un paquete entrante consulta la lista guardada. La evaluación de confianza exige sesión autenticada, un par registrado y una huella que coincida con la almacenada para responder HTTP 200 y autorizar la descarga automática; en cualquier otro caso responde HTTP 202 y el paquete queda pendiente de aprobación manual. \newline
+
+La concurrencia se controla con cerraduras en proceso: \texttt{RwLock} sobre las colecciones del motor de almacenamiento y \texttt{Mutex} sobre el almacén de identidad. Si una cerradura queda envenenada, el fallo se convierte en \texttt{AirShip\allowbreak Error::Storage\allowbreak Failure}. No hay transacciones de un gestor de bases de datos: la consistencia de cada fichero sale de la escritura atómica y de que toda mutación reescribe el archivo completo. Actualizar el nivel de confianza de un par inexistente devuelve \texttt{Peer\allowbreak NotFound}. \newline
+
+El registro de transferencias tiene contrato e implementación, pero el controlador no llama a \texttt{append\_transfer\_record} en el estado actual del repositorio: solo lo usan las pruebas del propio crate. \texttt{transfer\_logs.\allowbreak json} queda, por tanto, sin escritores en producción.
+
+\section{Datos en la nube: Cloud Firestore}\label{sec:datos-nube}
+
+El estado de la cuenta se guarda en Cloud Firestore, un almacén de documentos NoSQL. Al no existir un esquema relacional, el diseño de esa capa es el de documentos; los adaptadores de las dos plataformas (\texttt{Firestore\allowbreak User\allowbreak Account\allowbreak Store}, \texttt{Firestore\allowbreak Device\allowbreak Registry} y \texttt{Firestore\allowbreak Trusted\allowbreak Contacts\allowbreak Store}, en \texttt{src/\allowbreak ios/\allowbreak Firebase} y \texttt{src/\allowbreak android/\allowbreak core/\allowbreak firebase}) escriben la estructura siguiente, donde \texttt{devices} y \texttt{trusted\allowbreak Contacts} son subcolecciones de \texttt{users/\{uid\}}:
+
+\begin{verbatim}
+users/{uid}
+  devices/{userNameId}
+  trustedContacts/{peerIdentifier}
+
+peerDirectory/{userNameId}
+\end{verbatim}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{4.6cm} >{\raggedright\arraybackslash}p{3.2cm} >{\raggedright\arraybackslash}p{7.2cm}@{}}
+  \caption{Documentos de Cloud Firestore y campos que escriben los adaptadores.}\label{tab:datos-firestore}\\
+  \toprule
+  \textbf{Ruta} & \textbf{Clave del documento} & \textbf{Campos} \\
+  \midrule
+  \endfirsthead
+  \toprule
+  \textbf{Ruta} & \textbf{Clave del documento} & \textbf{Campos} \\
+  \midrule
+  \endhead
+  \texttt{users/\{uid\}} & uid de Firebase Auth & \texttt{username}, \texttt{email}, \texttt{avatarEmoji}, \texttt{createdAt}, \texttt{updatedAt}. \\
+  \texttt{users/\{uid\}/devices} & \texttt{userNameId} & \texttt{userNameId}, \texttt{deviceName}, \texttt{displayAlias}, \texttt{avatarEmoji}, \texttt{fingerprintHex}, \texttt{publicKeyBase64}, \texttt{platform}, \texttt{updatedAt}. \\
+  \texttt{users/\{uid\}/trusted\allowbreak Contacts} & \texttt{peerIdentifier} (el \texttt{USER\_NAME\_ID} del contacto) & \texttt{peerIdentifier}, \texttt{displayAlias}, \texttt{deviceName}, \texttt{avatarEmoji}, \texttt{fingerprintHex}, \texttt{isTrusted}, \texttt{linkedUid} (opcional), \texttt{updatedAt}. \\
+  \texttt{peerDirectory} & \texttt{userNameId} & \texttt{ownerUid}, \texttt{userNameId}, \texttt{displayAlias}, \texttt{deviceName}, \texttt{avatarEmoji}, \texttt{fingerprintHex}, \texttt{updatedAt}. \\
+  \bottomrule
+\end{longtable}
+
+Los adaptadores marcan los campos de tiempo con \texttt{FieldValue.\allowbreak server\allowbreak Timestamp()}, crean el documento de cuenta la primera vez que se consulta si aún no existe, y agrupan el alta del dispositivo con su entrada en el directorio en un lote de escritura. La eliminación de contactos se trocea en lotes de hasta 450 documentos. \newline
+
+El acceso queda restringido por \texttt{firestore.\allowbreak rules}: los documentos \texttt{users/\{uid\}} y sus subcolecciones solo se leen y escriben con la sesión del propietario; el directorio \texttt{peerDirectory} permite la lectura puntual de usuarios autenticados, prohíbe el listado completo para evitar la enumeración de usuarios y solo permite crear, actualizar o borrar una entrada cuyo \texttt{ownerUid} coincida con el usuario autenticado. \newline
+
+Tres categorías de datos quedan fuera de Firestore: las claves privadas Ed25519, que solo existen en el fichero local \texttt{identity.\allowbreak json}; las direcciones IP y puertos efímeros de la red local, que se descubren por mDNS en cada sesión; y los bytes de los archivos transferidos, que solo viajan por la red local. El documento de dispositivo guarda únicamente la clave pública en base64 (\texttt{publicKeyBase64}). \newline
+
+Con sesión iniciada, el coordinador de contactos de confianza escucha la subcolección \texttt{trusted\allowbreak Contacts} y reconcilia su contenido con el directorio local: añade los contactos ausentes o modificados, elimina los contactos guardados localmente que ya no figuran en la nube y excluye el identificador del propio dispositivo. Al cerrar sesión se limpian los contactos guardados localmente; la identidad del dispositivo se conserva.
+
+\section{Preferencias y estado local por plataforma}\label{sec:datos-preferencias}
+
+Sin sesión iniciada, el perfil se gestiona con el almacenamiento nativo de cada plataforma. En iOS, \texttt{Local\allowbreak User\allowbreak Account\allowbreak Store} (con alias \texttt{Local\allowbreak User\allowbreak Profile\allowbreak Store}) escribe en el suite \texttt{com.\allowbreak skdvcsm.\allowbreak airship.\allowbreak userAccount} de UserDefaults, con las claves \texttt{airship.\allowbreak userAccount.\allowbreak username} y \texttt{airship.\allowbreak userAccount.\allowbreak avatarEmoji}; la apariencia se guarda en el suite \texttt{com.\allowbreak skdvcsm.\allowbreak airship.\allowbreak appearance} bajo la clave \texttt{airship.\allowbreak appearance.\allowbreak mode}, con valor por defecto automático. En Android, \texttt{SharedPreferences\allowbreak User\allowbreak Account\allowbreak Store} usa el fichero \texttt{airship\_\allowbreak user\_\allowbreak account} (claves \texttt{username}, \texttt{email} y \texttt{avatar\_\allowbreak emoji}) y \texttt{SharedPreferences\allowbreak Appearance\allowbreak Store} el fichero \texttt{airship\_\allowbreak appearance\_\allowbreak preferences} (clave \texttt{appearance\_\allowbreak mode}). \newline
+
+El enrutado entre el almacén local y el de la nube lo hace \texttt{Session\allowbreak Aware\allowbreak User\allowbreak Profile\allowbreak Repository}, un decorador del puerto \texttt{UserProfile\allowbreak Port}: sin sesión lee y escribe en el almacén local; con sesión escribe en Firestore y refleja el cambio en el local. Los flujos reactivos que propagan estos cambios a las pantallas se detallan en el capítulo~\ref{sec:impl}.
+
+\section{Validación e integridad de los datos}\label{sec:datos-validacion}
+
+Los tipos del núcleo validan sus invariantes al construirse. \texttt{Peer\allowbreak Id::\allowbreak new} rechaza identificadores vacíos y cualquier carácter fuera de los alfanuméricos, el guion bajo y el guion; el error se tipifica como \texttt{Invalid\allowbreak Identifier}. \texttt{Crypto\allowbreak Hash::\allowbreak from\_hex} exige exactamente 64 dígitos hexadecimales y rechaza cualquier otro valor. \texttt{Peer\allowbreak Entity} normaliza el emoji de avatar (vacío equivale al predeterminado) y recorta el nombre de dispositivo; los registros leídos desde disco aplican los mismos valores por defecto. \newline
+
+En la capa de cuenta, las validaciones de iOS (\texttt{src/\allowbreak ios/\allowbreak Domain/\allowbreak Model/\allowbreak User\allowbreak Account\allowbreak Models.swift}) imponen un nombre de usuario de entre 2 y 32 caracteres, un correo normalizado a minúsculas, sin espacios, con un único carácter \texttt{@} y un dominio de al menos dos etiquetas, la última de al menos dos caracteres, un avatar formado por un único emoji y un nombre de dispositivo de hasta 64\,bytes UTF-8. Android aplica los mismos límites de usuario y de nombre de dispositivo con sus propios validadores. Cada rechazo devuelve un caso tipado con texto localizable. \newline
+
+La integridad de los datos que entran por red se verifica con el tamaño y la suma SHA-256 antes de consolidar el archivo, como se describió en la sección~\ref{sec:datos-local}. \newline
+
+El tratamiento de errores de persistencia es tipado. En Rust, todo fallo de disco, de parseo o de cerradura se mapea a \texttt{AirShip\allowbreak Error::Storage\allowbreak Failure} con el mensaje subyacente; las rutas de los crates \texttt{storage} y \texttt{crypto} no usan \texttt{unwrap} ni \texttt{expect}. En iOS y Android, los errores del SDK de Firebase se traducen en la frontera de infraestructura: los de red se convierten en \texttt{Auth\allowbreak Error.\allowbreak network\allowbreak Unavailable} y el resto en \texttt{User\allowbreak Account\allowbreak Storage\allowbreak Error.\allowbreak persistence\allowbreak Failed} o \texttt{Trusted\allowbreak Contacts\allowbreak Error.\allowbreak sync\allowbreak Failed}, con casos concretos para la eliminación de la cuenta y de los contactos.
+
+\section{Ciclo de vida de los datos}\label{sec:datos-ciclo}
+
+El ciclo local empieza en el primer arranque: el controlador crea el almacén de identidad, genera el par de claves Ed25519 y escribe \texttt{identity.\allowbreak json}; los otros ficheros no existen hasta la primera mutación. No hay scripts de migración ni campos de versión en los ficheros: la evolución del esquema se resuelve con los valores por defecto de \texttt{serde}, y pruebas de los crates \texttt{storage} y \texttt{crypto} comprueban que un \texttt{peers.\allowbreak json} o un \texttt{identity.\allowbreak json} heredados sin el campo \texttt{device\allowbreak Name} se carga sin errores; la prueba del crate \texttt{crypto} además actualiza ese campo después de la carga. \newline
+
+La regeneración de identidad genera un par de claves nuevo, conserva el alias y el nombre de dispositivo existentes, devuelve el emoji al predeterminado y cambia la huella criptográfica. Este reset forma parte del borrado de la cuenta. \newline
+
+El borrado de la cuenta sigue el orden de \texttt{Delete\allowbreak Account\allowbreak Use\allowbreak Case}: reautenticar con la contraseña, borrar todos los contactos de confianza de la nube, borrar los dispositivos registrados de la cuenta, revocar la sesión de confianza, borrar el documento de cuenta, borrar el usuario de Firebase Auth y resetear la identidad local. El cierre de sesión no toca la identidad local: desregistra el dispositivo, revoca la confianza sincronizada, limpia los contactos guardados localmente y cierra la sesión de Firebase. \newline
+
+El repositorio no incluye copias de seguridad, datos de ejemplo ni volúmenes de Docker. No hay un servicio de base de datos que respaldar: los datos locales viven en los directorios privados de cada plataforma y el estado de la cuenta en Firestore. La prueba de la capa de datos se describe en el capítulo~\ref{sec:pruebas}.
