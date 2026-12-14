@@ -110,7 +110,7 @@ Los requisitos no funcionales establecen las garantías de privacidad, rendimien
 
 {\small
 \renewcommand{\arraystretch}{1.25}
-\begin{longtable}{@{}>{\raggedright\arraybackslash}p{1.5cm} >{\raggedright\arraybackslash}p{2.8cm} >{\raggedright\arraybackslash}p{5.7cm} >{\raggedright\arraybackslash}p{4.5cm}@{}}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{1.85cm} >{\raggedright\arraybackslash}p{2.75cm} >{\raggedright\arraybackslash}p{5.45cm} >{\raggedright\arraybackslash}p{4.45cm}@{}}
   \caption{Requisitos no funcionales identificados y sus criterios de verificación.}\label{tab:req-no-funcionales}\\
   \toprule
   \textbf{ID} & \textbf{Categoría} & \textbf{Descripción del requisito} & \textbf{Criterio de verificación} \\
@@ -135,7 +135,7 @@ Los requisitos no funcionales establecen las garantías de privacidad, rendimien
   \addlinespace
   \textbf{RNF-04} & Ciclo de vida y segundo plano & Las transferencias activas deben resistir cambios de configuración y transiciones breves a segundo plano mediante aserciones de tarea en iOS y un servicio en primer plano con \texttt{MulticastLock} y contenedor a nivel de aplicación en Android. & Al rotar la pantalla en Android o cambiar brevemente de aplicación durante un envío, el transporte y la transferencia no se pierden. \\
   \addlinespace
-  \textbf{RNF-05} & Portabilidad y compatibilidad & La solución debe ofrecer clientes nativos en Swift~6/SwiftUI (iOS) y Kotlin~2/Jetpack Compose (Android~8.0 / API~26 o superior), compartiendo un núcleo único en Rust (edición 2024) enlazado con UniFFI~0.28. & Ambas aplicaciones compilan con sus cadenas de herramientas nativas y comparten exactamente la misma especificación de protocolo. \\
+  \textbf{RNF-05} & Portabilidad y compatibilidad & La solución debe ofrecer clientes nativos en Swift~6.2/SwiftUI (iOS) y Kotlin~2/Jetpack Compose (Android~8.0 / API~26 o superior), compartiendo un núcleo único en Rust (edición 2024) enlazado con UniFFI~0.28. & Ambas aplicaciones compilan con sus cadenas de herramientas nativas y comparten exactamente la misma especificación de protocolo. \\
   \addlinespace
   \textbf{RNF-06} & Fiabilidad de persistencia & La escritura de los archivos locales de identidad, pares y registros (\texttt{identity.json}, \texttt{peers.json} y \texttt{transfer\_\allowbreak logs.json}) debe realizarse de forma atómica para evitar corrupción ante cierres inesperados. & Pruebas del crate \texttt{storage} verifican escritura atómica y recuperación íntegra tras lecturas sucesivas. \\
   \addlinespace

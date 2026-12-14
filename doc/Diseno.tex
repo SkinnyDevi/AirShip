@@ -52,9 +52,9 @@ La tabla~\ref{tab:diseno-navegacion} resume el mapa completo de pantallas, modal
   \addlinespace
   Lista de confianza & Vista principal / Puerta de acceso & Sin sesión muestra el acceso al flujo de autenticación; con sesión ofrece barra de búsqueda, cajón desplegable \texttt{+} para añadir por \texttt{USER\_\allowbreak NAME\_\allowbreak ID}, alternancia de confianza (corazón) y borrado con confirmación. \\
   \addlinespace
-  Lista de confianza / Ajustes & Autenticación (modal) & Muestra el flujo  de inicio de sesión y registro (\texttt{Auth\allowbreak Flow\allowbreak Sheet}) con lista interactiva de requisitos de contraseña y acceso a la opción de recuperación (\texttt{Forgot\allowbreak Password\allowbreak Sheet}). \\
+  Lista de confianza / Ajustes & Autenticación (modal) & Muestra el flujo de inicio de sesión y registro (\texttt{Auth\allowbreak Flow\allowbreak Sheet}) con lista interactiva de requisitos de contraseña y acceso a la opción de recuperación (\texttt{Forgot\allowbreak Password\allowbreak Sheet}). \\
   \addlinespace
-  Ajustes & Menú de ajustes y subpantallas & Navegación jerárquica hacia \textit{Perfil de usuario} (alias, emoji, nombre del dispositivo, modificar la clave de acceso, cierre y borrado de cuenta), \textit{Permisos} (permisos de cámara y archivos, modificar el idioma y descubrimiento en red local incluyendo diagnóstico y reinicio) y \textit{Apariencia} (\textit{Auto}, \textit{Claro} y \textit{Oscuro}). \\
+  Ajustes & Menú de ajustes y subpantallas & Navegación jerárquica hacia \textit{Perfil de usuario} (alias, emoji, nombre del dispositivo, modificar la clave de acceso, cierre y borrado de cuenta), \textit{Permisos} (permisos de cámara y archivos, modificar el idioma y descubrimiento en red local, incluyendo diagnóstico y reinicio) y \textit{Apariencia} (\textit{Auto}, \textit{Claro} y \textit{Oscuro}). \\
 \end{longtable}
 }
 
@@ -237,7 +237,9 @@ Con el fin de garantizar una identidad visual homogénea entre SwiftUI y Jetpack
   \addlinespace
   \texttt{onAccent\allowbreak Foreground} & \texttt{\#14171F} & \texttt{\#FFFFFF} & Texto e iconos sobre botones de acento. \\
   \addlinespace
-  Radios de esquina & \texttt{28\,pt/dp} & \texttt{16\,pt/dp} & Píldoras/barra flotante (\texttt{28}) y tarjetas (\texttt{16}). \\
+  Radio de barra y píldoras & \texttt{28\,pt/dp} & \texttt{28\,pt/dp} & Esquinas redondeadas de píldoras y barra inferior flotante. \\
+  \addlinespace
+  Radio de tarjetas & \texttt{16\,pt/dp} & \texttt{16\,pt/dp} & Esquinas redondeadas de tarjetas de contenido. \\
 \end{longtable}
 }
 
@@ -295,7 +297,7 @@ El diseño contempla criterios básicos de legibilidad, accesibilidad y adaptaci
 
 \begin{itemize}
   \item \textbf{Legibilidad y contraste:} las paletas clara y oscura mantienen alto contraste entre fondo y texto principal (\texttt{\#FFFFFF} sobre \texttt{\#14171F} en modo oscuro; \texttt{\#171C26} sobre \texttt{\#FFFFFF} y \texttt{\#E8EEF5} en modo claro) y ajustan el tono de acento cian (\texttt{\#00D9F2} frente a \texttt{\#008FB8}) para preservar la lectura sobre fondos claros. El usuario puede elegir entre modo automático del sistema, claro u oscuro desde Ajustes.
-  \item \textbf{Accesibilidad semántica:} los controles gráficos sin texto visible incorporan descripciones accesibles localizadas mediante \texttt{.accessibilityLabel} en SwiftUI (logotipo, nodos del radar, selector de lista, insignia local, copia de identificador y avatar) y \texttt{contentDescription} junto con \texttt{semantics(mergeDescendants = true)} en Jetpack Compose (barra inferior, nodos del radar, \textit{snackbars}, botones de refresco, copia y navegación hacia atrás). Además, el estado de confianza no depende solo del color, sino también de la forma del icono (corazón relleno frente a contorno).
+  \item \textbf{Accesibilidad semántica:} los controles gráficos sin texto visible incorporan descripciones accesibles localizadas mediante \texttt{.accessibilityLabel} en SwiftUI (logotipo, nodos del radar, selector de lista, insignia local, copia de identificador y avatar) y \texttt{contentDescription} junto con \texttt{semantics(mergeDescendants = true)} en Jetpack Compose (barra inferior, nodos del radar, \textit{snackbars}, botones de refresco, copia y navegación hacia atrás). Además, el estado de confianza depende tanto del color como de la forma del icono (corazón relleno frente a contorno).
   \item \textbf{Internacionalización:} toda la interfaz está localizada de forma nativa en español e inglés (catálogo de cadenas en iOS y recursos \texttt{values}/\texttt{values-es} en Android), sincronizando además el idioma activo con Firebase Authentication para que los correos y mensajes de cuenta coincidan con el idioma del dispositivo.
   \item \textbf{Adaptación a dispositivos previstos:} cada cliente utiliza sus componentes y convenciones nativas (SwiftUI en iOS y Jetpack Compose con Material~3 en Android~8.0 / API~26 o superior), respetando áreas seguras, desplazamiento vertical en pantallas compactas, ajuste al teclado virtual (\textit{IME awareness}) en los modales de texto y autenticación, y preservación del estado de la interfaz y del transporte ante rotaciones o cambios de configuración en Android.
 \end{itemize}

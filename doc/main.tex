@@ -9,7 +9,7 @@
 \usepackage{graphicx}
 \graphicspath{{Ilustraciones/}}
 \usepackage{xcolor}
-\usepackage{hyperref}
+\usepackage[plainpages=false,pdfpagelabels]{hyperref}
 \hypersetup{
   colorlinks=true,
   linkcolor=blue,
@@ -42,7 +42,9 @@
 \begin{document}
 
 % ---- Portada ----
+\hypersetup{pageanchor=false}
 \input{Portada}
+\hypersetup{pageanchor=true}
 
 % ---- Índices ----
 \pagenumbering{roman}
@@ -73,13 +75,13 @@
 \chapter{Arquitectura}
 \input{Arquitectura}
 
-\chapter{Modelo de Datos}
+\chapter{Modelo de datos}
 \input{ModeloDatos}
 
-\chapter{Desarrollo e Implementación}
+\chapter{Desarrollo e implementación}
 \input{Desarrollo}
 
-\chapter{Pruebas y Validación}
+\chapter{Pruebas y validación}
 \input{PruebasValidacion}
 
 \chapter{Proceso de desarrollo y gestión del proyecto}

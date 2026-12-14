@@ -3,7 +3,7 @@
 \setlength{\emergencystretch}{3em}
 \label{sec:conclusiones}
 
-Para finalizar, valoraremos el grado de cumplimiento de los objetivos planteados, resumiendo las principales dificultades técnicas y aprendizajes adquiridos durante el desarrollo, y diferenciando claramente las funcionalidades entregadas de las limitaciones actuales y las líneas de trabajo futuro.
+Para finalizar, se valora el grado de cumplimiento de los objetivos planteados, resumiendo las principales dificultades técnicas y aprendizajes adquiridos durante el desarrollo, y diferenciando claramente las funcionalidades entregadas de las limitaciones actuales y las líneas de trabajo futuro.
 
 \section{Cumplimiento de objetivos}
 \label{sec:conclusiones-objetivos}
@@ -31,10 +31,10 @@ Durante el desarrollo surgieron diversos retos técnicos propios de una aplicaci
 \section{Aprendizajes adquiridos}
 \label{sec:conclusiones-aprendizajes}
 
-El desarrollo completo de AirShip ha aportado aprendizajes técnicos de alto valor práctico:
+El desarrollo completo de AirShip ha aportado diversos aprendizajes técnicos prácticos:
 
 \begin{itemize}
-  \item \textbf{Desarrollo de código compartido en Rust con FFI:} experiencia práctica diseñando un núcleo común en Rust y exponiéndolo de forma segura a dos ecosistemas nativos distintos (Swift y Kotlin) mediante UniFFI, evitando duplicar lógica crítica de seguridad y protocolo.
+  \item \textbf{Desarrollo de código compartido en Rust con FFI:} experiencia práctica diseñando un núcleo común en Rust y exponiéndolo de forma segura a dos entornos nativos distintos (Swift y Kotlin) mediante UniFFI, evitando duplicar lógica crítica de seguridad y protocolo.
   \item \textbf{Programación de red a bajo nivel sobre TCP:} comprensión directa del funcionamiento de sockets TCP, diseño de un protocolo binario propio con tramas y transmisión por bloques de 64\,KiB, verificación de integridad mediante SHA-256 y descubrimiento local con mDNS.
   \item \textbf{Uso de agentes de código e IA generativa:} aprovechamiento de agentes integrados en el flujo de desarrollo bajo supervisión \textit{human-in-the-loop} para acelerar refactorizaciones, comprobar el respeto a patrones de diseño y a la arquitectura por capas, y reforzar la batería de pruebas manteniendo siempre el control técnico del equipo.
 \end{itemize}
@@ -53,10 +53,10 @@ Conviene distinguir las funcionalidades entregadas de las limitaciones conocidas
 \section{Trabajo futuro y mejoras pendientes}
 \label{sec:conclusiones-futuro}
 
-Como líneas de evolución posteriores a esta entrega —claramente diferenciadas de las funcionalidades ya implementadas— se plantean las siguientes mejoras:
+Como líneas de evolución posteriores a esta entrega, claramente diferenciadas de las funcionalidades ya implementadas, se plantean las siguientes mejoras:
 
 \begin{itemize}
-  \item \textbf{Expansión a ordenadores de escritorio (Windows, Linux y macOS):} ampliar la capacidad de mercado de AirShip desarrollando clientes nativos de escritorio para Windows, Linux y macOS. Al residir la criptografía, el protocolo TCP y la evaluación de confianza en el núcleo compartido de Rust (\texttt{src/\allowbreak core}), gran parte de la lógica es directamente reutilizable, permitiendo compartir archivos y texto entre teléfonos y ordenadores en la misma red local.
+  \item \textbf{Expansión a ordenadores de escritorio (Windows, Linux y macOS):} ampliar el alcance de AirShip desarrollando clientes nativos de escritorio para Windows, Linux y macOS. Al residir la criptografía, el protocolo TCP y la evaluación de confianza en el núcleo compartido de Rust (\texttt{src/\allowbreak core}), gran parte de la lógica es directamente reutilizable, permitiendo compartir archivos y texto entre teléfonos y ordenadores en la misma red local.
   \item \textbf{Personalización de correos y páginas de cuenta:} evaluar el uso de un servidor de correo o un plan con plantillas personalizables para adaptar el HTML y los estilos de los correos de confirmación y cambio de contraseña a la identidad visual de AirShip.
   \item \textbf{Mejoras funcionales de transferencia:} incorporar el envío de carpetas completas y una vista de historial de transferencias consultable directamente desde la interfaz.
 \end{itemize}
