@@ -1,6 +1,124 @@
 % Pruebas y Validación
-Registrar casos de prueba con condiciones, acciones, resultado esperado y resultado obtenido. Identificar
-dispositivos o emuladores y versiones probadas, errores detectados y correcciones. Aportar evidencias de las
-funcionalidades principales y de errores relevantes; describir tests automatizados si los hay.
-\section*{Estrategia de pruebas}
-Explique las pruebas realizadas (unitarias, instrumentadas, etc.).
+% Registrar casos de prueba con condiciones, acciones, resultado esperado y resultado obtenido. Identificar
+% dispositivos o emuladores y versiones probadas, errores detectados y correcciones. Aportar evidencias de las
+% funcionalidades principales y de errores relevantes; describir tests automatizados si los hay.
+\label{sec:pruebas}
+
+\section{Estrategia de pruebas}
+
+Las pruebas de AirShip se apoyan en suites automatizadas que replican la estructura del repositorio. El núcleo compartido en Rust valida su comportamiento con pruebas integradas en los módulos \texttt{\#[cfg(test)]} de los seis crates del workspace. El cliente iOS concentra 238 funciones de prueba XCTest en seis objetivos de SwiftPM (\texttt{src/\allowbreak ios/\allowbreak Tests}), y el cliente Android ejecuta 93 pruebas JUnit repartidas en 15 archivos de \texttt{src/\allowbreak android/\allowbreak app/\allowbreak src/\allowbreak test}. Las dos plataformas prueban las mismas reglas de negocio: los casos de la puerta de confianza aparecen con nombres idénticos en \texttt{AutoDownload\allowbreak And\allowbreak Trust\allowbreak Revocation\allowbreak Tests.swift} (iOS) y en \texttt{AutoDownload\allowbreak Trust\allowbreak Test.kt} (Android). \newline
+
+El desarrollo sigue un flujo guiado por pruebas (TDD): primero se escribe la prueba que define el comportamiento esperado y falla, se implementa después el código mínimo que la satisface, se comprueba que la suite completa pasa y se cierra con la refactorización y la verificación de formato, análisis estático y compilación antes de cada commit. \newline
+
+Las suites se ejecutan sin Firebase, sin emuladores y sin interfaz de usuario (UI) gracias a los dobles de prueba. En el núcleo Rust, el módulo \texttt{src/\allowbreak core/\allowbreak network/\allowbreak src/\allowbreak mock.rs} aporta \texttt{Mock\allowbreak Mdns\allowbreak Advertiser} y \texttt{Mock\allowbreak Package\allowbreak Sender}, y las pruebas de persistencia usan \texttt{In\allowbreak Memory\allowbreak Storage\allowbreak Engine} o directorios temporales reales. En iOS, el objetivo \texttt{AirShip\allowbreak Test\allowbreak Support} define cinco puertos falsos en \texttt{Tests/\allowbreak Support/\allowbreak Fake\allowbreak Core\allowbreak Ports.swift} (\texttt{Fake\allowbreak Local\allowbreak Identity\allowbreak Port}, \texttt{Fake\allowbreak Network\allowbreak Transport\allowbreak Port}, \texttt{Fake\allowbreak Peer\allowbreak Directory\allowbreak Port}, \texttt{Fake\allowbreak Package\allowbreak Sender\allowbreak Port} y \texttt{Fake\allowbreak Package\allowbreak Receiver\allowbreak Port}), y \texttt{Mock\allowbreak Core\allowbreak Bridge} sustituye al puente con el núcleo en las pruebas de ViewModel. En Android, \texttt{Mock\allowbreak Core\allowbreak Bridge} e \texttt{In\allowbreak Memory\allowbreak Auth\allowbreak Service} cumplen el mismo papel junto a \texttt{kotlinx\allowbreak -coroutines\allowbreak -test}. Las transferencias de extremo a extremo se prueban sobre TCP en loopback (\texttt{127.0.0.1}), sin dos dispositivos reales. Los puertos que sustituyen estos dobles se describen en el capítulo~\ref{sec:arq}.
+
+\section{Herramientas y ejecución de las pruebas}
+
+Cada componente se prueba con las herramientas estándar de su plataforma. El workspace de Rust, declarado en el manifiesto raíz \texttt{Cargo.toml}, se comprueba con \texttt{cargo test --workspace} o, crate por crate, con órdenes como \texttt{cargo test -p airship-\allowbreak domain}. Antes de cada commit, \texttt{src/\allowbreak core} exige además \texttt{cargo fmt --all -- --check} y \texttt{cargo clippy --workspace --all-targets -- -D warnings}, con lo cual cualquier aviso de Clippy detiene la verificación. \newline
+
+Las pruebas del cliente iOS se ejecutan con \texttt{swift test} desde \texttt{src/\allowbreak ios}. El paquete SwiftPM declara \texttt{swift-tools-version: 6.2} y objetivos para iOS 26 y macOS 26, y sus seis objetivos de prueba enlazan el binario \texttt{AirShip\allowbreak CoreFFI.xcframework}, que no se versiona en Git: antes de ejecutarlas hay que compilar el núcleo y generar los enlaces Swift con \texttt{./scripts/\allowbreak build-\allowbreak ios-\allowbreak rust.sh}. \newline
+
+En Android, la suite de pruebas en la máquina virtual de Java (JVM) se lanza con \texttt{./gradlew testDebug\allowbreak Unit\allowbreak Test} y usa JUnit 4.13.2 junto con \texttt{kotlinx\allowbreak -coroutines\allowbreak -test} 1.10.1. La configuración del módulo fija el locale de ejecución de las pruebas en inglés estadounidense (\texttt{-Duser.\allowbreak language=en} y \texttt{-Duser.\allowbreak country=US}), de manera que las pruebas de localización no dependen del idioma de la máquina. En Android Studio, cada clase de prueba puede ejecutarse de forma individual. La tabla~\ref{tab:pruebas-suite} resume las tres suites.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{3.1cm} >{\raggedright\arraybackslash}p{3.8cm} >{\raggedright\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}p{2.7cm}@{}}
+  \caption{Suites de pruebas automatizadas del repositorio.}\label{tab:pruebas-suite}\\
+  \toprule
+  \textbf{Componente} & \textbf{Framework} & \textbf{Ubicación} & \textbf{Volumen} & \textbf{Ejecución} \\
+  \midrule
+  \endfirsthead
+  \toprule
+  \textbf{Componente} & \textbf{Framework} & \textbf{Ubicación} & \textbf{Volumen} & \textbf{Ejecución} \\
+  \midrule
+  \endhead
+  Núcleo compartido (Rust) & Pruebas del propio Rust (\texttt{\#[cfg(test)]}) & \texttt{src/\allowbreak core} (seis crates) & 26 pruebas & \texttt{cargo test --workspace} \\
+  Cliente iOS & XCTest vía SwiftPM & \texttt{src/\allowbreak ios/\allowbreak Tests} (seis objetivos) & 238 pruebas & \texttt{swift test} \\
+  Cliente Android & JUnit 4.13.2 y \texttt{kotlinx\allowbreak -coroutines\allowbreak -test} & \texttt{src/\allowbreak android/\allowbreak app/\allowbreak src/\allowbreak test} (15 archivos) & 93 pruebas & \texttt{./gradlew testDebug\allowbreak Unit\allowbreak Test} \\
+  \bottomrule
+\end{longtable}
+
+La integración continua (CI) reejecuta estas suites en cada push a las ramas indicadas en la tabla~\ref{tab:pruebas-ci}. Los workflows de Rust y Android se ejecutan en \texttt{ubuntu-\allowbreak latest}; el de iOS, en \texttt{macos-\allowbreak 26} con la última versión estable de Xcode, compila el XCFramework del núcleo, lanza \texttt{swift test --no-\allowbreak parallel} con un resumen de fallos y compila la aplicación para el simulador iOS en \texttt{arm64}. El workflow de Android genera antes los enlaces UniFFI con \texttt{./scripts/\allowbreak build-\allowbreak android-\allowbreak rust.sh} \texttt{--bindings-\allowbreak only}, configura JDK 25 y el SDK Platform 37.0, y adjunta el informe de pruebas como artefacto solo cuando el trabajo falla.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.5cm} >{\raggedright\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}p{10.2cm}@{}}
+  \caption{Workflows de pruebas en la integración continua.}\label{tab:pruebas-ci}\\
+  \toprule
+  \textbf{Workflow} & \textbf{Ramas} & \textbf{Comprobaciones} \\
+  \midrule
+  \endfirsthead
+  \toprule
+  \textbf{Workflow} & \textbf{Ramas} & \textbf{Comprobaciones} \\
+  \midrule
+  \endhead
+  \texttt{core-\allowbreak test.yml} & \texttt{develop}, \texttt{master} & Formato Rust, Clippy con \texttt{-D warnings} y \texttt{cargo test --workspace}. \\
+  \texttt{android-\allowbreak test.yml} & \texttt{develop}, \texttt{master} & Enlaces UniFFI, JDK 25, SDK Platform 37.0, \texttt{testDebug\allowbreak Unit\allowbreak Test --stacktrace}, \texttt{assemble\allowbreak Debug} e informe de pruebas si el trabajo falla. \\
+  \texttt{ios-\allowbreak test.yml} & \texttt{master} & Compilación del XCFramework y los enlaces Swift, \texttt{swift build}, \texttt{swift test --no-parallel} con resumen de fallos y compilación \texttt{arm64} del simulador iOS. \\
+  \bottomrule
+\end{longtable}
+
+Ninguna de las suites ni de los workflows configura la medición de cobertura: no hay JaCoCo, ni informes, ni umbrales definidos en el repositorio, por lo que el porcentaje de código ejercitado no puede cuantificarse. \textbf{[PENDIENTE: informe de cobertura de las suites automatizadas]}
+
+\section{Casos de prueba representativos}
+
+Las pruebas automatizadas registran la condición de partida, la acción ejecutada y el resultado esperado en forma de aserciones. El listado~\ref{lst:pruebas-confianza-rust} muestra la prueba \texttt{test\_\allowbreak trusted\_\allowbreak peer\_\allowbreak fast\_\allowbreak path} del crate \texttt{airship-domain}: con un par marcado como \texttt{Trusted\allowbreak Auto\allowbreak Download}, la evaluación del paquete entrante debe devolver \texttt{Auto\allowbreak Download\allowbreak Directly} con estado 200. Su complemento \texttt{test\_\allowbreak untrusted\_\allowbreak peer\_\allowbreak manual\_\allowbreak approval} verifica el caso contrario: un par sin confianza exige \texttt{Require\allowbreak Manual\allowbreak Approval} con estado 202. El listado~\ref{lst:pruebas-autodownload-android} reproduce el caso simétrico en Android, donde la misma regla se comprueba sobre el ViewModel de recepción con un puente simulado.
+
+\lstinputlisting[firstline=38, lastline=60, caption={Prueba unitaria del camino rápido de confianza del crate \texttt{airship-domain} (líneas 38--60).}, label={lst:pruebas-confianza-rust}]{../src/core/domain/src/lib.rs}
+
+\lstinputlisting[firstline=88, lastline=103, caption={Prueba de Android de descarga automática con sesión iniciada (\texttt{AutoDownload\allowbreak Trust\allowbreak Test.kt}, líneas 88--103).}, label={lst:pruebas-autodownload-android}]{../src/android/app/src/test/java/com/airship/AutoDownloadTrustTest.kt}
+
+La tabla~\ref{tab:pruebas-casos} recopila ocho casos representativos de las tres suites, con su condición, su acción y el resultado esperado que codifican.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{4.4cm} >{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{3.5cm}@{}}
+  \caption{Casos de prueba automatizados representativos.}\label{tab:pruebas-casos}\\
+  \toprule
+  \textbf{Prueba} & \textbf{Condición} & \textbf{Acción} & \textbf{Resultado esperado} \\
+  \midrule
+  \endfirsthead
+  \toprule
+  \textbf{Prueba} & \textbf{Condición} & \textbf{Acción} & \textbf{Resultado esperado} \\
+  \midrule
+  \endhead
+  \texttt{test\_\allowbreak trusted\_\allowbreak peer\_\allowbreak fast\_\allowbreak path} & Par marcado como \texttt{Trusted\allowbreak Auto\allowbreak Download} & Evaluar el paquete entrante & \texttt{Auto\allowbreak Download\allowbreak Directly}, estado 200 \\
+  \texttt{test\_\allowbreak untrusted\_\allowbreak peer\_\allowbreak manual\_\allowbreak approval} & Par sin marcar como confianza & Evaluar el paquete entrante & \texttt{Require\allowbreak Manual\allowbreak Approval}, estado 202 \\
+  \texttt{test\_\allowbreak json\_\allowbreak wire\_\allowbreak messages\_\allowbreak match\_\allowbreak camelcase\_\allowbreak schema} & Tramas del protocolo de transferencia & Codificar y decodificar manifiesto y tramas de estado & Esquema JSON en camelCase y viaje de ida y vuelta íntegro \\
+  \texttt{test\_\allowbreak loopback\_\allowbreak selective\_\allowbreak download\_\allowbreak text\_\allowbreak and\_\allowbreak file} & Receptor TCP escuchando en loopback & Enviar un archivo y un texto y descargar los elementos por lotes & El contenido descargado coincide byte a byte con el origen \\
+  \texttt{test\_\allowbreak receiver\_\allowbreak rejects\_\allowbreak checksum\_\allowbreak mismatch} & Suma SHA-256 declarada distinta de la real & Transferir el elemento & El receptor responde con trama \texttt{Transfer\allowbreak Error} \\
+  \texttt{test\_\allowbreak legacy\_\allowbreak peers\_\allowbreak json\_\allowbreak without\_\allowbreak device\_\allowbreak name\_\allowbreak migrates\_\allowbreak cleanly} & \texttt{peers.\allowbreak json} heredado sin \texttt{device\_\allowbreak name} & Abrir el almacén de ficheros & El contacto migra con nombre de dispositivo vacío \\
+  \texttt{testSigned\allowbreak In\allowbreak Incoming\allowbreak Offer\allowbreak From\allowbreak Trusted\allowbreak Peer\allowbreak Auto\allowbreak Downloads\allowbreak Immediately} & Sesión iniciada y remitente de confianza & Oferta entrante de un paquete & Descarga automática completada sin intervención \\
+  \texttt{testSigned\allowbreak Out\allowbreak Incoming\allowbreak Offer\allowbreak From\allowbreak Trusted\allowbreak Peer\allowbreak Requires\allowbreak Manual\allowbreak Approval} & Sin sesión iniciada & Oferta entrante de un contacto de confianza & El paquete queda pendiente de aprobación manual \\
+  \bottomrule
+\end{longtable}
+
+El resultado obtenido de cada caso automatizado no queda registrado en el repositorio: los workflows relanzan las suites en cada push y el trabajo de integración falla con cualquier prueba en rojo, pero no se conservan los registros de ejecución. \textbf{[PENDIENTE: registros o capturas del resultado obtenido de las suites automatizadas y de las pruebas manuales]}
+
+\section{Evidencias funcionales y errores detectados}
+
+Las pruebas de regresión del repositorio cubren defectos concretos observados durante el desarrollo: la migración de los ficheros heredados \texttt{peers.\allowbreak json} e \texttt{identity.\allowbreak json} cuando no incluyen el campo \texttt{device\_\allowbreak name} (\texttt{test\_\allowbreak legacy\_\allowbreak peers\_\allowbreak json\_\allowbreak without\_\allowbreak device\_\allowbreak name\_\allowbreak migrates\_\allowbreak cleanly} en \texttt{airship-storage} y \texttt{test\_\allowbreak legacy\_\allowbreak identity\_\allowbreak json\_\allowbreak without\_\allowbreak device\_\allowbreak name\_\allowbreak migrates\_\allowbreak cleanly} en \texttt{airship-crypto}), la caída al modo automático cuando el valor de apariencia guardado está corrupto (\texttt{test\allowbreak Corrupted\allowbreak Stored\allowbreak Raw\allowbreak Value\allowbreak Falls\allowbreak Back\allowbreak To\allowbreak Auto}), el rechazo de las sumas de verificación que no coinciden y la normalización del nombre del dispositivo en las entidades de par y en los registros TXT de Bonjour. El formato de esos ficheros de almacenamiento se describe en el capítulo~\ref{sec:datos}. \newline
+
+El repositorio no incluye un registro de incidencias ni un historial de errores, de modo que la relación formal de errores detectados y correcciones aplicadas queda pendiente. \textbf{[PENDIENTE: errores detectados durante el desarrollo y correcciones aplicadas]} \newline
+
+Las evidencias de las funcionalidades principales se aportan con capturas de las pruebas manuales sobre dispositivo o simulador. La figura~\ref{fig:pruebas-envio-recepcion} corresponde al caso de envío y recepción de un paquete entre dos dispositivos en la red local, y la figura~\ref{fig:pruebas-puerta-confianza} al caso de la puerta de confianza sin sesión iniciada, donde el paquete queda pendiente de aprobación manual.
+
+\begin{figure}[H]
+\centering
+\verb|<screenshot_placeholder_airship_prueba_manual_envio_y_recepcion_entre_dos_dispositivos>|
+\caption{Evidencia de la prueba manual de envío y recepción de un paquete entre dos dispositivos (captura pendiente de insertar).}
+\label{fig:pruebas-envio-recepcion}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\verb|<screenshot_placeholder_airship_prueba_manual_puerta_de_confianza>|
+\caption{Evidencia de la prueba manual de la puerta de confianza: sin sesión iniciada, el paquete entra pendiente de aprobación (captura pendiente de insertar).}
+\label{fig:pruebas-puerta-confianza}
+\end{figure}
+
+\section{Dispositivos y versiones probadas}
+
+Los entornos de ejecución quedan registrados en los manifiestos y los workflows del repositorio. Los trabajos de integración continua se ejecutan en \texttt{ubuntu-\allowbreak latest} (pruebas del núcleo Rust y pruebas JVM de Android) y en \texttt{macos-\allowbreak 26} con la última versión estable de Xcode (pruebas SwiftPM y compilación de la aplicación para el simulador iOS). Las cadenas de herramientas declaradas son Rust edición 2024 (con \texttt{rustc} 1.85 o posterior), SwiftPM \texttt{swift-\allowbreak tools-\allowbreak version: 6.2} con objetivos iOS 26 y macOS 26, y Kotlin 2.2.10 con el plugin de aplicación Android 9.5.1, \texttt{compileSdk} 37, \texttt{minSdk} 26 y JDK 25 en el flujo de Android. Las versiones completas de las herramientas de producción se recogen en el capítulo~\ref{sec:impl}. \newline
+
+Las pruebas unitarias de Android no necesitan emulador porque se ejecutan en la JVM, y las de SwiftPM se ejecutan en el host macOS; en CI, la aplicación iOS solo se compila para el simulador, no se ejecuta. La ejecución manual en iOS se realiza en un simulador o un dispositivo físico desde Xcode, y en Android en un emulador o un dispositivo con depuración USB, aunque el repositorio no registra qué modelos concretos, emuladores ni versiones de sistema operativo se utilizaron en esas comprobaciones. \textbf{[PENDIENTE: dispositivos o emuladores y versiones de sistema operativo probados manualmente]}
+
+\section{Limitaciones}
+
+La estrategia de pruebas presenta varios límites observables en el repositorio. No existen pruebas instrumentadas: \texttt{app/\allowbreak build.\allowbreak gradle.\allowbreak kts} declara \texttt{test\allowbreak Instrumentation\allowbreak Runner}, pero el proyecto no incluye el conjunto de fuentes \texttt{android\allowbreak Test}, y tampoco hay pruebas de interfaz con XCUITest ni Espresso, de modo que las pantallas Compose y SwiftUI solo se verifican indirectamente a través de los ViewModel y de la compilación de las aplicaciones. \newline
+
+Tampoco se mide la cobertura de código en ninguna de las tres suites, y el repositorio no conserva casos de prueba manuales documentados ni resultados de ejecución. Por último, Firebase no se ejercita con el backend real en las pruebas automatizadas: los tests usan servicios en memoria, el workflow de iOS sustituye un \texttt{Google\allowbreak Service\allowbreak Info.\allowbreak plist} vacío cuando el archivo real falta (está ignorado por Git) y el ajuste de Gradle solo aplica el complemento de servicios si existe \texttt{google-services.json}. La integración con la nube queda cubierta únicamente de forma manual.
