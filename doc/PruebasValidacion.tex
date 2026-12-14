@@ -1,22 +1,21 @@
 % Pruebas y Validación
-% Registrar casos de prueba con condiciones, acciones, resultado esperado y resultado obtenido. Identificar
-% dispositivos o emuladores y versiones probadas, errores detectados y correcciones. Aportar evidencias de las
-% funcionalidades principales y de errores relevantes; describir tests automatizados si los hay.
+\begingroup
+\setlength{\emergencystretch}{3em}
 \label{sec:pruebas}
 
 \section{Estrategia de pruebas}
 
-Las pruebas de AirShip se apoyan en suites automatizadas que replican la estructura del repositorio. El núcleo compartido en Rust valida su comportamiento con pruebas integradas en los módulos \texttt{\#[cfg(test)]} de los seis crates del workspace. El cliente iOS concentra 238 funciones de prueba XCTest en seis objetivos de SwiftPM (\texttt{src/\allowbreak ios/\allowbreak Tests}), y el cliente Android ejecuta 93 pruebas JUnit repartidas en 15 archivos de \texttt{src/\allowbreak android/\allowbreak app/\allowbreak src/\allowbreak test}. Las dos plataformas prueban las mismas reglas de negocio: los casos de la puerta de confianza aparecen con nombres idénticos en \texttt{AutoDownload\allowbreak And\allowbreak Trust\allowbreak Revocation\allowbreak Tests.swift} (iOS) y en \texttt{AutoDownload\allowbreak Trust\allowbreak Test.kt} (Android). \newline
+Las pruebas de AirShip se apoyan en suites automatizadas que replican la estructura del repositorio. El núcleo compartido en Rust valida su comportamiento con pruebas integradas en los módulos \texttt{\#[cfg(test)]} de los seis crates del workspace (26 funciones de prueba). El cliente iOS concentra 238 funciones de prueba XCTest en seis objetivos de SwiftPM (\texttt{src/\allowbreak ios/\allowbreak Tests}), y el cliente Android ejecuta 100 pruebas JUnit repartidas en 16 archivos de \texttt{src/\allowbreak android/\allowbreak app/\allowbreak src/\allowbreak test}. Ambas plataformas verifican las mismas reglas de negocio: los casos de la puerta de confianza aparecen con nombres simétricos en \texttt{AutoDownload\allowbreak And\allowbreak Trust\allowbreak Revocation\allowbreak Tests.swift} (iOS) y en \texttt{AutoDownload\allowbreak Trust\allowbreak Test.kt} (Android), y las pruebas de tiempo de espera en la nube se reparten entre \texttt{CloudRequest\allowbreak Timeout\allowbreak Tests.swift} y \texttt{CloudRequest\allowbreak Timeout\allowbreak Test.kt}. \newline
 
 El desarrollo sigue un flujo guiado por pruebas (TDD): primero se escribe la prueba que define el comportamiento esperado y falla, se implementa después el código mínimo que la satisface, se comprueba que la suite completa pasa y se cierra con la refactorización y la verificación de formato, análisis estático y compilación antes de cada commit. \newline
 
-Las suites se ejecutan sin Firebase, sin emuladores y sin interfaz de usuario (UI) gracias a los dobles de prueba. En el núcleo Rust, el módulo \texttt{src/\allowbreak core/\allowbreak network/\allowbreak src/\allowbreak mock.rs} aporta \texttt{Mock\allowbreak Mdns\allowbreak Advertiser} y \texttt{Mock\allowbreak Package\allowbreak Sender}, y las pruebas de persistencia usan \texttt{In\allowbreak Memory\allowbreak Storage\allowbreak Engine} o directorios temporales reales. En iOS, el objetivo \texttt{AirShip\allowbreak Test\allowbreak Support} define cinco puertos falsos en \texttt{Tests/\allowbreak Support/\allowbreak Fake\allowbreak Core\allowbreak Ports.swift} (\texttt{Fake\allowbreak Local\allowbreak Identity\allowbreak Port}, \texttt{Fake\allowbreak Network\allowbreak Transport\allowbreak Port}, \texttt{Fake\allowbreak Peer\allowbreak Directory\allowbreak Port}, \texttt{Fake\allowbreak Package\allowbreak Sender\allowbreak Port} y \texttt{Fake\allowbreak Package\allowbreak Receiver\allowbreak Port}), y \texttt{Mock\allowbreak Core\allowbreak Bridge} sustituye al puente con el núcleo en las pruebas de ViewModel. En Android, \texttt{Mock\allowbreak Core\allowbreak Bridge} e \texttt{In\allowbreak Memory\allowbreak Auth\allowbreak Service} cumplen el mismo papel junto a \texttt{kotlinx\allowbreak -coroutines\allowbreak -test}. Las transferencias de extremo a extremo se prueban sobre TCP en loopback (\texttt{127.0.0.1}), sin dos dispositivos reales. Los puertos que sustituyen estos dobles se describen en el capítulo~\ref{sec:arq}.
+Las suites se ejecutan sin Firebase, sin emuladores y sin interfaz de usuario (UI) gracias a los dobles de prueba. En el núcleo Rust, el módulo \texttt{src/\allowbreak core/\allowbreak network/\allowbreak src/\allowbreak mock.rs} aporta \texttt{Mock\allowbreak Mdns\allowbreak Advertiser} y \texttt{Mock\allowbreak Package\allowbreak Sender}, y las pruebas de persistencia usan \texttt{In\allowbreak Memory\allowbreak Storage\allowbreak Engine} o directorios temporales reales. En iOS, el objetivo \texttt{AirShip\allowbreak Test\allowbreak Support} define cinco puertos falsos en \texttt{Tests/\allowbreak Support/\allowbreak Fake\allowbreak Core\allowbreak Ports.\allowbreak swift} (\texttt{Fake\allowbreak Local\allowbreak Identity\allowbreak Port}, \texttt{Fake\allowbreak Network\allowbreak Transport\allowbreak Port}, \texttt{Fake\allowbreak Peer\allowbreak Directory\allowbreak Port}, \texttt{Fake\allowbreak Package\allowbreak Sender\allowbreak Port} y \texttt{Fake\allowbreak Package\allowbreak Receiver\allowbreak Port}), y \texttt{Mock\allowbreak Core\allowbreak Bridge} sustituye al puente con el núcleo en las pruebas de ViewModel. En Android, \texttt{Mock\allowbreak Core\allowbreak Bridge} e \texttt{In\allowbreak Memory\allowbreak Auth\allowbreak Service} cumplen el mismo papel junto a \texttt{kotlinx-\allowbreak coroutines-\allowbreak test}. Las transferencias de extremo a extremo se prueban sobre TCP en loopback (\texttt{127.0.0.1}), sin dos dispositivos reales. Los puertos que sustituyen estos dobles se describen en el capítulo~\ref{sec:arq}.
 
 \section{Herramientas y ejecución de las pruebas}
 
-Cada componente se prueba con las herramientas estándar de su plataforma. El workspace de Rust, declarado en el manifiesto raíz \texttt{Cargo.toml}, se comprueba con \texttt{cargo test --workspace} o, crate por crate, con órdenes como \texttt{cargo test -p airship-\allowbreak domain}. Antes de cada commit, \texttt{src/\allowbreak core} exige además \texttt{cargo fmt --all -- --check} y \texttt{cargo clippy --workspace --all-targets -- -D warnings}, con lo cual cualquier aviso de Clippy detiene la verificación. \newline
+Cada componente se prueba con las herramientas estándar de su plataforma. El workspace de Rust, declarado en el manifiesto raíz \texttt{Cargo.toml}, se comprueba con \texttt{cargo test --workspace} o, crate por crate, con órdenes como \texttt{cargo test -p airship-\allowbreak domain}. Antes de cada commit, \texttt{src/\allowbreak core} exige además \texttt{cargo fmt --all -- --check} y \texttt{cargo clippy --workspace --all-targets -- -D warnings}, de modo que cualquier aviso de Clippy detiene la verificación. \newline
 
-Las pruebas del cliente iOS se ejecutan con \texttt{swift test} desde \texttt{src/\allowbreak ios}. El paquete SwiftPM declara \texttt{swift-tools-version: 6.2} y objetivos para iOS 26 y macOS 26, y sus seis objetivos de prueba enlazan el binario \texttt{AirShip\allowbreak CoreFFI.xcframework}, que no se versiona en Git: antes de ejecutarlas hay que compilar el núcleo y generar los enlaces Swift con \texttt{./scripts/\allowbreak build-\allowbreak ios-\allowbreak rust.sh}. \newline
+Las pruebas del cliente iOS se ejecutan con \texttt{swift test} desde \texttt{src/\allowbreak ios}. El paquete SwiftPM declara \texttt{swift-tools-version: 6.2} y objetivos para iOS 26 y macOS 26, y sus seis objetivos de prueba enlazan el binario \texttt{AirShip\allowbreak CoreFFI.\allowbreak xcframework}, que no se versiona en Git: antes de ejecutarlas hay que compilar el núcleo y generar los enlaces Swift con \texttt{./scripts/\allowbreak build-\allowbreak ios-\allowbreak rust.sh}. \newline
 
 En Android, la suite de pruebas en la máquina virtual de Java (JVM) se lanza con \texttt{./gradlew testDebug\allowbreak Unit\allowbreak Test} y usa JUnit 4.13.2 junto con \texttt{kotlinx\allowbreak -coroutines\allowbreak -test} 1.10.1. La configuración del módulo fija el locale de ejecución de las pruebas en inglés estadounidense (\texttt{-Duser.\allowbreak language=en} y \texttt{-Duser.\allowbreak country=US}), de manera que las pruebas de localización no dependen del idioma de la máquina. En Android Studio, cada clase de prueba puede ejecutarse de forma individual. La tabla~\ref{tab:pruebas-suite} resume las tres suites.
 
@@ -32,7 +31,7 @@ En Android, la suite de pruebas en la máquina virtual de Java (JVM) se lanza co
   \endhead
   Núcleo compartido (Rust) & Pruebas del propio Rust (\texttt{\#[cfg(test)]}) & \texttt{src/\allowbreak core} (seis crates) & 26 pruebas & \texttt{cargo test --workspace} \\
   Cliente iOS & XCTest vía SwiftPM & \texttt{src/\allowbreak ios/\allowbreak Tests} (seis objetivos) & 238 pruebas & \texttt{swift test} \\
-  Cliente Android & JUnit 4.13.2 y \texttt{kotlinx\allowbreak -coroutines\allowbreak -test} & \texttt{src/\allowbreak android/\allowbreak app/\allowbreak src/\allowbreak test} (15 archivos) & 93 pruebas & \texttt{./gradlew testDebug\allowbreak Unit\allowbreak Test} \\
+  Cliente Android & JUnit 4.13.2 y \texttt{kotlinx\allowbreak -coroutines\allowbreak -test} & \texttt{src/\allowbreak android/\allowbreak app/\allowbreak src/\allowbreak test} (16 archivos) & 100 pruebas & \texttt{./gradlew testDebug\allowbreak Unit\allowbreak Test} \\
   \bottomrule
 \end{longtable}
 
@@ -54,7 +53,7 @@ La integración continua (CI) reejecuta estas suites en cada push a las ramas in
   \bottomrule
 \end{longtable}
 
-Los flujos de GitHub Actions no ejecutan de forma periódica informes automáticos de cobertura ni fijan umbrales bloqueantes por commit (por ejemplo, mediante JaCoCo en Android), aunque sí se ha realizado una medición unificada local de cobertura de líneas cuyas cifras se detallan en la sección siguiente (figura~\ref{fig:pruebas-cobertura}).
+La medición de cobertura se realiza bajo demanda mediante el script \texttt{scripts/\allowbreak coverage.sh}, que recopila los informes nativos de cada plataforma (instrumentación LLVM en Rust y Swift, y JaCoCo en Android mediante \texttt{enable\allowbreak Unit\allowbreak Test\allowbreak Coverage = true} en \texttt{app/\allowbreak build.\allowbreak gradle.\allowbreak kts}) y los unifica con \texttt{scripts/\allowbreak merge-\allowbreak coverage.py}. Los flujos de GitHub Actions no ejecutan este cálculo de forma periódica ni fijan umbrales bloqueantes por commit, pero los resultados locales obtenidos se recogen en la sección siguiente (figura~\ref{fig:pruebas-cobertura}).
 
 \section{Casos de prueba representativos}
 
@@ -100,7 +99,7 @@ Aunque el repositorio no almacena de forma permanente los historiales de ejecuci
   \begin{subfigure}[t]{0.48\textwidth}
     \centering
     \includegraphics[width=\linewidth,height=0.28\textheight,keepaspectratio]{swift_test_preview_pass_screenshot.png}
-    \caption{Extracto de ejecución de \texttt{swift test} en iOS (\texttt{AuthFeatureTests.xctest}).}
+    \caption{Extracto de ejecución de \texttt{swift test} en iOS (\texttt{Auth\allowbreak Feature\allowbreak Tests.\allowbreak xctest}).}
     \label{fig:pruebas-pass-ios}
   \end{subfigure}
 
@@ -109,20 +108,18 @@ Aunque el repositorio no almacena de forma permanente los historiales de ejecuci
   \begin{subfigure}[t]{0.72\textwidth}
     \centering
     \includegraphics[width=\linewidth,height=0.42\textheight,keepaspectratio]{android_test_pass_screenshot.png}
-    \caption{Ejecución de \texttt{./gradlew testDebugUnitTest} en Android (\texttt{BUILD SUCCESSFUL}).}
+    \caption{Ejecución de \texttt{./gradlew test\allowbreak Debug\allowbreak Unit\allowbreak Test} en Android (\texttt{BUILD SUCCESSFUL}).}
     \label{fig:pruebas-pass-android}
   \end{subfigure}
   \caption{Evidencias de ejecución exitosa de las suites automatizadas en Rust, iOS y Android.}
   \label{fig:pruebas-ejecucion-suites}
 \end{figure}
 
-Para cuantificar el alcance real de estas suites, la figura~\ref{fig:pruebas-cobertura} presenta el informe unificado de cobertura de líneas generado tras ejecutar las pruebas de los tres componentes. La cobertura global alcanza el \textbf{51,22\,\%} (\textbf{12\,485} de \textbf{24\,377} líneas repartidas en 267 archivos), con un reparto claramente diferenciado según la responsabilidad de cada capa:
+Para cuantificar el alcance real de estas suites, el repositorio incorpora el flujo de cobertura unificada \texttt{scripts/\allowbreak coverage.sh}, que combina la instrumentación nativa de cada pila y consolida los resultados en un único informe LCOV (\texttt{lcov.info}), un resumen Markdown y un panel HTML mediante \texttt{scripts/\allowbreak merge-\allowbreak coverage.py} (Python~3). La figura~\ref{fig:pruebas-cobertura} muestra dicho panel, donde la cobertura global alcanza el \textbf{51,22\,\%} (\textbf{12\,485} de \textbf{24\,377} líneas repartidas en 267 archivos). \newline
 
-\begin{itemize}
-  \item \textbf{Núcleo compartido (Rust):} alcanza el \textbf{83,97\,\%} (\textbf{3\,247} de \textbf{3\,867} líneas en 30 archivos), confirmando una cobertura elevada sobre la lógica crítica de dominio, identidad criptográfica Ed25519, almacenamiento atómico y protocolo de transferencia TCP.
-  \item \textbf{Cliente iOS (Swift):} registra un \textbf{56,17\,\%} (\textbf{6\,334} de \textbf{11\,276} líneas en 134 archivos), impulsado por las 238 pruebas unitarias sobre el dominio puro, los casos de uso, los coordinadores y los ViewModels.
-  \item \textbf{Cliente Android (Kotlin):} obtiene un \textbf{31,45\,\%} (\textbf{2\,904} de \textbf{9\,234} líneas en 103 archivos). La diferencia respecto a Rust e iOS se debe a que el peso del código no cubierto corresponde principalmente a pantallas Jetpack Compose, adaptadores de plataforma (\texttt{NsdManager}, \texttt{MediaStore}, servicio en primer plano y permisos) y la capa de Firebase, que no se ejercitan en las pruebas unitarias sobre la JVM.
-\end{itemize}
+En el núcleo compartido en Rust, medido en formato LCOV mediante \texttt{cargo llvm-cov} (o con \texttt{RUSTFLAGS="-C instrument-coverage"}, \texttt{llvm-profdata} y \texttt{llvm-cov export}), la cobertura alcanza el \textbf{83,97\,\%} (\textbf{3\,247} de \textbf{3\,867} líneas en 30 archivos), con cifras por encima del 82\,\% en todos los módulos salvo \texttt{core/\allowbreak primitives} (70,65\,\%). En el cliente iOS, generado ejecutando \texttt{swift test} con \texttt{--enable-code-coverage} y exportado con \texttt{xcrun llvm-cov export} (excluyendo los objetivos de test, el código generado por UniFFI y la carpeta heredada \texttt{Native}), el registro sube al \textbf{56,17\,\%} (\textbf{6\,334} de \textbf{11\,276} líneas en 134 archivos), donde \texttt{ios/\allowbreak Domain} alcanza el 93,61\,\% gracias a las pruebas sobre modelos, casos de uso y coordinadores. \newline
+
+En el cliente Android, habilitado con \texttt{enable\allowbreak Unit\allowbreak Test\allowbreak Coverage = true} en \texttt{app/\allowbreak build.\allowbreak gradle.\allowbreak kts} y generado con \texttt{./gradlew create\allowbreak Debug\allowbreak Unit\allowbreak Test\allowbreak Coverage\allowbreak Report} en formato JaCoCo XML, la cobertura queda en el \textbf{31,45\,\%} (\textbf{2\,904} de \textbf{9\,234} líneas en 103 archivos). El dominio puro alcanza el 75,57\,\%, mientras que el resto corresponde sobre todo a pantallas Jetpack Compose, adaptadores de plataforma (\texttt{NsdManager}, \texttt{MediaStore}, servicio en primer plano y permisos) y la capa de Firebase, que no se ejercitan en las pruebas unitarias sobre la JVM.
 
 \begin{figure}[H]
   \centering
@@ -205,10 +202,29 @@ Las evidencias de las funcionalidades principales se aportan con capturas de las
 
 Los entornos de ejecución quedan registrados en los manifiestos y los workflows del repositorio. Los trabajos de integración continua se ejecutan en \texttt{ubuntu-\allowbreak latest} (pruebas del núcleo Rust y pruebas JVM de Android) y en \texttt{macos-\allowbreak 26} con la última versión estable de Xcode (pruebas SwiftPM y compilación de la aplicación para el simulador iOS). Las cadenas de herramientas declaradas son Rust edición 2024 (con \texttt{rustc} 1.85 o posterior), SwiftPM \texttt{swift-\allowbreak tools-\allowbreak version: 6.2} con objetivos iOS 26 y macOS 26, y Kotlin 2.2.10 con el plugin de aplicación Android 9.5.1, \texttt{compileSdk} 37, \texttt{minSdk} 26 y JDK 25 en el flujo de Android. Las versiones completas de las herramientas de producción se recogen en el capítulo~\ref{sec:impl}. \newline
 
-Las pruebas unitarias de Android no necesitan emulador porque se ejecutan en la JVM, y las de SwiftPM se ejecutan en el host macOS; en CI, la aplicación iOS solo se compila para el simulador, no se ejecuta. La ejecución manual en iOS se realiza en un simulador o un dispositivo físico desde Xcode, y en Android en un emulador o un dispositivo con depuración USB, aunque el repositorio no registra qué modelos concretos, emuladores ni versiones de sistema operativo se utilizaron en esas comprobaciones. \textbf{[PENDIENTE: dispositivos o emuladores y versiones de sistema operativo probados manualmente]}
+Las pruebas unitarias de Android no necesitan emulador porque se ejecutan en la JVM, y las de SwiftPM se ejecutan en el host macOS; en CI, la aplicación iOS solo se compila para el simulador, sin ejecutarse en dispositivo. Las comprobaciones manuales e interoperables en red local (envío, recepción, descubrimiento mDNS y sincronización con Firebase) se llevaron a cabo en los dispositivos físicos, simuladores y entornos recogidos en la tabla~\ref{tab:pruebas-dispositivos}.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{6.7cm} >{\raggedright\arraybackslash}p{5.5cm}@{}}
+  \caption{Dispositivos físicos, simuladores y entornos probados manualmente.}\label{tab:pruebas-dispositivos}\\
+  \toprule
+  \textbf{Plataforma} & \textbf{Dispositivo o entorno} & \textbf{Sistema operativo} \\
+  \midrule
+  \endfirsthead
+  \toprule
+  \textbf{Plataforma} & \textbf{Dispositivo o entorno} & \textbf{Sistema operativo} \\
+  \midrule
+  \endhead
+  iOS & iPhone 12 Pro Max (dispositivo físico) & iOS 27.2.1 \\
+  iOS & Simulador de Xcode: iPhone 18 Pro Max & iOS 27.2 \\
+  iOS (Apple Silicon) & Emulación de aplicaciones iPhone en MacBook Pro M5 Pro & macOS 26.7.1 \\
+  Android & Nothing Phone 1 (dispositivo físico) & Android 15 (NothingOS 3.2) \\
+  Android & Xiaomi Pad 7 (tableta física) & HyperOS 3.0.304 \\
+  \bottomrule
+\end{longtable}
 
 \section{Limitaciones}
 
-La estrategia de pruebas presenta varios límites observables en el repositorio. No existen pruebas instrumentadas: \texttt{app/\allowbreak build.\allowbreak gradle.\allowbreak kts} declara \texttt{test\allowbreak Instrumentation\allowbreak Runner}, pero el proyecto no incluye el conjunto de fuentes \texttt{android\allowbreak Test}, y tampoco hay pruebas de interfaz con XCUITest ni Espresso, de modo que las pantallas Compose y SwiftUI solo se verifican indirectamente a través de los ViewModel y de la compilación de las aplicaciones. \newline
+La estrategia de pruebas presenta varios límites observables en el repositorio. No existen pruebas instrumentadas: \texttt{app/\allowbreak build.\allowbreak gradle.\allowbreak kts} declara \texttt{test\allowbreak Instrumentation\allowbreak Runner}, pero el proyecto carece del conjunto de fuentes \texttt{android\allowbreak Test}, y tampoco hay pruebas de interfaz con XCUITest ni Espresso, de modo que las pantallas Compose y SwiftUI solo se verifican indirectamente a través de los ViewModel y de la compilación de las aplicaciones. \newline
 
-Además, aunque existe una medición unificada puntual de cobertura de líneas (figura~\ref{fig:pruebas-cobertura}), los flujos de integración continua no generan informes automáticos ni imponen umbrales mínimos por commit, y la cobertura en los clientes nativos queda acotada al omitirse pruebas instrumentadas y de interfaz. Por último, Firebase no se ejercita con el backend real en las pruebas automatizadas: los tests usan servicios en memoria, el workflow de iOS sustituye un \texttt{Google\allowbreak Service\allowbreak Info.\allowbreak plist} vacío cuando el archivo real falta (está ignorado por Git) y el ajuste de Gradle solo aplica el complemento de servicios si existe \texttt{google-services.json}. La integración con la nube queda cubierta únicamente de forma manual.
+Aunque existe una medición unificada puntual de cobertura de líneas (figura~\ref{fig:pruebas-cobertura}), los flujos de integración continua no generan informes automáticos ni imponen umbrales mínimos por commit, y la cobertura en los clientes nativos queda acotada al omitirse pruebas instrumentadas y de interfaz. Firebase tampoco se ejercita con el backend real en las pruebas automatizadas: los tests usan servicios en memoria, el workflow de iOS sustituye un \texttt{Google\allowbreak Service\allowbreak Info.\allowbreak plist} vacío cuando el archivo real falta (está ignorado por Git) y el ajuste de Gradle solo aplica el complemento de servicios si existe \texttt{google-services.json}. La integración con la nube queda cubierta únicamente de forma manual.
+\endgroup

@@ -1,6 +1,6 @@
-%Préambulo de la historia de las aplicaciones Android (?)
-%\lipsum[2]
-
+% Introducción
+\begingroup
+\setlength{\emergencystretch}{3em}
 \label{sec:intro}
 
 \section{Contexto y motivación}
@@ -8,18 +8,16 @@
 
 AirShip es una aplicación móvil nativa para iOS y Android que permite enviar archivos y texto entre dispositivos cercanos en una red local. \newline
 
-El intercambio ocurre directamente entre equipos conectados a una red WiFi o un punto de acceso móvil, sin servidores intermedios ni conexión a internet. Además de la transferencia directa, la aplicación incluye una lista de confianza para decidir qué remitentes pueden entregar archivos de forma automática y cuáles necesitan confirmación manual. \newline
+El intercambio ocurre directamente entre equipos conectados a una red WiFi o un punto de acceso móvil, sin servidores intermedios ni conexión a internet. Además de la transferencia directa, la aplicación incluye una lista de confianza para decidir qué remitentes pueden entregar archivos de forma automática y cuáles necesitan confirmación manual. Para ofrecer el mismo comportamiento en iOS y Android sin reescribir la lógica de red ni la de seguridad en cada plataforma, el proyecto reúne la identidad criptográfica, la evaluación de confianza, la persistencia y el protocolo de transferencia en un núcleo compartido escrito en Rust. Ambos clientes nativos consumen este núcleo mediante enlaces generados con UniFFI (interfaz de funciones externas o FFI). \newline
 
-Para ofrecer el mismo comportamiento en iOS y Android sin reescribir la lógica de red ni la de seguridad en cada plataforma, el proyecto reúne la identidad criptográfica, la evaluación de confianza, la persistencia y el protocolo de transferencia en un núcleo compartido escrito en Rust. Ambos clientes nativos consumen este núcleo mediante enlaces generados con UniFFI (interfaz de funciones externas o FFI). \newline
-
-La aplicación está dirigida a personas con teléfonos o tabletas iOS y Android que necesitan de una utilidad móvil e universal para compartir documentos, imágenes o texto con equipos próximos en una misma red.
+La aplicación está dirigida a personas con teléfonos o tabletas iOS y Android que necesitan una herramienta para compartir documentos, imágenes o texto con equipos próximos dentro de una misma red.
 
 \section{Descripción de la aplicación}
 \label{sec:intro-descripcion}
 
 AirShip envía y recibe paquetes de archivos o texto dentro de una red local, detecta dispositivos cercanos y controla los permisos de recepción mediante una lista de confianza. \newline
 
-La interfaz se organiza en tres pestañas: transferencias, lista de confianza y ajustes. Desde la pestaña de transferencias, el usuario prepara un paquete con archivos, fotografías o texto y elige un destinatario próximo, o bien deja el equipo a la escucha para revisar envíos entrantes y descargar sus elementos uno a uno o todos juntos. La pestaña de lista de confianza permite añadir, eliminar y marcar contactos. La pestaña de ajustes muestra la identidad del dispositivo, su alias y el estado de la red. \newline
+La interfaz se organiza en tres pestañas: transferencias, lista de confianza y ajustes. Desde la pestaña de transferencias, el usuario prepara un paquete con archivos, fotografías o texto y elige un destinatario próximo, o bien deja el equipo a la escucha para revisar envíos entrantes y descargar sus elementos uno a uno o todos juntos. La pestaña de lista de confianza permite buscar contactos, añadirlos por identificador, marcarlos como de confianza y eliminarlos. La pestaña de ajustes muestra la identidad del dispositivo, su alias y el estado de la red, junto con los permisos y la apariencia. \newline
 
 Cada equipo genera de forma persistente una identidad criptográfica Ed25519 y se anuncia en la red local mediante el servicio mDNS \texttt{\_airship.\allowbreak\_tcp.\allowbreak local.}. Cuando llega un paquete, el receptor comprueba si tiene una sesión iniciada en Firebase, si el remitente figura como contacto de confianza y si su huella criptográfica coincide con la guardada. Si se cumplen esas condiciones, la descarga automática queda autorizada; en cualquier otro caso, el envío espera la aprobación manual del destinatario. La cuenta, el perfil y los contactos de confianza se sincronizan con Firebase, mientras que los archivos viajan siempre de manera directa por la red local. \newline
 
@@ -70,18 +68,18 @@ Desarrollar AirShip, una aplicación móvil nativa para iOS y Android que envíe
 
 \subsection{Objetivos específicos}
 
-El proyecto parte de un núcleo compartido en Rust que concentra la identidad criptográfica Ed25519, la evaluación de confianza, la persistencia local y el protocolo de transferencia, reutilizable desde Swift y Kotlin a través de UniFFI. \newline
+El proyecto parte de un núcleo compartido en Rust que concentra la identidad criptográfica Ed25519, la evaluación de confianza, la persistencia local y el protocolo de transferencia, reutilizable desde Swift y Kotlin a través de UniFFI.
 
 Sobre ese núcleo se construyen los dos clientes nativos: la aplicación de iOS en Swift y SwiftUI, con descubrimiento mediante Bonjour y gestión de tareas en segundo plano durante las transferencias, y la aplicación de Android en Kotlin y Jetpack Compose, con descubrimiento mediante \texttt{NsdManager} y un servicio en primer plano. \newline
 
-El sistema incluye también una lista de confianza para añadir, eliminar y marcar contactos cuya cuenta y perfil se sincronizan con Firebase, mientras las transferencias permanecen dentro de la red local. Todo el conjunto se valida mediante pruebas automatizadas y flujos de integración continua en GitHub Actions para el núcleo y ambos clientes.
+El sistema incluye también una lista de confianza para gestionar contactos cuya cuenta y perfil se sincronizan con Firebase, mientras las transferencias permanecen dentro de la red local. Todo el conjunto se valida mediante pruebas automatizadas, informes de cobertura y flujos de integración continua en GitHub Actions para el núcleo y ambos clientes.
 
 \section{Alcance y limitaciones}
 \label{sec:intro-alcance}
 
 El proyecto cubre un núcleo compartido en Rust que implementa la identidad criptográfica, la evaluación de confianza, la persistencia atómica en JSON y un protocolo TCP con tramas numeradas (\texttt{0x01} a \texttt{0x09}). Incluye también clientes nativos completos para iOS y Android con descubrimiento mDNS, sincronización de la lista de confianza en Cloud Firestore y evaluación de los paquetes entrantes según el estado de autenticación y confianza del remitente. \newline
 
-Las funciones ligadas a la lista de confianza, como añadir contactos o autorizar descargas automáticas, exigen una cuenta autenticada en Firebase; sin sesión iniciada, el usuario puede enviar paquetes y recibirlos mediante confirmación manual. Las transferencias operan exclusivamente en la red local, sin servidores de relé que reenvíen o almacenen los archivos, y las claves privadas nunca salen del dispositivo. Por último, la aplicación de Android requiere Android 8.0 o posterior (nivel de API 26), cuyo entorno se detalla en el capítulo~\ref{sec:impl}.
+Las funciones ligadas a la lista de confianza, como añadir contactos o autorizar descargas automáticas, exigen una cuenta autenticada en Firebase; sin sesión iniciada, el usuario puede enviar paquetes y recibirlos mediante confirmación manual. Las transferencias operan exclusivamente en la red local, sin servidores de relé que reenvíen o almacenen los archivos, y las claves privadas nunca salen del dispositivo. La aplicación de Android requiere Android 8.0 o posterior (nivel de API 26), cuyo entorno se detalla en el capítulo~\ref{sec:impl}.
 
 \section{Tecnologías principales}
 \label{sec:intro-tecnologias}
@@ -93,4 +91,5 @@ La identidad criptográfica usa Ed25519 y la integridad de cada archivo se verif
 \section{Estructura del documento}
 \label{sec:intro-estructura}
 
-El resto de la memoria se divide en los siguientes capítulos: el capítulo~\ref{sec:arq} describe la arquitectura y el despliegue; el capítulo~\ref{sec:datos} explica el modelo de datos y el almacenamiento; el capítulo~\ref{sec:impl} detalla la implementación y las herramientas empleadas; y el capítulo~\ref{sec:pruebas} recoge la estrategia de pruebas junto con los resultados.
+El resto de la memoria se divide en los siguientes capítulos: el capítulo~\ref{sec:req} analiza los requisitos y casos de uso; el capítulo~\ref{sec:diseno} muestra el diseño de interfaz y experiencia de usuario; el capítulo~\ref{sec:arq} describe la arquitectura y el despliegue; el capítulo~\ref{sec:datos} explica el modelo de datos y el almacenamiento; el capítulo~\ref{sec:impl} detalla la implementación y las herramientas empleadas; el capítulo~\ref{sec:pruebas} recoge la estrategia de pruebas junto con los resultados; y el capítulo~\ref{sec:gestion} documenta la planificación y el proceso de trabajo.
+\endgroup
