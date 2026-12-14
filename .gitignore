@@ -49,4 +49,5 @@ Thumbs.db
 *.out
 *.toc
 *.log
+*.synctex.gz
 doc/main.pdf
