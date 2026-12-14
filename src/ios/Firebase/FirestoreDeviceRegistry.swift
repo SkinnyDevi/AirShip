@@ -112,21 +112,31 @@ public final class FirestoreDeviceRegistry: DeviceRegistrySyncing, PeerDirectory
 	public func registerOrUpdateCurrentDevice(_ record: RegisteredDeviceRecord) async throws {
 		do {
 			let account = try requireSignedInAccount()
-			let batch = firestore.batch()
-			batch.setData(
-				buildDeviceDocumentPayload(from: record),
-				forDocument: deviceDocument(uid: account.uid, userNameId: record.userNameId),
-				merge: true
-			)
-			batch.setData(
-				buildDirectoryDocumentPayload(from: record, ownerUid: account.uid),
-				forDocument: directoryDocument(userNameId: record.userNameId),
-				merge: true
-			)
-			try await batch.commit()
+			let firestore = self.firestore
+			let deviceRef = deviceDocument(uid: account.uid, userNameId: record.userNameId)
+			let directoryRef = directoryDocument(userNameId: record.userNameId)
+			try await runFirebaseRequest {
+				let batch = firestore.batch()
+				batch.setData(
+					buildDeviceDocumentPayload(from: record),
+					forDocument: deviceRef,
+					merge: true
+				)
+				batch.setData(
+					buildDirectoryDocumentPayload(from: record, ownerUid: account.uid),
+					forDocument: directoryRef,
+					merge: true
+				)
+				try await batch.commit()
+			}
+		} catch let error as AuthError {
+			throw error
 		} catch let error as DeviceRegistryError {
 			throw error
 		} catch {
+			if isFirebaseNetworkError(error) {
+				throw AuthError.networkUnavailable
+			}
 			throw DeviceRegistryError.syncFailed(error.localizedDescription)
 		}
 	}
@@ -134,13 +144,21 @@ public final class FirestoreDeviceRegistry: DeviceRegistrySyncing, PeerDirectory
 	public func fetchAccountDevices() async throws -> [RegisteredDeviceRecord] {
 		do {
 			let account = try requireSignedInAccount()
-			let snapshot = try await devicesCollection(uid: account.uid).getDocuments()
-			return snapshot.documents.compactMap {
-				decodeRegisteredDevice(from: $0, ownerUid: account.uid)
+			let collection = devicesCollection(uid: account.uid)
+			return try await runFirebaseRequest {
+				let snapshot = try await collection.getDocuments()
+				return snapshot.documents.compactMap {
+					decodeRegisteredDevice(from: $0, ownerUid: account.uid)
+				}
 			}
+		} catch let error as AuthError {
+			throw error
 		} catch let error as DeviceRegistryError {
 			throw error
 		} catch {
+			if isFirebaseNetworkError(error) {
+				throw AuthError.networkUnavailable
+			}
 			throw DeviceRegistryError.syncFailed(error.localizedDescription)
 		}
 	}
@@ -151,11 +169,19 @@ public final class FirestoreDeviceRegistry: DeviceRegistrySyncing, PeerDirectory
 
 		do {
 			let account = try requireSignedInAccount()
-			try await deviceDocument(uid: account.uid, userNameId: trimmedId).delete()
+			let docRef = deviceDocument(uid: account.uid, userNameId: trimmedId)
+			try await runFirebaseRequest {
+				try await docRef.delete()
+			}
 			await deleteOwnedPeerDirectoryEntrySafely(uid: account.uid, userNameId: trimmedId)
+		} catch let error as AuthError {
+			throw error
 		} catch let error as DeviceRegistryError {
 			throw error
 		} catch {
+			if isFirebaseNetworkError(error) {
+				throw AuthError.networkUnavailable
+			}
 			throw DeviceRegistryError.deletionFailed(error.localizedDescription)
 		}
 	}
@@ -163,25 +189,38 @@ public final class FirestoreDeviceRegistry: DeviceRegistrySyncing, PeerDirectory
 	public func deleteAllAccountDevices() async throws {
 		do {
 			let account = try requireSignedInAccount()
-			let snapshot = try await devicesCollection(uid: account.uid).getDocuments()
-			guard !snapshot.documents.isEmpty else { return }
+			let collection = devicesCollection(uid: account.uid)
+			let entries = try await runFirebaseRequest {
+				let snapshot = try await collection.getDocuments()
+				return snapshot.documents.map { document in
+					let userNameId =
+						document.data()[FirestoreDeviceRegistrySchema.userNameIdField] as? String
+						?? document.documentID
+					return (documentId: document.documentID, userNameId: userNameId)
+				}
+			}
+			guard !entries.isEmpty else { return }
 
-			for document in snapshot.documents {
-				let userNameId =
-					document.data()[FirestoreDeviceRegistrySchema.userNameIdField] as? String
-					?? document.documentID
-				await deleteOwnedPeerDirectoryEntrySafely(uid: account.uid, userNameId: userNameId)
+			for entry in entries {
+				await deleteOwnedPeerDirectoryEntrySafely(uid: account.uid, userNameId: entry.userNameId)
 			}
 
-			let batch = firestore.batch()
-			for document in snapshot.documents {
-				batch.deleteDocument(document.reference)
+			let firestore = self.firestore
+			try await runFirebaseRequest {
+				let batch = firestore.batch()
+				for entry in entries {
+					batch.deleteDocument(collection.document(entry.documentId))
+				}
+				try await batch.commit()
 			}
-
-			try await batch.commit()
+		} catch let error as AuthError {
+			throw error
 		} catch let error as DeviceRegistryError {
 			throw error
 		} catch {
+			if isFirebaseNetworkError(error) {
+				throw AuthError.networkUnavailable
+			}
 			throw DeviceRegistryError.deletionFailed(error.localizedDescription)
 		}
 	}
@@ -191,14 +230,16 @@ public final class FirestoreDeviceRegistry: DeviceRegistrySyncing, PeerDirectory
 		guard !trimmedId.isEmpty else { return }
 		do {
 			let directoryRef = directoryDocument(userNameId: trimmedId)
-			let snapshot = try await directoryRef.getDocument()
-			guard snapshot.exists,
-				let ownerUid = snapshot.data()?[FirestoreDeviceRegistrySchema.ownerUidField] as? String,
-				ownerUid == uid
-			else {
-				return
+			try await runFirebaseRequest {
+				let snapshot = try await directoryRef.getDocument()
+				guard snapshot.exists,
+					let ownerUid = snapshot.data()?[FirestoreDeviceRegistrySchema.ownerUidField] as? String,
+					ownerUid == uid
+				else {
+					return
+				}
+				try await directoryRef.delete()
 			}
-			try await directoryRef.delete()
 		} catch {
 		}
 	}
@@ -209,18 +250,27 @@ public final class FirestoreDeviceRegistry: DeviceRegistrySyncing, PeerDirectory
 
 		do {
 			_ = try requireSignedInAccount()
-			let snapshot = try await directoryDocument(userNameId: trimmedId).getDocument()
-			if let entry = decodePeerDirectoryEntry(from: snapshot) {
-				return entry
-			}
-
+			let primaryRef = directoryDocument(userNameId: trimmedId)
 			let uppercasedId = trimmedId.uppercased()
-			guard uppercasedId != trimmedId else { return nil }
-			let uppercasedSnapshot = try await directoryDocument(userNameId: uppercasedId).getDocument()
-			return decodePeerDirectoryEntry(from: uppercasedSnapshot)
+			let fallbackRef = uppercasedId != trimmedId ? directoryDocument(userNameId: uppercasedId) : nil
+			return try await runFirebaseRequest {
+				let snapshot = try await primaryRef.getDocument()
+				if let entry = decodePeerDirectoryEntry(from: snapshot) {
+					return entry
+				}
+
+				guard let fallbackRef else { return nil }
+				let uppercasedSnapshot = try await fallbackRef.getDocument()
+				return decodePeerDirectoryEntry(from: uppercasedSnapshot)
+			}
+		} catch let error as AuthError {
+			throw error
 		} catch let error as DeviceRegistryError {
 			throw error
 		} catch {
+			if isFirebaseNetworkError(error) {
+				throw AuthError.networkUnavailable
+			}
 			throw DeviceRegistryError.lookupFailed(error.localizedDescription)
 		}
 	}

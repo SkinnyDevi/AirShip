@@ -19,6 +19,9 @@ private func mapFirebaseAuthError(_ error: Error) -> AuthError {
 	if let existingAuthError = error as? AuthError {
 		return existingAuthError
 	}
+	if isFirebaseNetworkError(error) {
+		return .networkUnavailable
+	}
 	let nsError = error as NSError
 	if nsError.domain == AuthErrorDomain,
 		let code = AuthErrorCode(rawValue: nsError.code),
@@ -156,7 +159,9 @@ public final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating
 		}
 
 		do {
-			try await user.reload()
+			try await runFirebaseRequest {
+				try await user.reload()
+			}
 			guard !accountCreationGate.shouldIgnoreAuthStateEvents() else {
 				return sessionProvider.currentSession()
 			}
@@ -180,9 +185,12 @@ public final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating
 	}
 
 	public func signIn(email: String, password: String) async throws -> AuthenticatedAccount {
+		let auth = self.auth
 		do {
-			let result = try await auth.signIn(withEmail: email, password: password)
-			let account = mapFirebaseUserToAccount(result.user)
+			let account = try await runFirebaseRequest {
+				let result = try await auth.signIn(withEmail: email, password: password)
+				return mapFirebaseUserToAccount(result.user)
+			}
 			sessionProvider.updateSession(.signedIn(account))
 			return account
 		} catch {
@@ -198,14 +206,17 @@ public final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating
 		accountCreationGate.beginCreation()
 		defer { accountCreationGate.endCreation() }
 
+		let auth = self.auth
 		do {
-			let result = try await auth.createUser(withEmail: email, password: password)
-			try await applyDisplayName(username, to: result.user)
-			let account = AuthenticatedAccount(
-				uid: result.user.uid,
-				email: result.user.email ?? email,
-				displayName: username
-			)
+			let account = try await runFirebaseRequest {
+				let result = try await auth.createUser(withEmail: email, password: password)
+				try await applyDisplayName(username, to: result.user)
+				return AuthenticatedAccount(
+					uid: result.user.uid,
+					email: result.user.email ?? email,
+					displayName: username
+				)
+			}
 			sessionProvider.updateSession(.signedIn(account))
 			return account
 		} catch {
@@ -228,8 +239,11 @@ public final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating
 
 	public func sendPasswordReset(email: String) async throws {
 		let normalizedEmail = try AuthValidation.validateAuthEmail(email).get()
+		let auth = self.auth
 		do {
-			try await auth.sendPasswordReset(withEmail: normalizedEmail)
+			try await runFirebaseRequest {
+				try await auth.sendPasswordReset(withEmail: normalizedEmail)
+			}
 		} catch {
 			throw mapFirebaseAuthError(error)
 		}
@@ -239,7 +253,9 @@ public final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating
 		let user = try requireCurrentFirebaseUser()
 		try await reauthenticate(password: currentPassword)
 		do {
-			try await user.updatePassword(to: newPassword)
+			try await runFirebaseRequest {
+				try await user.updatePassword(to: newPassword)
+			}
 		} catch {
 			throw mapFirebaseAuthError(error)
 		}
@@ -252,7 +268,9 @@ public final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating
 		}
 		let credential = EmailAuthProvider.credential(withEmail: currentEmail, password: password)
 		do {
-			_ = try await user.reauthenticate(with: credential)
+			try await runFirebaseRequest {
+				_ = try await user.reauthenticate(with: credential)
+			}
 		} catch {
 			throw mapFirebaseAuthError(error)
 		}
@@ -261,7 +279,9 @@ public final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating
 	public func deleteAuthenticatedUser() async throws {
 		let user = try requireCurrentFirebaseUser()
 		do {
-			try await user.delete()
+			try await runFirebaseRequest {
+				try await user.delete()
+			}
 			sessionProvider.updateSession(.signedOut)
 		} catch {
 			throw mapFirebaseAuthError(error)
@@ -274,10 +294,10 @@ public final class FirebaseAuthAdapter: AuthSessionProviding, AuthAuthenticating
 		}
 		return currentUser
 	}
+}
 
-	private func applyDisplayName(_ username: String, to user: User) async throws {
-		let changeRequest = user.createProfileChangeRequest()
-		changeRequest.displayName = username
-		try await changeRequest.commitChanges()
-	}
+private func applyDisplayName(_ username: String, to user: User) async throws {
+	let changeRequest = user.createProfileChangeRequest()
+	changeRequest.displayName = username
+	try await changeRequest.commitChanges()
 }

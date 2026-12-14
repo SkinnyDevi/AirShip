@@ -30,6 +30,7 @@
 		A10000010000000000000006 /* FirestoreUserAccountStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000007 /* FirestoreUserAccountStore.swift */; };
 		A10000010000000000000007 /* FirestoreDeviceRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000008 /* FirestoreDeviceRegistry.swift */; };
 		A10000010000000000000008 /* FirestoreTrustedContactsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000009 /* FirestoreTrustedContactsStore.swift */; };
+		A10000010000000000000017 /* FirebaseNetworkGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000002000000000000000D /* FirebaseNetworkGuard.swift */; };
 		A10000010000000000000009 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1000002000000000000000A /* InfoPlist.xcstrings */; };
 		A1000001000000000000000B /* libAirShipCloudFirebase.a in Frameworks */ = {isa = PBXBuildFile; fileRef = A1000002000000000000000C /* libAirShipCloudFirebase.a */; };
 /* End PBXBuildFile section */
@@ -56,6 +57,7 @@
 		A10000020000000000000007 /* FirestoreUserAccountStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FirestoreUserAccountStore.swift; path = Firebase/FirestoreUserAccountStore.swift; sourceTree = "<group>"; };
 		A10000020000000000000008 /* FirestoreDeviceRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FirestoreDeviceRegistry.swift; path = Firebase/FirestoreDeviceRegistry.swift; sourceTree = "<group>"; };
 		A10000020000000000000009 /* FirestoreTrustedContactsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FirestoreTrustedContactsStore.swift; path = Firebase/FirestoreTrustedContactsStore.swift; sourceTree = "<group>"; };
+		A1000002000000000000000D /* FirebaseNetworkGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FirebaseNetworkGuard.swift; path = Firebase/FirebaseNetworkGuard.swift; sourceTree = "<group>"; };
 		A1000002000000000000000A /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		A1000002000000000000000C /* libAirShipCloudFirebase.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libAirShipCloudFirebase.a; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -124,6 +126,7 @@
 				A10000020000000000000007 /* FirestoreUserAccountStore.swift */,
 				A10000020000000000000008 /* FirestoreDeviceRegistry.swift */,
 				A10000020000000000000009 /* FirestoreTrustedContactsStore.swift */,
+				A1000002000000000000000D /* FirebaseNetworkGuard.swift */,
 			);
 			name = Firebase;
 			sourceTree = "<group>";
@@ -262,6 +265,7 @@
 				A10000010000000000000006 /* FirestoreUserAccountStore.swift in Sources */,
 				A10000010000000000000007 /* FirestoreDeviceRegistry.swift in Sources */,
 				A10000010000000000000008 /* FirestoreTrustedContactsStore.swift in Sources */,
+				A10000010000000000000017 /* FirebaseNetworkGuard.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

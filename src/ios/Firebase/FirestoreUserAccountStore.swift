@@ -46,12 +46,18 @@ private func mapFirestorePersistenceError(_ error: Error) -> Error {
 	if error is AuthError || error is UserAccountValidationError || error is UserAccountStorageError {
 		return error
 	}
+	if isFirebaseNetworkError(error) {
+		return AuthError.networkUnavailable
+	}
 	return UserAccountStorageError.persistenceFailed(error.localizedDescription)
 }
 
 private func mapFirestoreDeletionError(_ error: Error) -> Error {
 	if error is AuthError || error is UserAccountStorageError {
 		return error
+	}
+	if isFirebaseNetworkError(error) {
+		return AuthError.networkUnavailable
 	}
 	return UserAccountStorageError.accountDeletionFailed(error.localizedDescription)
 }
@@ -142,25 +148,33 @@ public final class FirestoreUserAccountStore: UserProfilePort, AccountDocumentEx
 	public func fetchCurrentProfile() async throws -> UserAccountProfile {
 		do {
 			let account = try requireSignedInAccount()
-			let snapshot = try await userDocument(for: account.uid).getDocument()
-			guard snapshot.exists, let documentData = snapshot.data() else {
-				if let sessionValidator {
-					let validatedSession = await sessionValidator.validateCurrentSession()
-					guard case .signedIn(let activeAccount) = validatedSession,
-						activeAccount.uid == account.uid
-					else {
-						throw AuthError.authenticationRequired
-					}
+			let docRef = userDocument(for: account.uid)
+			let defaultProvider = defaultUsernameProvider
+			let decodedProfile: UserAccountProfile? = try await runFirebaseRequest {
+				let snapshot = try await docRef.getDocument()
+				guard snapshot.exists, let documentData = snapshot.data() else {
+					return nil
 				}
-
-				return try await bootstrapUserDocument(for: account)
+				return decodeUserProfile(
+					from: documentData,
+					account: account,
+					defaultUsernameProvider: defaultProvider
+				)
+			}
+			if let decodedProfile {
+				return decodedProfile
 			}
 
-			return decodeUserProfile(
-				from: documentData,
-				account: account,
-				defaultUsernameProvider: defaultUsernameProvider
-			)
+			if let sessionValidator {
+				let validatedSession = await sessionValidator.validateCurrentSession()
+				guard case .signedIn(let activeAccount) = validatedSession,
+					activeAccount.uid == account.uid
+				else {
+					throw AuthError.authenticationRequired
+				}
+			}
+
+			return try await bootstrapUserDocument(for: account)
 		} catch {
 			throw mapFirestorePersistenceError(error)
 		}
@@ -203,7 +217,10 @@ public final class FirestoreUserAccountStore: UserProfilePort, AccountDocumentEx
 	public func deleteAccount() async throws {
 		do {
 			let account = try requireSignedInAccount()
-			try await userDocument(for: account.uid).delete()
+			let docRef = userDocument(for: account.uid)
+			try await runFirebaseRequest {
+				try await docRef.delete()
+			}
 		} catch {
 			throw mapFirestoreDeletionError(error)
 		}
@@ -231,20 +248,26 @@ public final class FirestoreUserAccountStore: UserProfilePort, AccountDocumentEx
 			email: account.email,
 			avatarEmoji: UserAccountDefaults.defaultAvatarEmoji
 		)
-		let payload: [String: Any] = [
-			FirestoreUserDocumentSchema.usernameField: initialProfile.username,
-			FirestoreUserDocumentSchema.emailField: initialProfile.email,
-			FirestoreUserDocumentSchema.avatarEmojiField: initialProfile.avatarEmoji,
-			FirestoreUserDocumentSchema.createdAtField: FieldValue.serverTimestamp(),
-			FirestoreUserDocumentSchema.updatedAtField: FieldValue.serverTimestamp(),
-		]
-		try await userDocument(for: account.uid).setData(payload, merge: true)
+		let docRef = userDocument(for: account.uid)
+		try await runFirebaseRequest {
+			let payload: [String: Any] = [
+				FirestoreUserDocumentSchema.usernameField: initialProfile.username,
+				FirestoreUserDocumentSchema.emailField: initialProfile.email,
+				FirestoreUserDocumentSchema.avatarEmojiField: initialProfile.avatarEmoji,
+				FirestoreUserDocumentSchema.createdAtField: FieldValue.serverTimestamp(),
+				FirestoreUserDocumentSchema.updatedAtField: FieldValue.serverTimestamp(),
+			]
+			try await docRef.setData(payload, merge: true)
+		}
 		return initialProfile
 	}
 
-	private func mergeUserFields(uid: String, fields: [String: Any]) async throws {
-		var payload = fields
-		payload[FirestoreUserDocumentSchema.updatedAtField] = FieldValue.serverTimestamp()
-		try await userDocument(for: uid).setData(payload, merge: true)
+	private func mergeUserFields(uid: String, fields: [String: String]) async throws {
+		let docRef = userDocument(for: uid)
+		try await runFirebaseRequest {
+			var payload: [String: Any] = fields
+			payload[FirestoreUserDocumentSchema.updatedAtField] = FieldValue.serverTimestamp()
+			try await docRef.setData(payload, merge: true)
+		}
 	}
 }

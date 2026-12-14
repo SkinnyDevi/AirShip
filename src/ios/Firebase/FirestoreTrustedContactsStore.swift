@@ -109,14 +109,21 @@ public final class FirestoreTrustedContactsStore: TrustedContactsSyncing, @unche
 		guard !normalized.peerIdentifier.isEmpty else {
 			throw TrustedContactsError.invalidPeerIdentifier
 		}
-		
+
+		let docRef = trustedContactDocument(uid: uid, peerIdentifier: normalized.peerIdentifier)
 		do {
-			let payload = buildTrustedContactPayload(from: normalized)
-			try await trustedContactDocument(uid: uid, peerIdentifier: normalized.peerIdentifier)
-				.setData(payload, merge: true)
+			try await runFirebaseRequest {
+				let payload = buildTrustedContactPayload(from: normalized)
+				try await docRef.setData(payload, merge: true)
+			}
+		} catch let error as AuthError {
+			throw error
 		} catch let error as TrustedContactsError {
 			throw error
 		} catch {
+			if isFirebaseNetworkError(error) {
+				throw AuthError.networkUnavailable
+			}
 			throw TrustedContactsError.syncFailed(error.localizedDescription)
 		}
 	}
@@ -124,33 +131,61 @@ public final class FirestoreTrustedContactsStore: TrustedContactsSyncing, @unche
 	public func deleteTrustedContact(uid: String, peerIdentifier: String) async throws {
 		let trimmedId = peerIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
 		guard !trimmedId.isEmpty else { return }
+		let docRef = trustedContactDocument(uid: uid, peerIdentifier: trimmedId)
 		do {
-			try await trustedContactDocument(uid: uid, peerIdentifier: trimmedId).delete()
+			try await runFirebaseRequest {
+				try await docRef.delete()
+			}
+		} catch let error as AuthError {
+			throw error
+		} catch let error as TrustedContactsError {
+			throw error
 		} catch {
+			if isFirebaseNetworkError(error) {
+				throw AuthError.networkUnavailable
+			}
 			throw TrustedContactsError.deletionFailed(error.localizedDescription)
 		}
 	}
 
 	public func deleteAllTrustedContacts(uid: String) async throws {
+		let collection = trustedContactsCollection(uid: uid)
 		do {
-			let snapshot = try await trustedContactsCollection(uid: uid).getDocuments()
-			guard !snapshot.documents.isEmpty else { return }
-			try await commitBatchDeletes(for: snapshot.documents)
+			let documentIds = try await runFirebaseRequest {
+				let snapshot = try await collection.getDocuments()
+				return snapshot.documents.map(\.documentID)
+			}
+			guard !documentIds.isEmpty else { return }
+			try await commitBatchDeletes(in: collection, documentIds: documentIds)
+		} catch let error as AuthError {
+			throw error
+		} catch let error as TrustedContactsError {
+			throw error
 		} catch {
+			if isFirebaseNetworkError(error) {
+				throw AuthError.networkUnavailable
+			}
 			throw TrustedContactsError.deletionFailed(error.localizedDescription)
 		}
 	}
 
-	private func commitBatchDeletes(for documents: [QueryDocumentSnapshot]) async throws {
+	private func commitBatchDeletes(
+		in collection: CollectionReference,
+		documentIds: [String]
+	) async throws {
+		let firestore = self.firestore
 		let chunkSize = FirestoreTrustedContactsSchema.maxBatchDeleteCount
 		var startIndex = 0
-		while startIndex < documents.count {
-			let endIndex = min(startIndex + chunkSize, documents.count)
-			let batch = firestore.batch()
-			for document in documents[startIndex..<endIndex] {
-				batch.deleteDocument(document.reference)
+		while startIndex < documentIds.count {
+			let endIndex = min(startIndex + chunkSize, documentIds.count)
+			let chunkIds = Array(documentIds[startIndex..<endIndex])
+			try await runFirebaseRequest {
+				let batch = firestore.batch()
+				for documentId in chunkIds {
+					batch.deleteDocument(collection.document(documentId))
+				}
+				try await batch.commit()
 			}
-			try await batch.commit()
 			startIndex = endIndex
 		}
 	}
