@@ -93,22 +93,70 @@ El resultado obtenido de cada caso automatizado no queda registrado en el reposi
 
 Las pruebas de regresión del repositorio cubren defectos concretos observados durante el desarrollo: la migración de los ficheros heredados \texttt{peers.\allowbreak json} e \texttt{identity.\allowbreak json} cuando no incluyen el campo \texttt{device\_\allowbreak name} (\texttt{test\_\allowbreak legacy\_\allowbreak peers\_\allowbreak json\_\allowbreak without\_\allowbreak device\_\allowbreak name\_\allowbreak migrates\_\allowbreak cleanly} en \texttt{airship-storage} y \texttt{test\_\allowbreak legacy\_\allowbreak identity\_\allowbreak json\_\allowbreak without\_\allowbreak device\_\allowbreak name\_\allowbreak migrates\_\allowbreak cleanly} en \texttt{airship-crypto}), la caída al modo automático cuando el valor de apariencia guardado está corrupto (\texttt{test\allowbreak Corrupted\allowbreak Stored\allowbreak Raw\allowbreak Value\allowbreak Falls\allowbreak Back\allowbreak To\allowbreak Auto}), el rechazo de las sumas de verificación que no coinciden y la normalización del nombre del dispositivo en las entidades de par y en los registros TXT de Bonjour. El formato de esos ficheros de almacenamiento se describe en el capítulo~\ref{sec:datos}. \newline
 
-El repositorio no incluye un registro de incidencias ni un historial de errores, de modo que la relación formal de errores detectados y correcciones aplicadas queda pendiente. \textbf{[PENDIENTE: errores detectados durante el desarrollo y correcciones aplicadas]} \newline
+El seguimiento de incidencias durante el desarrollo se llevó a cabo en el tablero Kanban del proyecto en Trello, cuya columna \emph{Fixed} recoge siete errores detectados durante las pruebas funcionales en iOS y Android junto con sus correcciones verificadas en el código. La tabla~\ref{tab:pruebas-errores} resume cada incidencia, el comportamiento anómalo observado y la solución aplicada.
 
-Las evidencias de las funcionalidades principales se aportan con capturas de las pruebas manuales sobre dispositivo o simulador. La figura~\ref{fig:pruebas-envio-recepcion} corresponde al caso de envío y recepción de un paquete entre dos dispositivos en la red local, y la figura~\ref{fig:pruebas-puerta-confianza} al caso de la puerta de confianza sin sesión iniciada, donde el paquete queda pendiente de aprobación manual.
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{3.5cm} >{\raggedright\arraybackslash}p{4.0cm} >{\raggedright\arraybackslash}p{4.5cm}@{}}
+  \caption{Errores registrados en la categoría \emph{Fixed} del tablero Kanban y correcciones aplicadas.}\label{tab:pruebas-errores}\\
+  \toprule
+  \textbf{Plataforma} & \textbf{Incidencia} & \textbf{Síntoma observado} & \textbf{Corrección aplicada} \\
+  \midrule
+  \endfirsthead
+  \toprule
+  \textbf{Plataforma} & \textbf{Incidencia} & \textbf{Síntoma observado} & \textbf{Corrección aplicada} \\
+  \midrule
+  \endhead
+  Android & Margen superior en pantalla & El contenido invadía la zona superior de las barras del sistema. & Configuración \texttt{enable\allowbreak Edge\allowbreak To\allowbreak Edge} con \texttt{system\allowbreak Bars\allowbreak Padding()} en \texttt{Main\allowbreak Activity.kt} y comprobación en otro terminal Android. \\
+  iOS & Pérdida de descubrimiento TCP & Al caer o cambiar la interfaz de red, la aplicación dejaba de descubrir pares por TCP. & Incorporación de \texttt{Network\allowbreak Interface\allowbreak Recovery\allowbreak Worker} y cierre limpio de eventos de ciclo de vida en el conector Bonjour. \\
+  iOS & Cancelación de transferencia & Al cancelar el emisor, el receptor seguía viendo la lista del paquete recibido. & Emisión de \texttt{cancelled\allowbreak By\allowbreak Sender}, limpieza del paquete activo en \texttt{Receive\allowbreak View\allowbreak Model} y retorno al estado de espera con alerta. \\
+  iOS & Etiqueta provisional en el radar & Al conectar un par o cambiar su nombre, aparecía la cadena \texttt{USER\_**} antes del alias real. & Función \texttt{radar\allowbreak Peer\allowbreak Display\allowbreak Label} en \texttt{Peer\allowbreak Radar\allowbreak View.swift} para mostrar \texttt{Loading...} mientras el alias no está resuelto. \\
+  iOS & Altura reducida de lista recibida & La lista de elementos recibidos quedaba limitada a menos de la mitad de la pantalla. & Retirada de \texttt{maxHeight: 300} en \texttt{Receive\allowbreak View.swift} y expansión completa con \texttt{maxWidth} y \texttt{maxHeight} infinitos. \\
+  iOS & Cuenta activa en segundo dispositivo & Al borrar la cuenta en un equipo, el segundo dispositivo conectado mantenía la sesión. & Nuevo \texttt{Account\allowbreak Session\allowbreak Validation\allowbreak Coordinator} que vigila el documento remoto y revalida la sesión al volver a primer plano. \\
+  iOS & Hoja de contraseña en blanco & La primera pulsación en restablecer contraseña abría una hoja vacía hasta reabrirla. & Sustitución del estado booleano separado por presentación atómica con \texttt{.sheet(\allowbreak item:)} en \texttt{Auth\allowbreak Flow\allowbreak Sheet\allowbreak View.swift}. \\
+  \bottomrule
+\end{longtable}
+
+En la capa de red y ciclo de vida en iOS aparecieron dos fallos en pruebas reales entre dispositivos. El primero sucedía cuando la conexión sufría cortes o cambios de interfaz y la aplicación perdía el descubrimiento TCP de forma permanente; se resolvió cerrando de forma ordenada las sesiones del conector Bonjour en cada transición y añadiendo el trabajador \texttt{Network\allowbreak Interface\allowbreak Recovery\allowbreak Worker} para supervisar el estado de la interfaz y reiniciar el transporte cuando deja de estar operativo (validado en \texttt{Network\allowbreak Interface\allowbreak Recovery\allowbreak Tests.swift}). El segundo ocurría al borrar una cuenta mientras existía otra sesión abierta en un segundo equipo, que seguía autenticado localmente; para corregirlo se introdujo \texttt{Account\allowbreak Session\allowbreak Validation\allowbreak Coordinator}, encargado de observar el documento del usuario en Firestore y forzar la revalidación de la sesión cuando desaparece o al reactivar la aplicación desde \texttt{App\allowbreak Lifecycle\allowbreak Coordinator} (con pruebas en \texttt{Account\allowbreak Session\allowbreak Validation\allowbreak Coordinator\allowbreak Tests.swift}). \newline
+
+En el flujo de transferencia y presentación de datos se corrigieron otros tres defectos detectados durante el uso manual. Cuando el emisor cancelaba un envío antes de la descarga, la pantalla receptora mantenía visible la lista de archivos; se ajustó el canal de eventos para propagar \texttt{Incoming\allowbreak Package\allowbreak Event.\allowbreak cancelled\allowbreak By\allowbreak Sender}, limpiar el paquete activo en \texttt{Receive\allowbreak View\allowbreak Model}, volver a la vista de recepción en espera y mostrar un aviso al usuario (cubierto por \texttt{Incoming\allowbreak Cancellation\allowbreak Tests.swift}). En la vista de radar (\texttt{Peer\allowbreak Radar\allowbreak View.swift}), los nodos recién conectados o renombrados mostraban temporalmente el identificador interno \texttt{USER\_**} hasta recibir el alias final, por lo que se añadió \texttt{radar\allowbreak Peer\allowbreak Display\allowbreak Label} para presentar \texttt{Loading...} mientras el alias coincide con el identificador o llega vacío. Además, en \texttt{Receive\allowbreak View.swift} la lista de archivos recibidos quedaba acotada a \texttt{maxHeight: 300} y se amplió a pantalla completa. \newline
+
+Por último, se resolvieron dos fallos específicos de interfaz y renderizado. En Android, la disposición inicial invadía el área superior del sistema, lo que se corrigió aplicando \texttt{enable\allowbreak Edge\allowbreak To\allowbreak Edge} junto con \texttt{system\allowbreak Bars\allowbreak Padding()} en el contenedor raíz de \texttt{Main\allowbreak Activity.kt} y verificando el resultado en un segundo teléfono Android. En iOS, el modal de restablecimiento de contraseña aparecía en blanco la primera vez que se pulsaba el botón porque el booleano de presentación y el \texttt{ViewModel} opcional se actualizaban en propiedades independientes; agrupar ambos en un elemento identificable con \texttt{.sheet(\allowbreak item:)} aseguró el renderizado correcto desde el primer toque. \newline
+
+Las evidencias de las funcionalidades principales se aportan con capturas de las pruebas manuales sobre dispositivo y simulador. La figura~\ref{fig:pruebas-envio-recepcion} muestra la confirmación del envío y la recepción completada en una transferencia entre dos dispositivos en la red local, y la figura~\ref{fig:pruebas-puerta-confianza} recoge el comportamiento de la puerta de confianza sin sesión iniciada, donde el emisor queda a la espera mientras el receptor presenta el paquete pendiente de aprobación manual.
 
 \begin{figure}[H]
-\centering
-\verb|<screenshot_placeholder_airship_prueba_manual_envio_y_recepcion_entre_dos_dispositivos>|
-\caption{Evidencia de la prueba manual de envío y recepción de un paquete entre dos dispositivos (captura pendiente de insertar).}
-\label{fig:pruebas-envio-recepcion}
+  \centering
+  \begin{subfigure}[t]{0.47\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{airship_prueba_manual_envio_y_recepcion_entre_dos_dispositivos_send.PNG}
+    \caption{Vista del emisor tras completar el envío.}
+    \label{fig:pruebas-envio-recepcion-send}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.47\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{airship_prueba_manual_envio_y_recepcion_entre_dos_dispositivos_receive.png}
+    \caption{Vista del receptor con todos los elementos guardados.}
+    \label{fig:pruebas-envio-recepcion-receive}
+  \end{subfigure}
+  \caption{Evidencia de la prueba manual de envío y recepción de un paquete entre dos dispositivos en red local.}
+  \label{fig:pruebas-envio-recepcion}
 \end{figure}
 
 \begin{figure}[H]
-\centering
-\verb|<screenshot_placeholder_airship_prueba_manual_puerta_de_confianza>|
-\caption{Evidencia de la prueba manual de la puerta de confianza: sin sesión iniciada, el paquete entra pendiente de aprobación (captura pendiente de insertar).}
-\label{fig:pruebas-puerta-confianza}
+  \centering
+  \begin{subfigure}[t]{0.47\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{airship_prueba_manual_puerta_de_confianza_send.PNG}
+    \caption{Emisor esperando la aceptación del destinatario.}
+    \label{fig:pruebas-puerta-confianza-send}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.47\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{airship_prueba_manual_puerta_de_confianza_receive.png}
+    \caption{Receptor con el paquete pendiente de aprobación manual.}
+    \label{fig:pruebas-puerta-confianza-receive}
+  \end{subfigure}
+  \caption{Evidencia de la prueba manual de la puerta de confianza: sin sesión iniciada, el paquete entra pendiente de aprobación.}
+  \label{fig:pruebas-puerta-confianza}
 \end{figure}
 
 \section{Dispositivos y versiones probadas}
