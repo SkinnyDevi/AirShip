@@ -1,16 +1,231 @@
-% Diseño
-Describa decisiones de diseño a nivel de UX/UI y diseño lógico.
-\section*{Patrones y decisiones}
-Explique los patrones de diseño seleccionados y su justificación.
-\section*{Prototipos/Mockups}
-Inserte figuras con bocetos o prototipos.
+% Diseño de la interfaz y experiencia de usuario
+\begingroup
+\setlength{\emergencystretch}{3em}
+\label{sec:diseno}
 
+Después de la definición de los requisitos, se presenta el diseño de la interfaz y la experiencia de usuario (UX) de AirShip en sus clientes nativos de iOS y Android. Se detallan la estructura de navegación, las pantallas principales y el sistema visual compartido, la justificación de las decisiones de interacción junto con los cambios introducidos respecto al diseño inicial, y las medidas de legibilidad, accesibilidad y adaptación a dispositivos.
 
-% --- Ejemplo de figura (se puede eliminar) ---
+\section{Arquitectura de la información y navegación}
+\label{sec:diseno-navegacion}
+
+La navegación de AirShip se organiza alrededor de una barra inferior flotante persistente (\texttt{Floating\allowbreak Bottom\allowbreak Bar}) con tres destinos de primer nivel, diseñados para mantener las tareas frecuentes a un solo toque:
+
+\begin{enumerate}
+  \item \textbf{Transferencias (icono de dirigible):} pestaña inicial de la aplicación. En lugar de mostrar un menú intermedio, abre directamente la vista de \textit{Recibir} e incluye en la parte superior un conmutador segmentado (\texttt{Segmented\allowbreak Toggle}) para alternar entre \textit{Enviar} y \textit{Recibir}.
+  \item \textbf{Lista de confianza (icono de personas):} gestión de contactos, copia del \texttt{USER\_\allowbreak NAME\_\allowbreak ID} propio, alta de nuevos contactos mediante un cajón desplegable en línea y control de confianza por contacto. Si no existe sesión iniciada en Firebase, muestra una pantalla de acceso (\texttt{Trust\allowbreak List\allowbreak Sign\allowbreak In\allowbreak Gate\allowbreak View}).
+  \item \textbf{Ajustes (icono de engranaje):} acceso a las subpantallas de perfil y cuenta de usuario, permisos (descubrimiento en red local, cámara, fotos/archivos con ubicación de almacenamiento e idioma, indicando \textit{Permitido} o \textit{Sin configurar}) y preferencia de apariencia visual.
+\end{enumerate}
+
+La tabla~\ref{tab:diseno-navegacion} resume el mapa completo de pantallas, modales y flujos secundarios presentes en ambas plataformas, y la figura~\ref{fig:diseno-mapa-navegacion} representa gráficamente su estructura de navegación.
+
 \begin{figure}[H]
   \centering
-  % Ejemplo sin imagen: un recuadro como marcador
-  \fbox{\rule{0pt}{120pt}\rule{180pt}{0pt}}
-  \caption{Mapa de navegación (ejemplo)}
-  \label{fig:mapa-navegacion}
+  \includegraphics[width=\textwidth]{mapa_navegacion.png}
+  \caption{Mapa de navegación de AirShip (línea continua: navegación principal; línea discontinua: modales o selectores nativos).}
+  \label{fig:diseno-mapa-navegacion}
 \end{figure}
+
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.9cm} >{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{8.3cm}@{}}
+  \caption{Mapa de navegación, pantallas y modales de AirShip.}\label{tab:diseno-navegacion}\\
+  \toprule
+  \textbf{Raíz / Pestaña} & \textbf{Vista o modal} & \textbf{Función y transiciones principales} \\
+  \midrule
+  \endfirsthead
+  \multicolumn{3}{c}{\tablename\ \thetable\ (continuación)} \\
+  \addlinespace[4pt]
+  \toprule
+  \textbf{Raíz / Pestaña} & \textbf{Vista o modal} & \textbf{Función y transiciones principales} \\
+  \midrule
+  \endhead
+  \midrule
+  \multicolumn{3}{r}{\footnotesize\textit{Continúa en la página siguiente\ldots}} \\
+  \endfoot
+  \bottomrule
+  \endlastfoot
+  Transferencias & Recepción (por defecto) & Radar de pares cercanos (\texttt{Peer\allowbreak Radar\allowbreak View}), insignia de identidad local y escucha pasiva. Al llegar un paquete transita a la lista de elementos descargables y, al completarse, al resumen con el alias del remitente. \\
+  \addlinespace
+  Transferencias & Envío & Conmutador superior activo en \textit{Enviar}. Permite adjuntar elementos desde galería, cámara, archivos del sistema o un modal de texto (\texttt{Text\allowbreak Attachment\allowbreak Sheet}) y abrir el selector de destinatario. \\
+  \addlinespace
+  Transferencias & Selector de destinatario (modal) & Muestra dispositivos cercanos con un conmutador entre vista radar y vista de lista (\texttt{Nearby\allowbreak Peer\allowbreak Selector\allowbreak View} / \texttt{Send\allowbreak Peer\allowbreak Selector\allowbreak Sheet}), distinguiendo dispositivos propios, contactos de confianza y otros pares. \\
+  \addlinespace
+  Lista de confianza & Vista principal / Puerta de acceso & Sin sesión muestra el acceso al flujo de autenticación; con sesión ofrece barra de búsqueda, cajón desplegable \texttt{+} para añadir por \texttt{USER\_\allowbreak NAME\_\allowbreak ID}, alternancia de confianza (corazón) y borrado con confirmación. \\
+  \addlinespace
+  Lista de confianza / Ajustes & Autenticación (modal) & Muestra el flujo  de inicio de sesión y registro (\texttt{Auth\allowbreak Flow\allowbreak Sheet}) con lista interactiva de requisitos de contraseña y acceso a la opción de recuperación (\texttt{Forgot\allowbreak Password\allowbreak Sheet}). \\
+  \addlinespace
+  Ajustes & Menú de ajustes y subpantallas & Navegación jerárquica hacia \textit{Perfil de usuario} (alias, emoji, nombre del dispositivo, modificar la clave de acceso, cierre y borrado de cuenta), \textit{Permisos} (permisos de cámara y archivos, modificar el idioma y descubrimiento en red local incluyendo diagnóstico y reinicio) y \textit{Apariencia} (\textit{Auto}, \textit{Claro} y \textit{Oscuro}). \\
+\end{longtable}
+}
+
+\section{Pantallas principales y sistema visual}
+\label{sec:diseno-pantallas}
+
+Las pantallas de envío y recepción en iOS se presentaron en las figuras~\ref{fig:intro-envio} y~\ref{fig:intro-recepcion} del capítulo~\ref{sec:intro}. La figura~\ref{fig:diseno-prototipos} muestra el prototipo inicial elaborado en Figma en baja/media fidelidad, donde se aprecian las pantallas tempranas (incluida la vista intermedia inicial de bienvenida y el permiso de Bluetooth que posteriormente fueron retirados). A continuación, las figuras~\ref{fig:diseno-transferencias} a~\ref{fig:diseno-ajustes} recogen las pantallas finales de Transferencias, Lista de confianza, Autenticación y Ajustes.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.68\textheight,keepaspectratio]{prototipo_inicial.png}
+  \caption{Prototipo inicial en Figma con el flujo temprano de pantallas de AirShip (vista de bienvenida intermedia, envío, recepción, lista de confianza, ajustes y permisos).}
+  \label{fig:diseno-prototipos}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[t]{0.31\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.35\textheight,keepaspectratio]{airship_android_receive_view.jpeg}
+    \caption{Recepción en espera (radar).}
+    \label{fig:diseno-transfer-recepcion}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.31\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.35\textheight,keepaspectratio]{transfer_selector_pares_android_view_radar.jpeg}
+    \caption{Selector (vista radar).}
+    \label{fig:diseno-transfer-selector-radar}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.31\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.35\textheight,keepaspectratio]{transfer_selector_pares_android_list.jpeg}
+    \caption{Selector (vista lista).}
+    \label{fig:diseno-transfer-selector-lista}
+  \end{subfigure}
+  \caption{Pantallas de la pestaña de Transferencias en Android: recepción y variantes del selector de destinatario.}
+  \label{fig:diseno-transferencias}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[t]{0.47\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{trustlist_android.jpeg}
+    \caption{Lista de confianza con contactos y cajón de alta \texttt{+}.}
+    \label{fig:diseno-trustlist}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.47\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{auth_modal_android.jpeg}
+    \caption{Modal de inicio de sesión y registro.}
+    \label{fig:diseno-auth}
+  \end{subfigure}
+  \caption{Pantallas de Lista de confianza y flujo de autenticación en Android.}
+  \label{fig:diseno-confianza-auth}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[t]{0.47\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{settings_android.jpeg}
+    \caption{Menú principal de Ajustes.}
+    \label{fig:diseno-ajustes-menu}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.47\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{settings_permission_android.jpeg}
+    \caption{Subpantalla de Permisos.}
+    \label{fig:diseno-ajustes-sub}
+  \end{subfigure}
+  \caption{Pantallas de configuración y permisos en Ajustes (Android).}
+  \label{fig:diseno-ajustes}
+\end{figure}
+
+Con el fin de garantizar una identidad visual homogénea entre SwiftUI y Jetpack Compose sin perder el comportamiento nativo de cada sistema operativo, ambos clientes comparten un mismo conjunto de tokens visuales definidos en \texttt{AirShip\allowbreak Theme.swift} y \texttt{AirShip\allowbreak Theme.kt} (tabla~\ref{tab:diseno-paleta}).
+
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{4.1cm} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{6.0cm}@{}}
+  \caption{Tokens de color y geometría compartidos entre iOS y Android.}\label{tab:diseno-paleta}\\
+  \toprule
+  \textbf{Token} & \textbf{Modo oscuro} & \textbf{Modo claro} & \textbf{Uso principal} \\
+  \midrule
+  \endfirsthead
+  \multicolumn{4}{c}{\tablename\ \thetable\ (continuación)} \\
+  \addlinespace[4pt]
+  \toprule
+  \textbf{Token} & \textbf{Modo oscuro} & \textbf{Modo claro} & \textbf{Uso principal} \\
+  \midrule
+  \endhead
+  \midrule
+  \multicolumn{4}{r}{\footnotesize\textit{Continúa en la página siguiente\ldots}} \\
+  \endfoot
+  \bottomrule
+  \endlastfoot
+  \texttt{primary\allowbreak Background} & \texttt{\#14171F} & \texttt{\#E8EEF5} & Fondo general de las pantallas. \\
+  \addlinespace
+  \texttt{secondary\allowbreak Card\allowbreak Background} & \texttt{\#242933} & \texttt{\#FFFFFF} & Tarjetas de contenido, cola de envío y filas de ajustes. \\
+  \addlinespace
+  \texttt{accentCyan} & \texttt{\#00D9F2} & \texttt{\#008FB8} & Acción principal, estado activo y etiqueta de remitente. \\
+  \addlinespace
+  \texttt{accentHeart} & \texttt{\#FA426B} & \texttt{\#E02957} & Indicador de contacto de confianza (corazón relleno). \\
+  \addlinespace
+  \texttt{textPrimary} & \texttt{\#FFFFFF} & \texttt{\#171C26} & Títulos, nombres de archivos y texto principal. \\
+  \addlinespace
+  \texttt{textSecondary} & \texttt{\#B3B3B3} & \texttt{\#566073} & Metadatos, tamaños de archivo y mensajes auxiliares. \\
+  \addlinespace
+  \texttt{onAccent\allowbreak Foreground} & \texttt{\#14171F} & \texttt{\#FFFFFF} & Texto e iconos sobre botones de acento. \\
+  \addlinespace
+  Radios de esquina & \texttt{28\,pt/dp} & \texttt{16\,pt/dp} & Píldoras/barra flotante (\texttt{28}) y tarjetas (\texttt{16}). \\
+\end{longtable}
+}
+
+Sobre estos tokens se construyen los componentes reutilizables del sistema de diseño: \texttt{Floating\allowbreak Bottom\allowbreak Bar} (píldora flotante con acabado translúcido), \texttt{Segmented\allowbreak Toggle} (conmutador \textit{Enviar}/\textit{Recibir}), \texttt{Peer\allowbreak Radar\allowbreak View} y \texttt{Peer\allowbreak Emoji\allowbreak Avatar} (representación espacial de pares cercanos), \texttt{AirShip\allowbreak Feedback\allowbreak Card} (mensajes de estado y error con autocierre a los 2 segundos) y \texttt{AirShip\allowbreak Snackbar} (avisos temporales con descarte y acción de deshacer en Android).
+
+\section{Decisiones de interacción y cambios respecto al diseño inicial}
+\label{sec:diseno-evolucion}
+
+Las decisiones de interacción buscan minimizar la fricción en transferencias locales frecuentes y, al mismo tiempo, proteger al receptor frente a envíos no solicitados:
+
+\begin{itemize}
+  \item \textbf{Recepción lista desde el arranque:} abrir directamente la vista de recepción permite que, cuando una persona abre la app para recibir un archivo de otro usuario, el dispositivo esté escuchando sin pasos previos.
+  \item \textbf{Control granular en recepción:} cuando el remitente no es de confianza o no hay sesión activa, cada elemento del manifiesto dispone de su propio botón de descarga junto a la acción global \textit{Descargar todo} y el rechazo del paquete.
+  \item \textbf{Retroalimentación clara y no intrusiva:} las acciones de copia de \texttt{USER\_\allowbreak NAME\_\allowbreak ID}, los errores de validación y el progreso de transferencia utilizan tarjetas de estado con autocierre, \textit{snackbars} adaptados al teclado virtual y respuesta háptica en iOS al recibir paquetes.
+  \item \textbf{Reenvío rápido:} tras completar un envío, la pantalla conserva los elementos preparados y ofrece la acción de volver a enviar sin tener que seleccionar los archivos nuevamente.
+\end{itemize}
+
+Durante el desarrollo y las pruebas con dispositivos reales se introdujeron varios ajustes relevantes respecto al diseño inicial. La tabla~\ref{tab:diseno-cambios} documenta estos cambios y su justificación.
+
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}p{4.3cm} >{\raggedright\arraybackslash}p{6.9cm}@{}}
+  \caption{Cambios relevantes en la interfaz respecto al diseño inicial y su justificación.}\label{tab:diseno-cambios}\\
+  \toprule
+  \textbf{Aspecto} & \textbf{Diseño inicial} & \textbf{Diseño final y motivo del cambio} \\
+  \midrule
+  \endfirsthead
+  \multicolumn{3}{c}{\tablename\ \thetable\ (continuación)} \\
+  \addlinespace[4pt]
+  \toprule
+  \textbf{Aspecto} & \textbf{Diseño inicial} & \textbf{Diseño final y motivo del cambio} \\
+  \midrule
+  \endhead
+  \midrule
+  \multicolumn{3}{r}{\footnotesize\textit{Continúa en la página siguiente\ldots}} \\
+  \endfoot
+  \bottomrule
+  \endlastfoot
+  Pantalla de inicio de la pestaña 1 & Vista intermedia (\texttt{HomeView} / \texttt{HomeScreen}) para elegir entre enviar o recibir. & Se eliminó la vista intermedia para abrir directamente en \textit{Recibir} con el conmutador superior \textit{Enviar}/\textit{Recibir}, ahorrando un toque y activando la escucha de inmediato. \\
+  \addlinespace
+  Selección de destinatario & Únicamente representación gráfica en radar. & Se añadió un conmutador hacia vista de lista en el selector de pares para facilitar la selección con muchos dispositivos y mejorar la legibilidad de alias y etiquetas. \\
+  \addlinespace
+  Acceso a la lista de confianza & Lista siempre visible con estado local. & Se introdujo una puerta de inicio de sesión cuando no hay cuenta autenticada y sincronización previa en Cloud Firestore antes de mutar contactos, alineando la UI con las reglas de confianza. \\
+  \addlinespace
+  Resumen de recepción y avisos & Mensajes estáticos simples tras recibir o fallar. & Se añadió la etiqueta de remitente (\texttt{Remitente:\ <alias>}) en la vista de paquete guardado, tarjetas \texttt{AirShip\allowbreak Feedback\allowbreak Card} con autocierre y \textit{snackbars} conscientes del teclado en Android. \\
+  \addlinespace
+  Opciones de Ajustes y permisos & Incluía botón de rotación manual de certificado de identidad y permiso de Bluetooth. & Se retiraron ambos elementos: el permiso de Bluetooth no se utiliza (el descubrimiento opera por mDNS/Wi-Fi) y la rotación manual de certificado confundía al usuario y rompía la confianza previa. \\
+\end{longtable}
+}
+
+\section{Legibilidad, accesibilidad y adaptación a dispositivos}
+\label{sec:diseno-accesibilidad}
+
+El diseño contempla criterios básicos de legibilidad, accesibilidad y adaptación a las particularidades de iOS y Android:
+
+\begin{itemize}
+  \item \textbf{Legibilidad y contraste:} las paletas clara y oscura mantienen alto contraste entre fondo y texto principal (\texttt{\#FFFFFF} sobre \texttt{\#14171F} en modo oscuro; \texttt{\#171C26} sobre \texttt{\#FFFFFF} y \texttt{\#E8EEF5} en modo claro) y ajustan el tono de acento cian (\texttt{\#00D9F2} frente a \texttt{\#008FB8}) para preservar la lectura sobre fondos claros. El usuario puede elegir entre modo automático del sistema, claro u oscuro desde Ajustes.
+  \item \textbf{Accesibilidad semántica:} los controles gráficos sin texto visible incorporan descripciones accesibles localizadas mediante \texttt{.accessibilityLabel} en SwiftUI (logotipo, nodos del radar, selector de lista, insignia local, copia de identificador y avatar) y \texttt{contentDescription} junto con \texttt{semantics(mergeDescendants = true)} en Jetpack Compose (barra inferior, nodos del radar, \textit{snackbars}, botones de refresco, copia y navegación hacia atrás). Además, el estado de confianza no depende solo del color, sino también de la forma del icono (corazón relleno frente a contorno).
+  \item \textbf{Internacionalización:} toda la interfaz está localizada de forma nativa en español e inglés (catálogo de cadenas en iOS y recursos \texttt{values}/\texttt{values-es} en Android), sincronizando además el idioma activo con Firebase Authentication para que los correos y mensajes de cuenta coincidan con el idioma del dispositivo.
+  \item \textbf{Adaptación a dispositivos previstos:} cada cliente utiliza sus componentes y convenciones nativas (SwiftUI en iOS y Jetpack Compose con Material~3 en Android~8.0 / API~26 o superior), respetando áreas seguras, desplazamiento vertical en pantallas compactas, ajuste al teclado virtual (\textit{IME awareness}) en los modales de texto y autenticación, y preservación del estado de la interfaz y del transporte ante rotaciones o cambios de configuración en Android.
+\end{itemize}
+
+\endgroup
