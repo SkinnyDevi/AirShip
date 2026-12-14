@@ -54,7 +54,7 @@ La integración continua (CI) reejecuta estas suites en cada push a las ramas in
   \bottomrule
 \end{longtable}
 
-Ninguna de las suites ni de los workflows configura la medición de cobertura: no hay JaCoCo, ni informes, ni umbrales definidos en el repositorio, por lo que el porcentaje de código ejercitado no puede cuantificarse. \textbf{[PENDIENTE: informe de cobertura de las suites automatizadas]}
+Los flujos de GitHub Actions no ejecutan de forma periódica informes automáticos de cobertura ni fijan umbrales bloqueantes por commit (por ejemplo, mediante JaCoCo en Android), aunque sí se ha realizado una medición unificada local de cobertura de líneas cuyas cifras se detallan en la sección siguiente (figura~\ref{fig:pruebas-cobertura}).
 
 \section{Casos de prueba representativos}
 
@@ -114,6 +114,21 @@ Aunque el repositorio no almacena de forma permanente los historiales de ejecuci
   \end{subfigure}
   \caption{Evidencias de ejecución exitosa de las suites automatizadas en Rust, iOS y Android.}
   \label{fig:pruebas-ejecucion-suites}
+\end{figure}
+
+Para cuantificar el alcance real de estas suites, la figura~\ref{fig:pruebas-cobertura} presenta el informe unificado de cobertura de líneas generado tras ejecutar las pruebas de los tres componentes. La cobertura global alcanza el \textbf{51,22\,\%} (\textbf{12\,485} de \textbf{24\,377} líneas repartidas en 267 archivos), con un reparto claramente diferenciado según la responsabilidad de cada capa:
+
+\begin{itemize}
+  \item \textbf{Núcleo compartido (Rust):} alcanza el \textbf{83,97\,\%} (\textbf{3\,247} de \textbf{3\,867} líneas en 30 archivos), confirmando una cobertura elevada sobre la lógica crítica de dominio, identidad criptográfica Ed25519, almacenamiento atómico y protocolo de transferencia TCP.
+  \item \textbf{Cliente iOS (Swift):} registra un \textbf{56,17\,\%} (\textbf{6\,334} de \textbf{11\,276} líneas en 134 archivos), impulsado por las 238 pruebas unitarias sobre el dominio puro, los casos de uso, los coordinadores y los ViewModels.
+  \item \textbf{Cliente Android (Kotlin):} obtiene un \textbf{31,45\,\%} (\textbf{2\,904} de \textbf{9\,234} líneas en 103 archivos). La diferencia respecto a Rust e iOS se debe a que el peso del código no cubierto corresponde principalmente a pantallas Jetpack Compose, adaptadores de plataforma (\texttt{NsdManager}, \texttt{MediaStore}, servicio en primer plano y permisos) y la capa de Firebase, que no se ejercitan en las pruebas unitarias sobre la JVM.
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{airship_code_coverage_test.png}
+  \caption{Informe unificado de cobertura de líneas de AirShip para el núcleo Rust, el cliente iOS y el cliente Android.}
+  \label{fig:pruebas-cobertura}
 \end{figure}
 
 \section{Evidencias funcionales y errores detectados}
@@ -196,4 +211,4 @@ Las pruebas unitarias de Android no necesitan emulador porque se ejecutan en la 
 
 La estrategia de pruebas presenta varios límites observables en el repositorio. No existen pruebas instrumentadas: \texttt{app/\allowbreak build.\allowbreak gradle.\allowbreak kts} declara \texttt{test\allowbreak Instrumentation\allowbreak Runner}, pero el proyecto no incluye el conjunto de fuentes \texttt{android\allowbreak Test}, y tampoco hay pruebas de interfaz con XCUITest ni Espresso, de modo que las pantallas Compose y SwiftUI solo se verifican indirectamente a través de los ViewModel y de la compilación de las aplicaciones. \newline
 
-Tampoco se mide la cobertura de código en ninguna de las tres suites, y el repositorio no conserva casos de prueba manuales documentados ni resultados de ejecución. Por último, Firebase no se ejercita con el backend real en las pruebas automatizadas: los tests usan servicios en memoria, el workflow de iOS sustituye un \texttt{Google\allowbreak Service\allowbreak Info.\allowbreak plist} vacío cuando el archivo real falta (está ignorado por Git) y el ajuste de Gradle solo aplica el complemento de servicios si existe \texttt{google-services.json}. La integración con la nube queda cubierta únicamente de forma manual.
+Además, aunque existe una medición unificada puntual de cobertura de líneas (figura~\ref{fig:pruebas-cobertura}), los flujos de integración continua no generan informes automáticos ni imponen umbrales mínimos por commit, y la cobertura en los clientes nativos queda acotada al omitirse pruebas instrumentadas y de interfaz. Por último, Firebase no se ejercita con el backend real en las pruebas automatizadas: los tests usan servicios en memoria, el workflow de iOS sustituye un \texttt{Google\allowbreak Service\allowbreak Info.\allowbreak plist} vacío cuando el archivo real falta (está ignorado por Git) y el ajuste de Gradle solo aplica el complemento de servicios si existe \texttt{google-services.json}. La integración con la nube queda cubierta únicamente de forma manual.
