@@ -121,20 +121,42 @@ En el flujo de transferencia y presentación de datos se corrigieron otros tres 
 
 Por último, se resolvieron dos fallos específicos de interfaz y renderizado. En Android, la disposición inicial invadía el área superior del sistema, lo que se corrigió aplicando \texttt{enable\allowbreak Edge\allowbreak To\allowbreak Edge} junto con \texttt{system\allowbreak Bars\allowbreak Padding()} en el contenedor raíz de \texttt{Main\allowbreak Activity.kt} y verificando el resultado en un segundo teléfono Android. En iOS, el modal de restablecimiento de contraseña aparecía en blanco la primera vez que se pulsaba el botón porque el booleano de presentación y el \texttt{ViewModel} opcional se actualizaban en propiedades independientes; agrupar ambos en un elemento identificable con \texttt{.sheet(\allowbreak item:)} aseguró el renderizado correcto desde el primer toque. \newline
 
-Las evidencias de las funcionalidades principales se aportan con capturas de las pruebas manuales sobre dispositivo o simulador. La figura~\ref{fig:pruebas-envio-recepcion} corresponde al caso de envío y recepción de un paquete entre dos dispositivos en la red local, y la figura~\ref{fig:pruebas-puerta-confianza} al caso de la puerta de confianza sin sesión iniciada, donde el paquete queda pendiente de aprobación manual.
+Las evidencias de las funcionalidades principales se aportan con capturas de las pruebas manuales sobre dispositivo y simulador. La figura~\ref{fig:pruebas-envio-recepcion} muestra la confirmación del envío y la recepción completada en una transferencia entre dos dispositivos en la red local, y la figura~\ref{fig:pruebas-puerta-confianza} recoge el comportamiento de la puerta de confianza sin sesión iniciada, donde el emisor queda a la espera mientras el receptor presenta el paquete pendiente de aprobación manual.
 
 \begin{figure}[H]
-\centering
-\verb|<screenshot_placeholder_airship_prueba_manual_envio_y_recepcion_entre_dos_dispositivos>|
-\caption{Evidencia de la prueba manual de envío y recepción de un paquete entre dos dispositivos (captura pendiente de insertar).}
-\label{fig:pruebas-envio-recepcion}
+  \centering
+  \begin{subfigure}[t]{0.47\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{airship_prueba_manual_envio_y_recepcion_entre_dos_dispositivos_send.PNG}
+    \caption{Vista del emisor tras completar el envío.}
+    \label{fig:pruebas-envio-recepcion-send}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.47\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{airship_prueba_manual_envio_y_recepcion_entre_dos_dispositivos_receive.png}
+    \caption{Vista del receptor con todos los elementos guardados.}
+    \label{fig:pruebas-envio-recepcion-receive}
+  \end{subfigure}
+  \caption{Evidencia de la prueba manual de envío y recepción de un paquete entre dos dispositivos en red local.}
+  \label{fig:pruebas-envio-recepcion}
 \end{figure}
 
 \begin{figure}[H]
-\centering
-\verb|<screenshot_placeholder_airship_prueba_manual_puerta_de_confianza>|
-\caption{Evidencia de la prueba manual de la puerta de confianza: sin sesión iniciada, el paquete entra pendiente de aprobación (captura pendiente de insertar).}
-\label{fig:pruebas-puerta-confianza}
+  \centering
+  \begin{subfigure}[t]{0.47\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{airship_prueba_manual_puerta_de_confianza_send.PNG}
+    \caption{Emisor esperando la aceptación del destinatario.}
+    \label{fig:pruebas-puerta-confianza-send}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.47\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{airship_prueba_manual_puerta_de_confianza_receive.png}
+    \caption{Receptor con el paquete pendiente de aprobación manual.}
+    \label{fig:pruebas-puerta-confianza-receive}
+  \end{subfigure}
+  \caption{Evidencia de la prueba manual de la puerta de confianza: sin sesión iniciada, el paquete entra pendiente de aprobación.}
+  \label{fig:pruebas-puerta-confianza}
 \end{figure}
 
 \section{Dispositivos y versiones probadas}

@@ -61,7 +61,7 @@ La tabla~\ref{tab:diseno-navegacion} resume el mapa completo de pantallas, modal
 \section{Pantallas principales y sistema visual}
 \label{sec:diseno-pantallas}
 
-Las pantallas de envío y recepción en iOS se presentaron en las figuras~\ref{fig:intro-envio} y~\ref{fig:intro-recepcion} del capítulo~\ref{sec:intro}. La figura~\ref{fig:diseno-prototipos} muestra el prototipo inicial elaborado en Figma en baja/media fidelidad, donde se aprecian las pantallas tempranas (incluida la vista intermedia inicial de bienvenida y el permiso de Bluetooth que posteriormente fueron retirados). A continuación, las figuras~\ref{fig:diseno-transferencias} a~\ref{fig:diseno-ajustes} recogen las pantallas finales de Transferencias, Lista de confianza, Autenticación y Ajustes.
+Las pantallas de envío y recepción en iOS y Android se presentaron en las figuras~\ref{fig:intro-envio} y~\ref{fig:intro-recepcion} del capítulo~\ref{sec:intro}. La figura~\ref{fig:diseno-prototipos} muestra el prototipo inicial elaborado en Figma en baja/media fidelidad, donde se aprecian las pantallas tempranas (incluida la vista intermedia inicial de bienvenida y el permiso de Bluetooth que posteriormente fueron retirados). A continuación, las figuras~\ref{fig:diseno-transferencias} a~\ref{fig:diseno-ajustes} recogen las pantallas finales de Transferencias, Lista de confianza, Autenticación y Ajustes en Android, y las figuras~\ref{fig:diseno-transferencias-ios} a~\ref{fig:diseno-ajustes-ios} presentan el conjunto equivalente de pantallas en iOS.
 
 \begin{figure}[H]
   \centering
@@ -128,6 +128,72 @@ Las pantallas de envío y recepción en iOS se presentaron en las figuras~\ref{f
   \end{subfigure}
   \caption{Pantallas de configuración y permisos en Ajustes (Android).}
   \label{fig:diseno-ajustes}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[t]{0.31\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.35\textheight,keepaspectratio]{airship_ios_receive_view.png}
+    \caption{Recepción en espera (radar).}
+    \label{fig:diseno-transfer-recepcion-ios}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.31\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.35\textheight,keepaspectratio]{airship_ios_package_send_view.png}
+    \caption{Selector (vista radar).}
+    \label{fig:diseno-transfer-selector-radar-ios}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.31\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.35\textheight,keepaspectratio]{airship_ios_package_send_list_view.png}
+    \caption{Selector (vista lista).}
+    \label{fig:diseno-transfer-selector-lista-ios}
+  \end{subfigure}
+  \caption{Pantallas de la pestaña de Transferencias en iOS: recepción y variantes del selector de destinatario.}
+  \label{fig:diseno-transferencias-ios}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[t]{0.31\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.35\textheight,keepaspectratio]{airship_ios_gated_social_login.png}
+    \caption{Puerta de acceso sin sesión.}
+    \label{fig:diseno-trustlist-gate-ios}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.31\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.35\textheight,keepaspectratio]{airship_ios_social_list_logged_in.png}
+    \caption{Lista de confianza y cajón \texttt{+}.}
+    \label{fig:diseno-trustlist-ios}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.31\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.35\textheight,keepaspectratio]{airship_ios_create_account_view.png}
+    \caption{Modal de creación de cuenta.}
+    \label{fig:diseno-auth-ios}
+  \end{subfigure}
+  \caption{Pantallas de Lista de confianza y flujo de autenticación en iOS.}
+  \label{fig:diseno-confianza-auth-ios}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[t]{0.47\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{airship_ios_settings_view.png}
+    \caption{Menú principal de Ajustes.}
+    \label{fig:diseno-ajustes-menu-ios}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.47\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{airship_ios_permissions_subscreen.png}
+    \caption{Subpantalla de Permisos.}
+    \label{fig:diseno-ajustes-sub-ios}
+  \end{subfigure}
+  \caption{Pantallas de configuración y permisos en Ajustes (iOS).}
+  \label{fig:diseno-ajustes-ios}
 \end{figure}
 
 Con el fin de garantizar una identidad visual homogénea entre SwiftUI y Jetpack Compose sin perder el comportamiento nativo de cada sistema operativo, ambos clientes comparten un mismo conjunto de tokens visuales definidos en \texttt{AirShip\allowbreak Theme.swift} y \texttt{AirShip\allowbreak Theme.kt} (tabla~\ref{tab:diseno-paleta}).
