@@ -254,7 +254,7 @@
     <string name="airship_file">Archivo</string>
     <string name="airship_starting_local_network">Iniciando red local...</string>
     <string name="airship_wi_fi_hotspot_lan_active">Red local Wi-Fi</string>
-    <string name="airship_waiting_for_wi_fi_or_hotspot">Esperando Wi-Fi o Zona Wi-Fi</string>
+    <string name="airship_waiting_for_wi_fi_or_hotspot">Esperando Wi-Fi</string>
     <string name="airship_reconnecting_local_network_attempt_num">Reconectando red local (intento %d)...</string>
     <string name="airship_network_error_str">Error de red: %s</string>
     <string name="airship_stopped">Detenido</string>

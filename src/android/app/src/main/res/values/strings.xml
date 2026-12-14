@@ -254,7 +254,7 @@
     <string name="airship_file">File</string>
     <string name="airship_starting_local_network">Starting Local Network...</string>
     <string name="airship_wi_fi_hotspot_lan_active">Local Wi-Fi</string>
-    <string name="airship_waiting_for_wi_fi_or_hotspot">Waiting for Wi-Fi or Hotspot</string>
+    <string name="airship_waiting_for_wi_fi_or_hotspot">Waiting for Wi-Fi</string>
     <string name="airship_reconnecting_local_network_attempt_num">Reconnecting Local Network (Attempt %d)...</string>
     <string name="airship_network_error_str">Network Error: %s</string>
     <string name="airship_stopped">Stopped</string>
