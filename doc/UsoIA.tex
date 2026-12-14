@@ -1,0 +1,83 @@
+% Uso de herramientas de IA generativa
+\begingroup
+\setlength{\emergencystretch}{3em}
+\label{sec:ia}
+
+De acuerdo con las directrices de la asignatura y el proyecto docente, se declara expresamente que durante el desarrollo de AirShip se han utilizado herramientas de inteligencia artificial generativa como apoyo técnico en diseño de interfaces, creación de diagramas y asistencia de programación. Todo el proceso se ha gestionado bajo un enfoque \textit{human-in-the-loop}, de modo que las decisiones arquitectónicas, la integración final y la verificación de resultados han permanecido siempre bajo responsabilidad directa del equipo.
+
+\section{Herramientas empleadas y alcance de uso}
+\label{sec:ia-herramientas}
+
+El uso de IA generativa se acotó a tareas concretas de apoyo donde aportaba agilidad sin sustituir el criterio técnico del equipo; de manera secundaria, también se utilizó puntualmente para pulir redacción y dar formato a algunas descripciones de la memoria en LaTeX. La tabla~\ref{tab:ia-herramientas} detalla las herramientas principales utilizadas, su finalidad y las partes del proyecto en las que intervinieron.
+
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{3.2cm} >{\raggedright\arraybackslash}p{5.5cm} >{\raggedright\arraybackslash}p{5.9cm}@{}}
+  \caption{Herramientas de IA generativa empleadas, finalidad y partes afectadas.}\label{tab:ia-herramientas}\\
+  \toprule
+  \textbf{Herramienta / Rol} & \textbf{Finalidad principal} & \textbf{Partes del proyecto afectadas} \\
+  \midrule
+  \endfirsthead
+  \multicolumn{3}{c}{\tablename\ \thetable\ (continuación)} \\
+  \addlinespace[4pt]
+  \toprule
+  \textbf{Herramienta / Rol} & \textbf{Finalidad principal} & \textbf{Partes del proyecto afectadas} \\
+  \midrule
+  \endhead
+  \midrule
+  \multicolumn{3}{r}{\footnotesize\textit{Continúa en la página siguiente\ldots}} \\
+  \endfoot
+  \bottomrule
+  \endlastfoot
+  \textbf{Asistente de diseño (Gemini)} & Apoyo en el rediseño de pantallas a partir de los \textit{mockups} iniciales de Figma, refinamiento de paletas claro/oscuro y coherencia visual entre plataformas. & Sistema de diseño (\texttt{AirShipTheme} en iOS y Android) y vistas principales de Transferencias, Lista de confianza y Ajustes. \\
+  \addlinespace
+  \textbf{Generación de diagramas} & Apoyo en la creación y ajuste de diagramas vectoriales limpios para ilustrar la arquitectura por capas y el flujo de navegación de la aplicación. & Ilustraciones técnicas de la memoria (\texttt{architecture\_\allowbreak layers.jpeg} y \texttt{mapa\_\allowbreak navegacion.png}). \\
+  \addlinespace
+  \textbf{Agentes de código en el IDE} & Asistencia en programación, refactorización, localización, depuración de incidencias y redacción de pruebas unitarias. & Núcleo Rust (\texttt{src/\allowbreak core}), clientes nativos (\texttt{src/\allowbreak ios}, \texttt{src/\allowbreak android}) y pruebas unitarias. \\
+\end{longtable}
+}
+
+\section{Ejemplos representativos de instrucciones y resultados}
+\label{sec:ia-ejemplos}
+
+La tabla~\ref{tab:ia-ejemplos} recoge tres ejemplos representativos del tipo de instrucciones formuladas, los resultados obtenidos y las modificaciones realizadas por el equipo antes de integrarlos.
+
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{3.05cm} >{\raggedright\arraybackslash}p{3.85cm} >{\raggedright\arraybackslash}p{3.8cm} >{\raggedright\arraybackslash}p{3.8cm}@{}}
+  \caption{Ejemplos representativos de instrucciones a herramientas de IA, resultados y adaptación realizada.}\label{tab:ia-ejemplos}\\
+  \toprule
+  \textbf{Ámbito} & \textbf{Instrucción representativa} & \textbf{Resultado inicial obtenido} & \textbf{Revisión y adaptación del equipo} \\
+  \midrule
+  \endfirsthead
+  \multicolumn{4}{c}{\tablename\ \thetable\ (continuación)} \\
+  \addlinespace[4pt]
+  \toprule
+  \textbf{Ámbito} & \textbf{Instrucción representativa} & \textbf{Resultado inicial obtenido} & \textbf{Revisión y adaptación del equipo} \\
+  \midrule
+  \endhead
+  \midrule
+  \multicolumn{4}{r}{\footnotesize\textit{Continúa en la página siguiente\ldots}} \\
+  \endfoot
+  \bottomrule
+  \endlastfoot
+  \textbf{Diseño UI} & Traducir los \textit{mockups} iniciales de Figma a componentes reutilizables en SwiftUI y Jetpack Compose con soporte de modo claro y oscuro. & Propuesta de tokens de color, barra inferior flotante y conmutador superior \textit{Enviar}/\textit{Recibir}. & Se eliminó la vista intermedia inicial, se corrigieron márgenes en Android y se completaron etiquetas de accesibilidad y contrastes. \\
+  \addlinespace
+  \textbf{Diagramas} & Generar un mapa de navegación vectorial con las tres pestañas principales, modales y subpantallas de ajustes siguiendo la paleta de AirShip. & Diagrama en formato SVG renderizado a PNG en alta resolución con las tres ramas principales. & Se corrigió la jerarquía de Ajustes integrando \textit{Descubrimiento en red local} dentro de \textit{Permisos} y se ajustó la terminología a «modal». \\
+  \addlinespace
+  \textbf{Agente de código} & Refactorizar los puertos del dominio, añadir guardas de conectividad/tiempo de espera en Firebase y proponer pruebas unitarias para \textit{ViewModel}. & Esqueleto de interfaces segregadas, adaptadores de guarda de red y baterías de pruebas unitarias. & Se revisó el aislamiento del dominio, se ajustó la sincronización previa en Cloud Firestore y se validó con las pruebas nativas y CI. \\
+\end{longtable}
+}
+
+\section{Revisión, adaptación y comprobación de las aportaciones}
+\label{sec:ia-verificacion}
+
+Para asegurar la calidad técnica y el dominio completo del código entregado, el trabajo con herramientas generativas se ha regido por un modelo \textbf{\textit{human-in-the-loop}} (intervención humana en el ciclo): las personas del equipo actúan en todo momento como responsables de definir el contexto, supervisar cada propuesta, corregir desviaciones y aprobar explícitamente cualquier cambio antes de incorporarlo al repositorio. En la práctica, esta supervisión se materializó en un proceso de verificación en tres niveles:
+
+\begin{enumerate}
+  \item \textbf{Revisión crítica y adaptación al proyecto:} cada fragmento sugerido se inspeccionó manualmente para comprobar que respetaba la separación de capas (sin dependencias de interfaz ni de SDK externos en el dominio puro), las convenciones del lenguaje (Swift~6, Kotlin~2 y Rust edición~2024) y el alcance real de la aplicación, descartando elementos innecesarios o no utilizados.
+  \item \textbf{Validación automatizada y compilación:} los cambios de código se verificaron mediante compilación nativa y ejecución de las pruebas automatizadas locales (\texttt{cargo test}, \texttt{cargo clippy}, \texttt{swift test} y \texttt{./gradlew testDebugUnitTest}), así como a través de los flujos de integración continua configurados en GitHub Actions.
+  \item \textbf{Pruebas funcionales en dispositivos reales:} el comportamiento de la interfaz, el descubrimiento en red local y las transferencias se probaron directamente en dispositivos físicos iOS y Android, registrando las incidencias detectadas en Trello hasta su corrección.
+\end{enumerate}
+
+\endgroup

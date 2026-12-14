@@ -1,2 +1,64 @@
-% Conclusiones
-Resuma los logros, limitaciones y líneas de trabajo futuro.
+% Conclusiones y trabajo futuro
+\begingroup
+\setlength{\emergencystretch}{3em}
+\label{sec:conclusiones}
+
+Para finalizar, valoraremos el grado de cumplimiento de los objetivos planteados, resumiendo las principales dificultades técnicas y aprendizajes adquiridos durante el desarrollo, y diferenciando claramente las funcionalidades entregadas de las limitaciones actuales y las líneas de trabajo futuro.
+
+\section{Cumplimiento de objetivos}
+\label{sec:conclusiones-objetivos}
+
+A partir de los resultados obtenidos e integrados en el repositorio, se han cumplido los objetivos generales y específicos definidos en el capítulo~\ref{sec:intro}:
+
+\begin{itemize}
+  \item \textbf{Núcleo compartido en Rust:} se ha implementado un único núcleo (\texttt{src/\allowbreak core}) que concentra la identidad criptográfica Ed25519, el protocolo de transferencia TCP en tramas (\texttt{0x01}--\texttt{0x09}) con verificación SHA-256, la evaluación de confianza y la persistencia atómica en JSON, consumido desde Swift y Kotlin mediante enlaces UniFFI~0.28.
+  \item \textbf{Clientes nativos simétricos para iOS y Android:} ambos clientes ofrecen un recorrido completo de uso sobre una arquitectura limpia de cinco capas, integrando descubrimiento mDNS nativo (Bonjour en iOS y \texttt{NsdManager} con \texttt{MulticastLock} en Android), continuidad de transferencias en segundo plano, selección de fotos, cámara, archivos y texto, y localización en español e inglés.
+  \item \textbf{Control de recepción y lista de confianza:} se ha completado la integración con Firebase Authentication y Cloud Firestore para gestionar cuentas, perfiles, dispositivos propios y contactos de confianza, manteniendo las transferencias de archivos exclusivamente dentro de la red local y protegiendo la recepción mediante aprobación manual cuando el remitente no es de confianza o no existe sesión activa.
+  \item \textbf{Validación automatizada:} el núcleo y ambos clientes cuentan con pruebas unitarias y flujos de integración continua en GitHub Actions que respaldan la estabilidad de la entrega.
+\end{itemize}
+
+\section{Dificultades encontradas}
+\label{sec:conclusiones-dificultades}
+
+Durante el desarrollo surgieron diversos retos técnicos propios de una aplicación P2P multiplataforma en red local:
+
+\begin{itemize}
+  \item \textbf{Limitaciones de red del emulador de Android:} el emulador de Android opera sobre una red virtual simulada y aislada que no permite conectarse directamente a la red local real. Esta restricción dificultó notablemente las pruebas, sobre todo en las primeras etapas.
+  \item \textbf{Diferencias de plataforma en red y ciclo de vida:} garantizar un comportamiento equivalente entre iOS (Bonjour y tareas en segundo plano) y Android (\texttt{NsdManager}, \texttt{MulticastLock}, servicio en primer plano y permisos variables según versión de API) exigió iterar sobre la detección de pérdidas de Wi-Fi y la recuperación automática del transporte.
+  \item \textbf{Consistencia en pruebas multidispositivo:} la sincronización de sesión, borrado de cuenta y cancelaciones de transferencia entre dos equipos simultáneos sacó a la luz casos límite que requirieron añadir guardas de red en Firebase y sincronización previa en nube antes de aplicar cambios locales.
+\end{itemize}
+
+\section{Aprendizajes adquiridos}
+\label{sec:conclusiones-aprendizajes}
+
+El desarrollo completo de AirShip ha aportado aprendizajes técnicos de alto valor práctico:
+
+\begin{itemize}
+  \item \textbf{Desarrollo de código compartido en Rust con FFI:} experiencia práctica diseñando un núcleo común en Rust y exponiéndolo de forma segura a dos ecosistemas nativos distintos (Swift y Kotlin) mediante UniFFI, evitando duplicar lógica crítica de seguridad y protocolo.
+  \item \textbf{Programación de red a bajo nivel sobre TCP:} comprensión directa del funcionamiento de sockets TCP, diseño de un protocolo binario propio con tramas y transmisión por bloques de 64\,KiB, verificación de integridad mediante SHA-256 y descubrimiento local con mDNS.
+  \item \textbf{Uso de agentes de código e IA generativa:} aprovechamiento de agentes integrados en el flujo de desarrollo bajo supervisión \textit{human-in-the-loop} para acelerar refactorizaciones, comprobar el respeto a patrones de diseño y a la arquitectura por capas, y reforzar la batería de pruebas manteniendo siempre el control técnico del equipo.
+\end{itemize}
+
+\section{Limitaciones actuales}
+\label{sec:conclusiones-limitaciones}
+
+Conviene distinguir las funcionalidades entregadas de las limitaciones conocidas de la versión actual:
+
+\begin{itemize}
+  \item \textbf{Restricciones del plan gratuito de Firebase:} el plan gratuito (\textit{Spark}) de Firebase no permite personalizar la hoja de estilos ni el código HTML de los correos electrónicos y páginas web de verificación de cuenta y restablecimiento de contraseña, por lo que estos mensajes mantienen la plantilla estándar del proveedor.
+  \item \textbf{Dependencia de red local compartida:} las transferencias P2P requieren que el emisor y el receptor estén conectados a la misma red local (Wi-Fi o punto de acceso móvil); del mismo modo, las modificaciones de cuenta o lista de confianza requieren conectividad puntual con Firebase.
+  \item \textbf{Alcance de plataformas entregadas:} la versión actual cubre únicamente dispositivos móviles iOS y Android (API~26 o superior), quedando fuera los sistemas de escritorio.
+\end{itemize}
+
+\section{Trabajo futuro y mejoras pendientes}
+\label{sec:conclusiones-futuro}
+
+Como líneas de evolución posteriores a esta entrega —claramente diferenciadas de las funcionalidades ya implementadas— se plantean las siguientes mejoras:
+
+\begin{itemize}
+  \item \textbf{Expansión a ordenadores de escritorio (Windows, Linux y macOS):} ampliar la capacidad de mercado de AirShip desarrollando clientes nativos de escritorio para Windows, Linux y macOS. Al residir la criptografía, el protocolo TCP y la evaluación de confianza en el núcleo compartido de Rust (\texttt{src/\allowbreak core}), gran parte de la lógica es directamente reutilizable, permitiendo compartir archivos y texto entre teléfonos y ordenadores en la misma red local.
+  \item \textbf{Personalización de correos y páginas de cuenta:} evaluar el uso de un servidor de correo o un plan con plantillas personalizables para adaptar el HTML y los estilos de los correos de confirmación y cambio de contraseña a la identidad visual de AirShip.
+  \item \textbf{Mejoras funcionales de transferencia:} incorporar el envío de carpetas completas y una vista de historial de transferencias consultable directamente desde la interfaz.
+\end{itemize}
+
+\endgroup
