@@ -87,7 +87,34 @@ La tabla~\ref{tab:pruebas-casos} recopila ocho casos representativos de las tres
   \bottomrule
 \end{longtable}
 
-El resultado obtenido de cada caso automatizado no queda registrado en el repositorio: los workflows relanzan las suites en cada push y el trabajo de integración falla con cualquier prueba en rojo, pero no se conservan los registros de ejecución. \textbf{[PENDIENTE: registros o capturas del resultado obtenido de las suites automatizadas y de las pruebas manuales]}
+Aunque el repositorio no almacena de forma permanente los historiales de ejecución de cada push en CI, la figura~\ref{fig:pruebas-ejecucion-suites} recoge las evidencias de ejecución satisfactoria de las tres suites automatizadas (núcleo Rust, cliente iOS y cliente Android), que se completan con las capturas de las pruebas manuales mostradas en la sección siguiente (figuras~\ref{fig:pruebas-envio-recepcion} y~\ref{fig:pruebas-puerta-confianza}).
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.28\textheight,keepaspectratio]{cargo_test_pass_screenshot.png}
+    \caption{Ejecución de \texttt{cargo test --workspace} (núcleo Rust).}
+    \label{fig:pruebas-pass-rust}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.28\textheight,keepaspectratio]{swift_test_preview_pass_screenshot.png}
+    \caption{Extracto de ejecución de \texttt{swift test} en iOS (\texttt{AuthFeatureTests.xctest}).}
+    \label{fig:pruebas-pass-ios}
+  \end{subfigure}
+
+  \vspace{0.8em}
+
+  \begin{subfigure}[t]{0.72\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.42\textheight,keepaspectratio]{android_test_pass_screenshot.png}
+    \caption{Ejecución de \texttt{./gradlew testDebugUnitTest} en Android (\texttt{BUILD SUCCESSFUL}).}
+    \label{fig:pruebas-pass-android}
+  \end{subfigure}
+  \caption{Evidencias de ejecución exitosa de las suites automatizadas en Rust, iOS y Android.}
+  \label{fig:pruebas-ejecucion-suites}
+\end{figure}
 
 \section{Evidencias funcionales y errores detectados}
 
